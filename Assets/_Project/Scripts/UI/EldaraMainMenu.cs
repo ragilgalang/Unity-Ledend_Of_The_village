@@ -25,12 +25,18 @@ public class EldaraMainMenu : MonoBehaviour
     public Color buttonColor = new Color(0.10f, 0.12f, 0.20f, 0.95f);
 
     // ── Referensi internal ──
-    Font         font;
-    GameObject   mainPanel, settingsPanel;
-    Text         volumeLabel;
-    Text         sensLabel;
-    Text         chunkLabel;
-    Texture2D    bgTex;
+    Font          font;
+    GameObject    mainPanel, settingsPanel, loadingPanel;
+    Text          volumeLabel;
+    Text          sensLabel;
+    Text          chunkLabel;
+    Text          loadingTitleLabel;
+    Text          loadingStatusLabel;
+    Text          loadingPercentLabel;
+    Text          loadingTipLabel;
+    RectTransform loadingBarFill;
+    Texture2D     bgTex;
+    bool          isStarting = false;
 
     // ───────────────────────────────────────────────────────────────────────
     //  INISIALISASI
@@ -52,26 +58,40 @@ public class EldaraMainMenu : MonoBehaviour
         font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         if (!font) font = Resources.GetBuiltinResource<Font>("Arial.ttf");
 
-        var existingES = Object.FindFirstObjectByType<EventSystem>();
+        // Cari semua EventSystem di scene; bersihkan duplikat jika ada lebih dari satu
+        var allES = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None);
+        EventSystem existingES = null;
+        for (int i = 0; i < allES.Length; i++)
+        {
+            if (i == 0) existingES = allES[i];
+            else
+            {
+                if (Application.isPlaying) Destroy(allES[i].gameObject);
+                else DestroyImmediate(allES[i].gameObject);
+            }
+        }
         if (!existingES)
         {
             var es = new GameObject("EventSystem");
             existingES = es.AddComponent<EventSystem>();
         }
 
-        // Hapus StandaloneInputModule lawas agar tidak memicu InvalidOperationException pada New Input System
+        // Matikan & hapus StandaloneInputModule lawas agar tidak memicu InvalidOperationException pada New Input System
         var oldModules = existingES.GetComponents<StandaloneInputModule>();
         foreach (var m in oldModules)
         {
+            m.enabled = false;
             if (Application.isPlaying) Destroy(m);
             else DestroyImmediate(m);
         }
 
 #if ENABLE_INPUT_SYSTEM
-        if (!existingES.GetComponent<InputSystemUIInputModule>())
+        var inputMod = existingES.GetComponent<InputSystemUIInputModule>();
+        if (!inputMod)
         {
-            existingES.gameObject.AddComponent<InputSystemUIInputModule>();
+            inputMod = existingES.gameObject.AddComponent<InputSystemUIInputModule>();
         }
+        inputMod.AssignDefaultActions();
 #else
         if (!existingES.GetComponent<StandaloneInputModule>())
         {
@@ -85,6 +105,23 @@ public class EldaraMainMenu : MonoBehaviour
     void Update()
     {
         SuppressGameplayHUD();
+
+        // Dukungan Keyboard: Tekan Enter, Space, atau E langsung memulai petualangan
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        if (kb != null)
+        {
+            if (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.eKey.wasPressedThisFrame)
+            {
+                if (!isStarting && mainPanel != null && mainPanel.activeSelf)
+                {
+                    OnPlay();
+                }
+            }
+            if (kb.escapeKey.wasPressedThisFrame && settingsPanel != null && settingsPanel.activeSelf)
+            {
+                ShowSettings(false);
+            }
+        }
     }
 
     void SuppressGameplayHUD()
@@ -96,8 +133,8 @@ public class EldaraMainMenu : MonoBehaviour
             var c = canvases[i];
             if (c != null && c.gameObject != null && c.gameObject.name != "MainMenuCanvas")
             {
-                if (c.gameObject.activeSelf)
-                    c.gameObject.SetActive(false);
+                if (c.enabled)
+                    c.enabled = false;
             }
         }
     }
@@ -174,6 +211,10 @@ public class EldaraMainMenu : MonoBehaviour
         // ── 3. PANEL PENGATURAN ──
         BuildSettingsPanel(root);
         ShowSettings(false);
+
+        // ── 4. PANEL LOADING ──
+        BuildLoadingPanel(root);
+        if (loadingPanel != null) loadingPanel.SetActive(false);
     }
 
     // ───────────────────────────────────────────────────────────────────────
@@ -279,8 +320,30 @@ public class EldaraMainMenu : MonoBehaviour
         });
 
         // ── 5. TOGGLE LAYAR PENUH ──
-        var toggle = MakeToggle(box.transform, "Layar Penuh", new Vector2(0, -155), Screen.fullScreen);
-        toggle.onValueChanged.AddListener(on => Screen.fullScreen = on);
+        bool initialFs = PlayerPrefs.GetInt("eldara_fullscreen", Screen.fullScreen ? 1 : 0) == 1;
+#if UNITY_EDITOR
+        try
+        {
+            var gvType = typeof(UnityEditor.EditorWindow).Assembly.GetType("UnityEditor.GameView");
+            if (gvType != null)
+            {
+                var gv = UnityEditor.EditorWindow.GetWindow(gvType);
+                if (gv != null) initialFs = gv.maximized;
+            }
+        }
+        catch { }
+#endif
+        var toggle = MakeToggle(box.transform, "Layar Penuh", new Vector2(0, -155), initialFs);
+        toggle.onValueChanged.AddListener(on => SetFullscreen(on));
+
+        var fsHint = MakeText("FSHint", box.transform,
+#if UNITY_EDITOR
+            "✦ Di Editor: Memaksimalkan tab Game View (atau tekan Shift+Space). Pada build .exe: Fullscreen Monitor",
+#else
+            "✦ Mode layar penuh monitor tanpa batas (Borderless Fullscreen)",
+#endif
+            16, new Color(1f, 0.85f, 0.5f, 0.85f), FontStyle.Italic);
+        Center(fsHint.rectTransform, new Vector2(680, 26), new Vector2(0, -198));
 
         // ── 6. TOMBOL KEMBALI ──
         var back = MakeButton("BackButton", box.transform, "← KEMBALI",
@@ -290,6 +353,43 @@ public class EldaraMainMenu : MonoBehaviour
             PlayerPrefs.Save();
             ShowSettings(false);
         });
+    }
+
+    public static void SetFullscreen(bool on)
+    {
+        PlayerPrefs.SetInt("eldara_fullscreen", on ? 1 : 0);
+        PlayerPrefs.Save();
+
+#if UNITY_EDITOR
+        try
+        {
+            var gameViewType = typeof(UnityEditor.EditorWindow).Assembly.GetType("UnityEditor.GameView");
+            if (gameViewType != null)
+            {
+                var gameView = UnityEditor.EditorWindow.GetWindow(gameViewType);
+                if (gameView != null)
+                {
+                    gameView.maximized = on;
+                }
+            }
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("[EldaraMainMenu] GameView maximize: " + ex.Message);
+        }
+#endif
+
+        if (on)
+        {
+            Resolution maxRes = Screen.resolutions.Length > 0 ? Screen.resolutions[Screen.resolutions.Length - 1] : Screen.currentResolution;
+            Screen.SetResolution(maxRes.width, maxRes.height, FullScreenMode.FullScreenWindow);
+            Screen.fullScreen = true;
+        }
+        else
+        {
+            Screen.SetResolution(1280, 720, FullScreenMode.Windowed);
+            Screen.fullScreen = false;
+        }
     }
 
     static string FormatChunkLabel(int chunks)
@@ -994,13 +1094,152 @@ public class EldaraMainMenu : MonoBehaviour
     }
 
     // ───────────────────────────────────────────────────────────────────────
+    //  PANEL LOADING
+    // ───────────────────────────────────────────────────────────────────────
+
+    void BuildLoadingPanel(Transform parent)
+    {
+        loadingPanel = MakePanel("LoadingPanel", parent);
+
+        // Background gelap pekat transparan
+        var dim = MakeImage("Dim", loadingPanel.transform, new Color(0.02f, 0.03f, 0.06f, 0.96f));
+        Stretch(dim.rectTransform);
+
+        // Card loading elegan di tengah layar
+        var card = MakeImage("Card", loadingPanel.transform, new Color(0.08f, 0.10f, 0.18f, 0.94f));
+        Center(card.rectTransform, new Vector2(800, 380), Vector2.zero);
+        var cardOutl = card.gameObject.AddComponent<Outline>();
+        cardOutl.effectColor    = new Color(0.85f, 0.70f, 0.35f, 0.55f);
+        cardOutl.effectDistance = new Vector2(2, -2);
+
+        // Judul Loading
+        loadingTitleLabel = MakeText("LoadingTitle", card.transform, "MEMASUKI DESA ELDARA...", 36, goldColor, FontStyle.Bold);
+        Center(loadingTitleLabel.rectTransform, new Vector2(760, 52), new Vector2(0, 115));
+        var sh = loadingTitleLabel.gameObject.AddComponent<Shadow>();
+        sh.effectColor    = new Color(0, 0, 0, 0.85f);
+        sh.effectDistance = new Vector2(2, -2);
+
+        // Status Teks (misal: "Memuat bangunan & vegetasi desa...")
+        loadingStatusLabel = MakeText("LoadingStatus", card.transform, "Menyiapkan dunia Desa Eldara...", 22, new Color(0.92f, 0.92f, 0.92f, 0.92f), FontStyle.Normal);
+        Center(loadingStatusLabel.rectTransform, new Vector2(700, 32), new Vector2(0, 55));
+
+        // Container Bar Loading
+        var barBg = MakeImage("BarBg", card.transform, new Color(0.12f, 0.14f, 0.22f, 1f));
+        Center(barBg.rectTransform, new Vector2(650, 26), new Vector2(0, 0));
+        var barOutl = barBg.gameObject.AddComponent<Outline>();
+        barOutl.effectColor    = new Color(0.6f, 0.5f, 0.25f, 0.6f);
+        barOutl.effectDistance = new Vector2(1, -1);
+
+        // Bar Fill
+        var fillObj = MakeImage("BarFill", barBg.transform, new Color(0.96f, 0.82f, 0.38f, 1f));
+        loadingBarFill = fillObj.rectTransform;
+        loadingBarFill.anchorMin = new Vector2(0, 0);
+        loadingBarFill.anchorMax = new Vector2(0, 1);
+        loadingBarFill.pivot     = new Vector2(0, 0.5f);
+        loadingBarFill.anchoredPosition = Vector2.zero;
+        loadingBarFill.sizeDelta = new Vector2(0, 0); // Diupdate via script (0 sampai 650px)
+
+        // Persentase Angka
+        loadingPercentLabel = MakeText("PercentLabel", card.transform, "0%", 22, goldColor, FontStyle.Bold);
+        Center(loadingPercentLabel.rectTransform, new Vector2(200, 30), new Vector2(0, -42));
+
+        // Tip Permainan di bawah bar
+        loadingTipLabel = MakeText("TipLabel", card.transform, "✦ Tips: Tekan Q atau ESC untuk membuka menu pause & pengaturan.", 20, new Color(0.85f, 0.85f, 0.78f, 0.78f), FontStyle.Italic);
+        Center(loadingTipLabel.rectTransform, new Vector2(740, 36), new Vector2(0, -110));
+    }
+
+    void UpdateLoadingUI(float progress, string statusText = null)
+    {
+        progress = Mathf.Clamp01(progress);
+        if (loadingBarFill != null)
+        {
+            loadingBarFill.sizeDelta = new Vector2(650f * progress, 0f);
+        }
+        if (loadingPercentLabel != null)
+        {
+            loadingPercentLabel.text = Mathf.RoundToInt(progress * 100f) + "%";
+        }
+        if (loadingStatusLabel != null && !string.IsNullOrEmpty(statusText))
+        {
+            loadingStatusLabel.text = statusText;
+        }
+    }
+
+    // ───────────────────────────────────────────────────────────────────────
     //  AKSI MENU
     // ───────────────────────────────────────────────────────────────────────
 
-    void OnPlay() => SceneManager.LoadScene(gameSceneName);
+    public void OnPlay()
+    {
+        if (isStarting) return;
+        isStarting = true;
+
+        string target = string.IsNullOrEmpty(gameSceneName) ? "SampleScene" : gameSceneName;
+        Debug.Log($"[EldaraMainMenu] Memulai Petualangan -> Membuka scene '{target}' secara Asynchronous...");
+        PlayerPrefs.SetInt("LoadSave", 0);
+
+        StartCoroutine(LoadGameAsyncRoutine(target));
+    }
+
+    System.Collections.IEnumerator LoadGameAsyncRoutine(string targetScene)
+    {
+        // 1. Seketika sembunyikan menu utama & munculkan loading screen (respons 0 milidetik!)
+        if (mainPanel != null) mainPanel.SetActive(false);
+        if (settingsPanel != null) settingsPanel.SetActive(false);
+        if (loadingPanel != null) loadingPanel.SetActive(true);
+
+        UpdateLoadingUI(0.05f, "Menghubungkan ke Desa Eldara...");
+
+        string[] tips = new string[]
+        {
+            "✦ Tips: Tekan Q atau ESC di dalam game untuk membuka menu pause & pengaturan.",
+            "✦ Tips: Jelajahi desa untuk menemukan gerbang biome rimba dan rawa goblin.",
+            "✦ Tips: Waspadalah saat senja menjelang dan kegelapan mulai menyelimuti desa.",
+            "✦ Tips: Tekan V untuk beralih antara kamera Orang Pertama dan Orang Ketiga.",
+            "✦ Tips: Jarak render petak dapat diatur di menu pause untuk performa maksimal."
+        };
+        if (loadingTipLabel != null) loadingTipLabel.text = tips[Random.Range(0, tips.Length)];
+
+        // Tunggu 1 frame agar GPU sempat merender tampilan loading screen
+        yield return null;
+
+        // 2. Load scene secara Asynchronous (tidak membekukan OS / game)
+        AsyncOperation op = SceneManager.LoadSceneAsync(targetScene);
+        op.allowSceneActivation = false;
+
+        float displayProgress = 0.05f;
+
+        while (!op.isDone)
+        {
+            // Unity AsyncOperation.progress bernilai 0.0 sampai 0.9 selama loading asset
+            float targetProgress = Mathf.Clamp01(op.progress / 0.9f);
+
+            while (displayProgress < targetProgress)
+            {
+                displayProgress = Mathf.MoveTowards(displayProgress, targetProgress, Time.unscaledDeltaTime * 1.8f);
+                string status = displayProgress < 0.45f ? "Memuat bangunan & vegetasi desa..." :
+                                displayProgress < 0.85f ? "Menyinkronkan pencahayaan & cuaca..." :
+                                                          "Menyiapkan kedatangan pemain...";
+                UpdateLoadingUI(displayProgress, status);
+                yield return null;
+            }
+
+            // Saat loading internal Unity mencapai 90% (sudah selesai di-deserialize)
+            if (op.progress >= 0.9f)
+            {
+                displayProgress = 1f;
+                UpdateLoadingUI(1f, "Selamat datang di Desa Eldara!");
+                yield return new WaitForSecondsRealtime(0.2f);
+                op.allowSceneActivation = true;
+            }
+
+            yield return null;
+        }
+    }
 
     void ShowSettings(bool show)
     {
+        if (isStarting) return;
         settingsPanel.SetActive(show);
         mainPanel.SetActive(!show);
     }

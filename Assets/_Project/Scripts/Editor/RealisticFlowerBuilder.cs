@@ -166,6 +166,26 @@ public static class RealisticFlowerBuilder
     }
 
     /// <summary>
+    /// Menanam lengkungan taman bunga (flower arc) melingkar rapi membingkai portal, plaza, atau pohon
+    /// </summary>
+    public static void BuildFlowerArc(Vector3 center, float radius, float startAngleDeg, float endAngleDeg, int count, float radialWidth, Transform parent, FlowerColor? preferredColor = null)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float t = (float)i / (float)Mathf.Max(1, count - 1);
+            float ang = Mathf.Lerp(startAngleDeg, endAngleDeg, t) * Mathf.Deg2Rad;
+            float r = radius + Random.Range(-radialWidth * 0.5f, radialWidth * 0.5f);
+            Vector3 pos = center + new Vector3(Mathf.Cos(ang) * r, 0f, Mathf.Sin(ang) * r);
+
+            if (RealisticGrassBuilder.IsPositionOnStoneOrRoad(pos)) continue;
+
+            FlowerColor color = preferredColor ?? (FlowerColor)Random.Range(0, 5);
+            float scale = Random.Range(0.85f, 1.25f);
+            BuildFlower(pos, color, scale, parent);
+        }
+    }
+
+    /// <summary>
     /// Menghasilkan Mesh 3D Prosedural: Submesh 0 (Tangkai + Daun) dan Submesh 1 (Kelopak Bunga Mekar)
     /// </summary>
     private static Mesh GenerateFlowerMesh()

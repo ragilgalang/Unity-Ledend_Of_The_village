@@ -1,8 +1,9 @@
 using UnityEngine;
 
 /// <summary>
-/// Animasi riak angin dinamis untuk rumpun rumput 3D Desa Eldara.
-/// Mengayunkan rumput dan bunga liar mengikuti hembusan angin secara organik.
+/// Komponen riak angin dinamis untuk rumpun rumput 3D dan bunga Desa Eldara.
+/// Terdaftar secara otomatis ke GrassWindManager.
+/// Tidak memiliki Update() loop mandiri -> 0% CPU overhead untuk ribuan objek di scene!
 /// </summary>
 public class GrassWindSway : MonoBehaviour
 {
@@ -11,34 +12,55 @@ public class GrassWindSway : MonoBehaviour
     public float swayIntensity = 3.5f;
     public float swaySpeed = 1.8f;
 
-    private Quaternion baseRotation;
-    private float phaseOffset;
-    private float gustPhase;
+    [HideInInspector] public Quaternion baseRotation;
+    [HideInInspector] public float phaseOffset;
+    [HideInInspector] public float gustPhase;
+    [HideInInspector] public Vector3 worldPos;
+    [HideInInspector] public bool isSwaying = false;
 
     void Awake()
     {
         baseRotation = transform.localRotation;
-        phaseOffset = transform.position.x * 0.35f + transform.position.z * 0.42f;
+        worldPos = transform.position;
+        phaseOffset = worldPos.x * 0.35f + worldPos.z * 0.42f;
         gustPhase = Random.Range(0f, 50f);
     }
 
-    void Update()
+    void OnEnable()
     {
-        float time = Time.time * swaySpeed;
+        worldPos = transform.position;
+        GrassWindManager.Register(this);
+    }
 
-        // Gelombang angin utama + hembusan kencang
-        float gust = Mathf.Sin(time * 0.4f + gustPhase);
+    void OnDisable()
+    {
+        GrassWindManager.Unregister(this);
+        transform.localRotation = baseRotation;
+        isSwaying = false;
+    }
+
+    public void ApplySway(float time, Vector3 tiltAxis)
+    {
+        float t = time * (swaySpeed / 1.8f);
+
+        // Gelombang angin utama + hembusan
+        float gust = Mathf.Sin(t * 0.4f + gustPhase);
         gust = (gust > 0.4f) ? (gust - 0.4f) * 1.5f : 0f;
 
-        float wave1 = Mathf.Sin(time * 1.5f + phaseOffset);
-        float wave2 = Mathf.Sin(time * 2.8f + phaseOffset * 1.3f) * 0.35f;
+        float wave1 = Mathf.Sin(t * 1.5f + phaseOffset);
+        float wave2 = Mathf.Sin(t * 2.8f + phaseOffset * 1.3f) * 0.35f;
 
         float currentAngle = (wave1 + wave2 + gust) * swayIntensity;
-
-        Vector3 windNorm = windDirection.sqrMagnitude > 0.001f ? windDirection.normalized : Vector3.right;
-        Vector3 tiltAxis = Vector3.Cross(windNorm, Vector3.up);
-
         transform.localRotation = baseRotation * Quaternion.AngleAxis(currentAngle, tiltAxis);
+        isSwaying = true;
+    }
+
+    public void ResetRotation()
+    {
+        if (isSwaying)
+        {
+            transform.localRotation = baseRotation;
+            isSwaying = false;
+        }
     }
 }
-

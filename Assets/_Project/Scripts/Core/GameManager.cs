@@ -44,11 +44,19 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    public bool IsPaused => paused;
+
     void Update()
     {
         if (over) return;
-        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            SetPaused(!paused);
+        // Tombol ESC / Q ditangani secara eksklusif oleh PauseMenuUI agar tidak bertabrakan (double toggle)
+        if (PauseMenuUI.Instance == null)
+        {
+            var kb = Keyboard.current;
+            bool esc = (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.qKey.wasPressedThisFrame));
+            try { esc |= Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q); } catch { }
+            if (esc) SetPaused(!paused);
+        }
     }
 
     public void SetPaused(bool value)
@@ -56,7 +64,17 @@ public class GameManager : MonoBehaviour
         paused = value;
         Time.timeScale = paused ? 0f : 1f;
         if (pausePanel) pausePanel.SetActive(paused);
+        if (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused != paused)
+            PauseMenuUI.Instance.SetPaused(paused);
+        if (player) player.inputLocked = paused;
         UnlockCursor(paused);
+    }
+
+    public void ReturnToMainMenu()
+    {
+        SetPaused(false);
+        Time.timeScale = 1f;
+        SceneManager.LoadScene("MainMenu");
     }
 
     void StartFinalNight()

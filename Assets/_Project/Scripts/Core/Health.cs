@@ -1,9 +1,10 @@
 using System;
 using UnityEngine;
 
-public class Health : MonoBehaviour
+public class Health : MonoBehaviour, IDamageable
 {
     public float max = 100f;
+    public float maxHealth { get => max; set => max = value; }
     public float Current { get; private set; }
     public bool IsDead => Current <= 0f;
 
@@ -19,6 +20,8 @@ public class Health : MonoBehaviour
         OnChanged?.Invoke(Current, max);
         if (IsDead) OnDied?.Invoke(this);
     }
+
+    public void TakeDamage(float amount) => Damage(amount);
 
     public void Heal(float amount)
     {

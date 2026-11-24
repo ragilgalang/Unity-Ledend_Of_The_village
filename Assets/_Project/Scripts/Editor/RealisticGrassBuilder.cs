@@ -16,55 +16,96 @@ public static class RealisticGrassBuilder
 {
     private static Mesh sharedGrassMesh;
 
+    private static float DistToSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float lenSq = ab.sqrMagnitude;
+        if (lenSq < 0.0001f) return Vector2.Distance(p, a);
+        float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq);
+        Vector2 proj = a + t * ab;
+        return Vector2.Distance(p, proj);
+    }
+
     /// <summary>
     /// Memastikan posisi tidak berada di atas pelataran batu alun-alun, jalanan, atau di dalam rumah
     /// </summary>
     public static bool IsPositionOnStoneOrRoad(Vector3 pos)
     {
-        // 1. Alun-Alun Pusat (Central Plaza): lingkaran radius 9.5 meter (bersih mutlak tanpa rumput liar)
-        if (pos.x * pos.x + pos.z * pos.z < 9.5f * 9.5f) return true;
+        Vector2 p = new Vector2(pos.x, pos.z);
 
-        // 1b. Sungai Eldara (pusat X = -55, lebar 10m, panjang 96m) + tanggul batu + margin 0.6m
-        //     Mencegah rumput/bunga mengambang di atas permukaan air atau menembus tanggul.
-        if (Mathf.Abs(pos.x + 55f) < 6.6f && Mathf.Abs(pos.z) < 50f) return true;
-        // Dek jembatan kayu sungai (Z = 0, lebar ~4.6m + ram)
-        if (Mathf.Abs(pos.x + 55f) < 7.5f && Mathf.Abs(pos.z) < 3.4f) return true;
+        // 1. Alun-Alun Pusat (Central Plaza): lingkaran radius 11.0 meter (termasuk batu pembatas curb)
+        if (pos.x * pos.x + pos.z * pos.z < 11.0f * 11.0f) return true;
 
-        // 2. Jalur Utama (Boulevard):
-        // North Avenue: X = 0, Z = 8.5 s/d 42
-        if (Mathf.Abs(pos.x) < 2.3f && pos.z >= 8.5f && pos.z <= 42f) return true;
-        // South Avenue: X = 0, Z = -50 s/d -8.5
-        if (Mathf.Abs(pos.x) < 2.3f && pos.z <= -8.5f && pos.z >= -50f) return true;
-        // East Avenue: Z = 0, X = 8.5 s/d 68
-        if (Mathf.Abs(pos.z) < 2.3f && pos.x >= 8.5f && pos.x <= 68f) return true;
-        // West Avenue: Z = 0, X = -68 s/d -8.5
-        if (Mathf.Abs(pos.z) < 2.3f && pos.x <= -8.5f && pos.x >= -68f) return true;
+        // 2. Jalan Lingkar Segi Delapan (Inner Ring Road, radius 23m, 8 segmen)
+        const float ringR = 23.0f;
+        for (int i = 0; i < 8; i++)
+        {
+            float a1 = (i * 45f) * Mathf.Deg2Rad;
+            float a2 = ((i + 1) * 45f) * Mathf.Deg2Rad;
+            Vector2 ptA = new Vector2(Mathf.Cos(a1) * ringR, Mathf.Sin(a1) * ringR);
+            Vector2 ptB = new Vector2(Mathf.Cos(a2) * ringR, Mathf.Sin(a2) * ringR);
+            // Lebar jalan 3.6m + curb = jarak aman 2.3m dari as jalan
+            if (DistToSegment(p, ptA, ptB) < 2.3f) return true;
+        }
 
-        // 3. Jalan Cabang Penghubung:
-        // Cabang Barat Laut: Z = 24, X = -24 s/d -3
-        if (Mathf.Abs(pos.z - 24f) < 2.0f && pos.x >= -24f && pos.x <= -3f) return true;
-        // Cabang Timur Laut: Z = 24, X = 3 s/d 24
-        if (Mathf.Abs(pos.z - 24f) < 2.0f && pos.x >= 3f && pos.x <= 24f) return true;
-        // Cabang Pertanian & Danau (Barat): X = -28, Z = -16 s/d 14
-        if (Mathf.Abs(pos.x + 28f) < 2.0f && pos.z >= -16f && pos.z <= 14f) return true;
-        // Cabang Pandai Besi & Cabin (Timur): X = 28, Z = -16 s/d 14
-        if (Mathf.Abs(pos.x - 28f) < 2.0f && pos.z >= -16f && pos.z <= 14f) return true;
-        // Cabang Selatan: Z = -30, X = -20 s/d 22
-        if (Mathf.Abs(pos.z + 30f) < 2.0f && pos.x >= -20f && pos.x <= 22f) return true;
+        // 3. Poros Jalan Utama (Cardinal Avenues):
+        // Avenue North: (0, 10.2) s/d (0, 36) -> lebar 4.4m + curb = 2.6m
+        if (DistToSegment(p, new Vector2(0f, 10.2f), new Vector2(0f, 36f)) < 2.6f) return true;
+        // Civic Forecourt: (-18, 36) s/d (18, 36) -> lebar 5.0m = 2.9m
+        if (DistToSegment(p, new Vector2(-18f, 36f), new Vector2(18f, 36f)) < 2.9f) return true;
+        // Avenue South: (0, -10.2) s/d (0, -88) -> lebar 4.4m = 2.6m
+        if (DistToSegment(p, new Vector2(0f, -10.2f), new Vector2(0f, -88f)) < 2.6f) return true;
+        // Avenue East: (10.2, 0) s/d (62, 0) -> lebar 4.2m = 2.5f
+        if (DistToSegment(p, new Vector2(10.2f, 0f), new Vector2(62f, 0f)) < 2.5f) return true;
+        // Avenue West (East Side): (-9.2, 0) s/d (-48.4, 0) -> lebar 4.0m = 2.4m
+        if (DistToSegment(p, new Vector2(-9.2f, 0f), new Vector2(-48.4f, 0f)) < 2.4f) return true;
+        // Avenue West (West Side): (-61.6, 0) s/d (-80.0, 0) -> lebar 4.0m = 2.4m
+        if (DistToSegment(p, new Vector2(-61.6f, 0f), new Vector2(-80.0f, 0f)) < 2.4f) return true;
 
-        // 4. Area Tapak Bangunan (Mencegah rumput tembus ke dalam lantai rumah)
-        if (Mathf.Abs(pos.x) < 7f && pos.z >= 36f && pos.z <= 46f) return true; // Balai Desa
-        if (Mathf.Abs(pos.x + 26f) < 6f && Mathf.Abs(pos.z - 26f) < 6f) return true; // Rumah Gadang
-        if (Mathf.Abs(pos.x - 26f) < 6f && Mathf.Abs(pos.z - 26f) < 6f) return true; // Joglo
-        if (Mathf.Abs(pos.x + 28f) < 6f && Mathf.Abs(pos.z - 14f) < 6f) return true; // Petani
-        if (Mathf.Abs(pos.x + 48f) < 7f && Mathf.Abs(pos.z - 14f) < 6f) return true; // Barn
-        if (Mathf.Abs(pos.x - 28f) < 6f && Mathf.Abs(pos.z - 14f) < 6f) return true; // Pandai Besi
-        if (Mathf.Abs(pos.x - 44f) < 6f && Mathf.Abs(pos.z - 14f) < 6f) return true; // Gudang Besi
-        if (Mathf.Abs(pos.x - 28f) < 6f && Mathf.Abs(pos.z + 16f) < 6f) return true; // Cabin
-        if (Mathf.Abs(pos.x - 48f) < 6f && Mathf.Abs(pos.z + 16f) < 6f) return true; // Villa
-        if (Mathf.Abs(pos.x + 20f) < 6f && Mathf.Abs(pos.z + 34f) < 6f) return true; // Chalet
-        if (Mathf.Abs(pos.x - 24f) < 6f && Mathf.Abs(pos.z + 34f) < 6f) return true; // Minka
-        if (Mathf.Abs(pos.x + 10f) < 5f && Mathf.Abs(pos.z + 46f) < 5f) return true; // A-Frame
+        // 4. Jalan Setapak Cabang (Connecting Paths, lebar 2.8m -> clearance 1.8m):
+        // Path to Gadang: (-16.2, 16.2) -> (-34, 26)
+        if (DistToSegment(p, new Vector2(-16.2f, 16.2f), new Vector2(-34f, 26f)) < 1.8f) return true;
+        // Path to Joglo: (16.2, 16.2) -> (24, 25)
+        if (DistToSegment(p, new Vector2(16.2f, 16.2f), new Vector2(24f, 25f)) < 1.8f) return true;
+        // Path East North: (36, 2) -> (36, 14)
+        if (DistToSegment(p, new Vector2(36f, 2f), new Vector2(36f, 14f)) < 1.8f) return true;
+        // Path East South: (36, -2) -> (36, -14)
+        if (DistToSegment(p, new Vector2(36f, -2f), new Vector2(36f, -14f)) < 1.8f) return true;
+        // Path South West: (-2, -34) -> (-13, -34)
+        if (DistToSegment(p, new Vector2(-2f, -34f), new Vector2(-13f, -34f)) < 1.8f) return true;
+        // Path South East: (2, -34) -> (13, -34)
+        if (DistToSegment(p, new Vector2(2f, -34f), new Vector2(13f, -34f)) < 1.8f) return true;
+        // Path West Farm: (-38, 2) -> (-38, 13)
+        if (DistToSegment(p, new Vector2(-38f, 2f), new Vector2(-38f, 13f)) < 1.8f) return true;
+
+        // 5. Sungai Eldara (X = -55) & Jembatan Lengkung:
+        if (Mathf.Abs(pos.x + 55f) < 6.8f && Mathf.Abs(pos.z) < 52f) return true;
+        if (Mathf.Abs(pos.x + 55f) < 8.2f && Mathf.Abs(pos.z) < 4.0f) return true;
+
+        // 6. Gerbang Portal & Titik Tiba (Platform batu & obor):
+        // Portal Rimba Belantara (-9.5, 26.5)
+        if (Vector2.Distance(p, new Vector2(-9.5f, 26.5f)) < 3.4f) return true;
+        if (Vector2.Distance(p, new Vector2(-7.5f, 24.0f)) < 2.0f) return true;
+        // Portal Lembah Goblin (10.5, 26.0)
+        if (Vector2.Distance(p, new Vector2(10.5f, 26.0f)) < 3.4f) return true;
+        if (Vector2.Distance(p, new Vector2(8.5f, 24.0f)) < 2.0f) return true;
+
+        // 7. Area Bangunan (Sesuai koordinat aktual 16 rumah di desa):
+        if (Mathf.Abs(pos.x) < 9.0f && pos.z >= 35.5f && pos.z <= 48f) return true;     // Balai Desa (0, 42)
+        if (Mathf.Abs(pos.x + 38f) < 8.0f && Mathf.Abs(pos.z - 28f) < 6.5f) return true; // Rumah Gadang (-38, 28)
+        if (Mathf.Abs(pos.x - 26f) < 8.0f && Mathf.Abs(pos.z - 27f) < 7.5f) return true; // Pendopo Joglo (26, 27)
+        if (Mathf.Abs(pos.x + 40f) < 7.0f && Mathf.Abs(pos.z - 16f) < 6.5f) return true; // Rumah Petani (-40, 16)
+        if (Mathf.Abs(pos.x + 68f) < 8.0f && Mathf.Abs(pos.z - 15f) < 7.0f) return true; // Barn Gandum (-68, 15)
+        if (Mathf.Abs(pos.x + 38f) < 7.0f && Mathf.Abs(pos.z + 29f) < 6.5f) return true; // Chalet Barat (-38, -29)
+        if (Mathf.Abs(pos.x + 68f) < 7.5f && Mathf.Abs(pos.z + 24f) < 6.5f) return true; // Pondok Danau (-68, -24)
+        if (Mathf.Abs(pos.x - 36f) < 7.0f && Mathf.Abs(pos.z - 17f) < 6.5f) return true; // Pandai Besi (36, 17)
+        if (Mathf.Abs(pos.x - 49f) < 7.0f && Mathf.Abs(pos.z - 17f) < 6.5f) return true; // Storage Besi (49, 17)
+        if (Mathf.Abs(pos.x - 36f) < 7.0f && Mathf.Abs(pos.z + 16f) < 6.5f) return true; // Cabin Timur (36, -16)
+        if (Mathf.Abs(pos.x - 49f) < 7.0f && Mathf.Abs(pos.z + 16f) < 6.5f) return true; // Villa Modern (49, -16)
+        if (Mathf.Abs(pos.x + 16f) < 7.0f && Mathf.Abs(pos.z + 34f) < 7.0f) return true; // A-Frame (-16, -34)
+        if (Mathf.Abs(pos.x - 16f) < 7.0f && Mathf.Abs(pos.z + 34f) < 7.0f) return true; // Minka Dukun (16, -34)
+        if (Mathf.Abs(pos.x + 14f) < 6.5f && Mathf.Abs(pos.z + 47f) < 6.5f) return true; // Gerbang Kiri (-14, -47)
+        if (Mathf.Abs(pos.x - 14f) < 6.5f && Mathf.Abs(pos.z + 47f) < 6.5f) return true; // Gerbang Kanan (14, -47)
 
         return false;
     }

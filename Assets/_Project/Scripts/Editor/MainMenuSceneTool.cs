@@ -19,6 +19,11 @@ namespace Eldara.EditorTools
 
         public static void EnsurePlayModeStartsAtMainMenu()
         {
+            if (!File.Exists(MainMenuScenePath) && !EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                RebuildMainMenuScene();
+            }
+
             EnsureBuildSettingsConfigured();
 
             var mainMenuAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(MainMenuScenePath);
@@ -28,6 +33,8 @@ namespace Eldara.EditorTools
             }
         }
 
+        [MenuItem("Eldara/Main Menu/Buka Scene Main Menu", priority = 10)]
+        [MenuItem("Tools/Main Menu/Open Main Menu Scene", priority = 10)]
         public static void OpenMainMenuScene()
         {
             if (EditorApplication.isPlaying)
@@ -49,6 +56,28 @@ namespace Eldara.EditorTools
                     Debug.Log("<color=green>[Eldara] Scene MainMenu berhasil dibuka. Tekan Play untuk mencoba!</color>");
                 }
             }
+        }
+
+        [MenuItem("Eldara/Main Menu/Rebuild Bersihkan Scene Main Menu", priority = 11)]
+        [MenuItem("Tools/Main Menu/Rebuild Clean Main Menu Scene", priority = 11)]
+        public static void RebuildMainMenuSceneMenu()
+        {
+            RebuildMainMenuScene();
+        }
+
+        [MenuItem("Eldara/Main Menu/Set Play Mode: Mulai dari Main Menu", priority = 12)]
+        public static void SetPlayModeMainMenu()
+        {
+            var mainMenuAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(MainMenuScenePath);
+            EditorSceneManager.playModeStartScene = mainMenuAsset;
+            Debug.Log("[Eldara] Play mode diatur untuk selalu mulai dari Main Menu.");
+        }
+
+        [MenuItem("Eldara/Main Menu/Set Play Mode: Mulai dari Scene Aktif (Langsung Main)", priority = 13)]
+        public static void SetPlayModeCurrentScene()
+        {
+            EditorSceneManager.playModeStartScene = null;
+            Debug.Log("[Eldara] Play mode diatur untuk langsung memainkan scene yang sedang aktif/terbuka.");
         }
 
         public static void OpenGameScene()
@@ -88,20 +117,39 @@ namespace Eldara.EditorTools
             if (!Directory.Exists(dir))
                 Directory.CreateDirectory(dir);
 
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            // Buat scene kosong bersih tanpa sampah duplikat
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            var manager = GameObject.Find("MainMenuManager");
-            if (!manager) manager = new GameObject("MainMenuManager");
+            // 1. Main Camera
+            var camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            var cam = camGo.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.04f, 0.06f, 0.12f);
+            camGo.AddComponent<AudioListener>();
 
-            var menu = manager.GetComponent<EldaraMainMenu>();
-            if (!menu) menu = manager.AddComponent<EldaraMainMenu>();
+            // 2. MainMenuManager
+            var manager = new GameObject("MainMenuManager");
+            var menu = manager.AddComponent<EldaraMainMenu>();
             menu.gameSceneName = "SampleScene";
+
+            // 3. EventSystem dengan InputSystemUIInputModule terkonfigurasi default actions
+            var es = new GameObject("EventSystem");
+            es.AddComponent<UnityEngine.EventSystems.EventSystem>();
+            var uiMod = es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+            uiMod.AssignDefaultActions();
 
             EditorSceneManager.SaveScene(scene, MainMenuScenePath);
             EnsureBuildSettingsConfigured();
 
             AssetDatabase.Refresh();
-            Debug.Log("<color=green>[Eldara] Scene MainMenu siap dan berhasil dikonfigurasi! Tekan Play untuk mencoba.</color>");
+            Debug.Log("<color=green>[Eldara] Scene MainMenu siap dan berhasil dikonfigurasi bersih! Tekan Play untuk mencoba.</color>");
+            if (!Application.isBatchMode)
+            {
+                EditorUtility.DisplayDialog("Main Menu Bersih Selesai Dibuat!",
+                    "Scene MainMenu telah dibersihkan dan siap digunakan.\n" +
+                    "Tombol 'Mulai Petualangan' kini terhubung penuh dengan New Input System (Klik Mouse atau tekan Enter/Space).", "OK");
+            }
         }
 
         public static void EnsureBuildSettingsConfigured()

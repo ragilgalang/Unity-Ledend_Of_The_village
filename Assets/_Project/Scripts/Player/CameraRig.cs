@@ -15,8 +15,9 @@ public class CameraRig : MonoBehaviour
     [Header("Kontrol")]
     [SerializeField] CameraMode startMode = CameraMode.ThirdBack;
     [SerializeField] float sensitivity = 0.12f;
+    [SerializeField] float smoothSpeed = 32f;          // smoothing rotasi mouse agar bebas stutter
     [SerializeField] float minPitch = -70f, maxPitch = 70f;
-    [SerializeField] float transitionSpeed = 8f;
+    [SerializeField] float transitionSpeed = 10f;
 
     [Header("Orang Pertama")]
     [SerializeField] float fpHeight = 1.65f;
@@ -29,8 +30,8 @@ public class CameraRig : MonoBehaviour
     [SerializeField] float tpFov = 60f;
 
     [Header("Tabrakan Kamera")]
-    [SerializeField] LayerMask collisionMask = ~0;     // kecualikan layer Player dan Enemy
-    [SerializeField] float collisionRadius = 0.25f;
+    [SerializeField] LayerMask collisionMask = ~0;     // di-filter otomatis dari layer pemain & non-solid
+    [SerializeField] float collisionRadius = 0.22f;
 
     public CameraMode Mode { get; private set; }
     public bool IsFirstPerson => Mode == CameraMode.FirstPerson;
@@ -39,7 +40,9 @@ public class CameraRig : MonoBehaviour
 
     Camera cam;
     float yaw, pitch = 12f;
+    float targetYaw, targetPitch = 12f;
     float curHeight, curDistance, curFov, yawOffset;
+    bool lastHideRenderers = false;
 
     void Awake()
     {
@@ -59,14 +62,19 @@ public class CameraRig : MonoBehaviour
             var p = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
             if (p) target = p.transform;
         }
-        if (target) yaw = target.eulerAngles.y;
+        if (target)
+        {
+            yaw = target.eulerAngles.y;
+            targetYaw = yaw;
+        }
+        targetPitch = pitch;
 
         Mode = startMode;
         curHeight = TargetHeight();
         curDistance = TargetDistance();
         curFov = TargetFov();
         yawOffset = TargetYawOffset();
-        ApplyRenderers();
+        ApplyRenderers(true);
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
@@ -76,45 +84,93 @@ public class CameraRig : MonoBehaviour
     {
         var kb = Keyboard.current;
         if (kb != null && kb.vKey.wasPressedThisFrame) CycleMode();
+
+        // Kunci kursor saat pemain mengklik layar game jika kursor belum terkunci (hanya jika gameplay aktif, bukan pause/dialog)
+        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
+        {
+            if (Time.timeScale > 0.001f && (DialogueManager.Instance == null || !DialogueManager.Instance.IsActive) && (InventoryUI.Instance == null || !InventoryUI.Instance.IsOpen))
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
+    }
+
+    public void SetYaw(float newYaw)
+    {
+        yaw = newYaw;
+        targetYaw = newYaw;
     }
 
     void LateUpdate()
     {
-        if (!target) return;
+        if (!target || Time.timeScale <= 0.001f) return;
 
-        // Putar pandangan hanya saat kursor terkunci (tidak saat dialog)
+        // Baca input mouse hanya saat kursor terkunci
         if (Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
         {
             Vector2 d = Mouse.current.delta.ReadValue();
-            yaw += d.x * sensitivity;
-            pitch = Mathf.Clamp(pitch - d.y * sensitivity, minPitch, maxPitch);
+            targetYaw += d.x * sensitivity;
+            targetPitch = Mathf.Clamp(targetPitch - d.y * sensitivity, minPitch, maxPitch);
         }
 
-        // Transisi halus menuju nilai mode aktif
+        // Smoothing mouse look: menghilangkan polling spike & jitter fps agar gerakan kamera super mulus
+        float lookDamp = 1f - Mathf.Exp(-smoothSpeed * Time.unscaledDeltaTime);
+        yaw = Mathf.Lerp(yaw, targetYaw, lookDamp);
+        pitch = Mathf.Lerp(pitch, targetPitch, lookDamp);
+
+        // Transisi halus menuju mode aktif
         float k = 1f - Mathf.Exp(-transitionSpeed * Time.deltaTime);
-        curHeight   = Mathf.Lerp(curHeight, TargetHeight(), k);
-        curDistance = Mathf.Lerp(curDistance, TargetDistance(), k);
-        curFov      = Mathf.Lerp(curFov, TargetFov(), k);
-        yawOffset   = Mathf.LerpAngle(yawOffset, TargetYawOffset(), k);
+        curHeight = Mathf.Lerp(curHeight, TargetHeight(), k);
+        curFov    = Mathf.Lerp(curFov, TargetFov(), k);
+        yawOffset = Mathf.LerpAngle(yawOffset, TargetYawOffset(), k);
         cam.fieldOfView = curFov;
 
         Quaternion rot = Quaternion.Euler(pitch, yaw + yawOffset, 0f);
         Vector3 pivot = target.position + Vector3.up * curHeight;
 
-        // Cegah kamera menembus dinding
-        float dist = curDistance;
-        if (dist > 0.05f)
+        // Cegah kamera menembus dinding dengan deteksi tabrakan cerdas
+        float desiredDist = TargetDistance();
+        float targetDist = desiredDist;
+
+        if (desiredDist > 0.05f)
         {
             Vector3 backDir = -(rot * Vector3.forward);
-            if (Physics.SphereCast(pivot, collisionRadius, backDir, out RaycastHit hit,
-                    dist, collisionMask, QueryTriggerInteraction.Ignore))
-                dist = Mathf.Max(0f, hit.distance - 0.05f);
+
+            // Filter mask: kecualikan layer non-solid dan transparan
+            LayerMask mask = collisionMask;
+            mask &= ~(1 << 1); // TransparentFX
+            mask &= ~(1 << 2); // Ignore Raycast
+            mask &= ~(1 << 4); // Water
+            mask &= ~(1 << 5); // UI
+
+            RaycastHit[] hits = Physics.SphereCastAll(pivot, collisionRadius, backDir, desiredDist, mask, QueryTriggerInteraction.Ignore);
+            float closestHit = desiredDist;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var h = hits[i];
+                if (h.collider == null) continue;
+                // JANGAN tabrak badan atau anggota tubuh pemain sendiri!
+                if (target != null && (h.transform.root == target.root || h.transform == target)) continue;
+                if (h.collider.isTrigger) continue;
+
+                if (h.distance < closestHit)
+                {
+                    closestHit = h.distance;
+                    targetDist = Mathf.Max(0.15f, closestHit - 0.08f);
+                }
+            }
         }
 
-        transform.position = pivot - rot * Vector3.forward * dist;
+        // Transisi halus jarak tabrakan: cepat saat menghindari dinding, mulus saat kembali menjauh
+        float distSpeed = (targetDist < curDistance) ? 28f : 9f;
+        curDistance = Mathf.Lerp(curDistance, targetDist, 1f - Mathf.Exp(-distSpeed * Time.deltaTime));
+
+        transform.position = pivot - rot * Vector3.forward * curDistance;
         transform.rotation = rot;
 
-        // Sembunyikan model saat kamera sudah masuk kepala
+        // Sembunyikan model saat kamera terlalu dekat ke kepala
         UpdateRendererVisibility();
     }
 
@@ -140,15 +196,21 @@ public class CameraRig : MonoBehaviour
     };
     float TargetYawOffset() => Mode == CameraMode.ThirdFront ? 180f : 0f;
 
-    void ApplyRenderers() => UpdateRendererVisibility();
+    void ApplyRenderers(bool force = false) => UpdateRendererVisibility(force);
 
-    void UpdateRendererVisibility()
+    void UpdateRendererVisibility(bool force = false)
     {
-        if (playerRenderers == null) return;
-        bool hide = IsFirstPerson && curDistance < 0.3f;
+        if (playerRenderers == null || playerRenderers.Length == 0) return;
+        bool hide = IsFirstPerson || curDistance < 0.35f;
+        if (!force && hide == lastHideRenderers) return; // Optimasi: jangan mutasi renderers jika tidak berubah
+        lastHideRenderers = hide;
+
         var sm = hide ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly
                       : UnityEngine.Rendering.ShadowCastingMode.On;
-        foreach (var r in playerRenderers)
+        for (int i = 0; i < playerRenderers.Length; i++)
+        {
+            var r = playerRenderers[i];
             if (r) r.shadowCastingMode = sm;
+        }
     }
 }

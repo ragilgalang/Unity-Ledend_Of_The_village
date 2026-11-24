@@ -1,21 +1,36 @@
+using System.Collections;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Gerbang portal: saat Player (CharacterController) masuk ke trigger,
-/// Player dipindahkan ke 'destination' dengan efek kilat layar.
-/// Dipakai oleh SceneSetupTool.JungleBiome (portal desa -> jungle dan portal kembali).
+/// Gerbang portal berkinerja tinggi untuk Legenda Desa Eldara:
+/// - Teleport dalam scene (Desa <-> Jungle)
+/// - Teleport antar-scene (Desa Eldara <-> SwampBiome / Goblin Biome)
+/// - Menghilangkan jeda/freeze dengan Asynchronous Scene Loading & Portal Warp Transition UI
+/// - Penyesuaian trigger otomatis agar pemain langsung diteleportasi tanpa harus menunggu
 /// </summary>
 [RequireComponent(typeof(BoxCollider))]
 public class PortalGate : MonoBehaviour
 {
-    [Header("Tujuan")]
+    [Header("Tujuan (Dalam Scene)")]
     public Transform destination;
     public string portalLabel = "Portal";
 
+    [Header("Tujuan (Pindah Scene)")]
+    [Tooltip("Nama scene tujuan jika ingin berpindah scene (mis. SwampBiome atau SampleScene). Kosongkan jika teleport di scene yang sama.")]
+    public string targetSceneName;
+    [Tooltip("Nama GameObject titik tiba (spawn point) di scene tujuan.")]
+    public string targetSpawnPointName;
+
+    public static string s_pendingSpawnTarget;
+    public static Color s_pendingPortalColor = new Color(0.6f, 0.2f, 0.9f);
+    public static string s_pendingPortalLabel = "Portal";
+    public static bool s_isTeleporting = false;
+
     [Header("Perilaku")]
-    public float cooldown = 3f;
-    public float flashDuration = 0.7f;
-    public Color flashColor = new Color(0.4f, 1f, 0.6f, 1f);
+    public float cooldown = 1.2f;
+    public float flashDuration = 0.6f;
+    public Color flashColor = new Color(0.6f, 0.2f, 0.9f, 1f);
 
     [Header("Visual")]
     public Renderer[] energyRenderers;   // lapisan energi (tekstur digulirkan)
@@ -23,7 +38,7 @@ public class PortalGate : MonoBehaviour
     public Light glowLight;
     public float lightBase = 2.5f;
     public float lightPulse = 0.7f;
-    public Transform orbitPivot;         // pivot bola cahaya yang berputar (sumbu Z lokal)
+    public Transform orbitPivot;         // pivot bola cahaya yang berputar
     public float orbitSpeed = 45f;
 
     // Cooldown dibagi antar semua portal agar tidak bolak-balik saat baru tiba
@@ -36,14 +51,30 @@ public class PortalGate : MonoBehaviour
     void Reset()
     {
         var box = GetComponent<BoxCollider>();
-        if (box) box.isTrigger = true;
+        if (box)
+        {
+            box.isTrigger = true;
+            var s = box.size;
+            if (s.z < 1.6f) s.z = 1.6f;
+            box.size = s;
+        }
     }
 
     void Awake()
     {
-        // Pastikan BoxCollider selalu isTrigger
+        // Pastikan BoxCollider selalu isTrigger dan memiliki ketebalan memadai (minimal 1.6m)
+        // agar pemain langsung terdeteksi seketika saat menyentuh tirai portal!
         var box = GetComponent<BoxCollider>();
-        if (box) box.isTrigger = true;
+        if (box)
+        {
+            box.isTrigger = true;
+            if (box.size.z < 1.6f)
+            {
+                var s = box.size;
+                s.z = 1.6f;
+                box.size = s;
+            }
+        }
 
         int n = energyRenderers != null ? energyRenderers.Length : 0;
         _mats = new Material[n];
@@ -56,23 +87,17 @@ public class PortalGate : MonoBehaviour
                 _texProp[i] = _mats[i].HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex";
         }
 
-        // Jika destination null, cari Arrival_Jungle / Arrival_Village berdasarkan nama portal
-        if (!destination)
+        // Jika destination null dan bukan portal cross-scene, cari Arrival_Jungle / Arrival_Village
+        if (!destination && string.IsNullOrEmpty(targetSceneName))
         {
             string arrivalName = portalLabel.Contains("Desa") ? "Arrival_Village" : "Arrival_Jungle";
             destination = FindTransformIncludingInactive(arrivalName);
-            if (destination)
-                Debug.LogWarning($"[PortalGate] '{portalLabel}': destination auto-linked ke '{arrivalName}'. " +
-                                 "Set manual di Inspector untuk hasil stabil.");
-            else
-                Debug.LogError($"[PortalGate] '{portalLabel}': destination NULL dan tidak ditemukan '{arrivalName}' di scene! " +
-                               "Jalankan ulang Setup Prototype Scene.");
         }
     }
 
     public static Transform FindTransformIncludingInactive(string targetName)
     {
-        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        var scene = SceneManager.GetActiveScene();
         if (!scene.isLoaded) return null;
         var roots = scene.GetRootGameObjects();
         foreach (var root in roots)
@@ -125,9 +150,34 @@ public class PortalGate : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
-        // Debug: selalu log siapa yang masuk trigger
-        Debug.Log($"[PortalGate] '{portalLabel}' OnTriggerEnter: {other.name} (tag={other.tag})");
+        if (s_isTeleporting) return;
+        if (Time.time < s_nextAllowedTime) return;
 
+        // Cari CharacterController di object itu sendiri atau parent-nya
+        var cc = other.GetComponent<CharacterController>()
+                 ?? other.GetComponentInParent<CharacterController>();
+
+        if (!cc) return;
+
+        // ── 1. PINDAH SCENE (CROSS-SCENE TELEPORT DENGAN ASYNC LOADING) ──
+        if (!string.IsNullOrEmpty(targetSceneName))
+        {
+            Debug.Log($"[PortalGate] '{portalLabel}': Memulai Teleport Cross-Scene ke '{targetSceneName}'...");
+            s_isTeleporting = true;
+            s_nextAllowedTime = Time.time + 100f; // Kunci sampai tiba di scene tujuan
+            s_pendingSpawnTarget = targetSpawnPointName;
+            s_pendingPortalColor = flashColor;
+            s_pendingPortalLabel = portalLabel;
+
+            // Kunci input gerak pemain seketika agar tidak meluncur atau memicu dialog NPC saat transisi
+            var pc = cc.GetComponent<PlayerController>();
+            if (pc) pc.inputLocked = true;
+
+            StartCoroutine(CrossSceneTeleportRoutine(targetSceneName, flashColor, portalLabel));
+            return;
+        }
+
+        // ── 2. TELEPORT DALAM SCENE (INSTANT POSITION SNAP) ──
         if (!destination)
         {
             string arrivalName = portalLabel.Contains("Desa") ? "Arrival_Village" : "Arrival_Jungle";
@@ -140,34 +190,13 @@ public class PortalGate : MonoBehaviour
             return;
         }
 
-        // Pastikan hierarki tujuan dan semua parent/root aktif!
+        // Pastikan hierarki tujuan dan semua parent/root aktif
         Transform cur = destination;
         while (cur != null)
         {
-            if (!cur.gameObject.activeSelf)
-                cur.gameObject.SetActive(true);
+            if (!cur.gameObject.activeSelf) cur.gameObject.SetActive(true);
             cur = cur.parent;
         }
-
-        if (Time.time < s_nextAllowedTime)
-        {
-            Debug.Log($"[PortalGate] '{portalLabel}': cooldown aktif, skip.");
-            return;
-        }
-
-        // Cari CharacterController di object itu sendiri atau parent-nya
-        var cc = other.GetComponent<CharacterController>()
-                 ?? other.GetComponentInParent<CharacterController>();
-
-        if (!cc)
-        {
-            Debug.Log($"[PortalGate] '{portalLabel}': tidak ada CharacterController di {other.name}.");
-            return;
-        }
-
-        // Terima player apa pun tag-nya (tag "Player" disarankan tapi tidak wajib)
-        // Tolak hanya jika jelas bukan player (tidak punya CharacterController)
-        Debug.Log($"[PortalGate] '{portalLabel}': TELEPORT {cc.name} → {destination.position}");
 
         s_nextAllowedTime = Time.time + cooldown;
 
@@ -177,15 +206,158 @@ public class PortalGate : MonoBehaviour
         cc.enabled = wasEnabled;
         Physics.SyncTransforms();
 
-        // Segera perbarui ChunkRenderDistance seketika agar pohon jungle langsung tampil tanpa culling
-#if UNITY_2023_1_OR_NEWER
+        var rig = CameraRig.Instance ?? Object.FindFirstObjectByType<CameraRig>();
+        if (rig)
+        {
+            rig.SetYaw(destination.eulerAngles.y);
+        }
+
         var crd = ChunkRenderDistance.Instance ?? Object.FindFirstObjectByType<ChunkRenderDistance>();
-#else
-        var crd = ChunkRenderDistance.Instance ?? Object.FindObjectOfType<ChunkRenderDistance>();
-#endif
         if (crd != null) crd.UpdateAll(true);
 
         _flash = flashDuration;
+    }
+
+    IEnumerator CrossSceneTeleportRoutine(string sceneName, Color col, string label)
+    {
+        // 1. Tampilkan layar transisi warp seketika (respons 0 milidetik ke pemain!)
+        try
+        {
+            PortalWarpOverlay.ShowWarp(col, label);
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError($"[PortalGate] Gagal menampilkan warp overlay: {ex.Message}");
+        }
+
+        // Tunggu 0.2 detik agar animasi pendaran portal terlihat memukau
+        yield return new WaitForSecondsRealtime(0.20f);
+
+        // 2. Load scene baru secara Asynchronous di latar belakang (tidak membekukan OS)
+        AsyncOperation op = null;
+        try
+        {
+            op = SceneManager.LoadSceneAsync(sceneName);
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError($"[PortalGate] Gagal memuat scene '{sceneName}': {ex.Message}");
+            s_isTeleporting = false;
+            s_nextAllowedTime = Time.time + 1f;
+            var playerObj = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            if (playerObj)
+            {
+                var pc = playerObj.GetComponent<PlayerController>();
+                if (pc) pc.inputLocked = false;
+            }
+            yield break;
+        }
+
+        if (op != null)
+        {
+            while (!op.isDone)
+            {
+                yield return null;
+            }
+        }
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void RegisterSceneLoadHook()
+    {
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
+        SceneManager.sceneLoaded += HandleSceneLoaded;
+    }
+
+    static void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (mode != LoadSceneMode.Single) return;
+        if (string.IsNullOrEmpty(s_pendingSpawnTarget)) return;
+
+        string targetName = s_pendingSpawnTarget;
+        Color portalCol = s_pendingPortalColor;
+        string portalLbl = s_pendingPortalLabel;
+        s_pendingSpawnTarget = null;
+
+        var runner = new GameObject("PortalArrivalRunner");
+        runner.AddComponent<ArrivalRunner>().Begin(targetName, portalCol, portalLbl);
+    }
+
+    /// <summary>Menaruh Player di tanah titik tiba di scene baru, lalu membuka efek portal secara mulus.</summary>
+    class ArrivalRunner : MonoBehaviour
+    {
+        public void Begin(string targetName, Color col, string label)
+        {
+            StartCoroutine(Run(targetName, col, label));
+        }
+
+        IEnumerator Run(string targetName, Color col, string label)
+        {
+            // Tunggu frame pertama selesai
+            yield return null;
+            yield return null;
+            yield return new WaitForFixedUpdate();
+
+            var dest = FindTransformIncludingInactive(targetName);
+            var playerObj = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+
+            if (dest && playerObj)
+            {
+                var cc = playerObj.GetComponent<CharacterController>();
+                if (cc) cc.enabled = false;
+
+                Vector3 pos = SnapToGround(dest.position);
+                playerObj.transform.SetPositionAndRotation(pos, dest.rotation);
+                Physics.SyncTransforms();
+                if (cc) cc.enabled = true;
+
+                var rig = CameraRig.Instance ?? Object.FindFirstObjectByType<CameraRig>();
+                if (rig)
+                {
+                    rig.SetYaw(dest.eulerAngles.y);
+                }
+
+                var pc = playerObj.GetComponent<PlayerController>();
+                if (pc) pc.inputLocked = false;
+
+                Debug.Log($"[PortalGate] Player berhasil diposisikan di '{targetName}' ({pos}).");
+            }
+            else
+            {
+                Debug.LogWarning($"[PortalGate] Target spawn '{targetName}' atau Player tidak ditemukan di scene baru!");
+            }
+
+            // Segera perbarui ChunkRenderDistance di scene baru jika ada
+            var crd = ChunkRenderDistance.Instance ?? Object.FindFirstObjectByType<ChunkRenderDistance>();
+            if (crd != null) crd.UpdateAll(true);
+
+            // Transisi fade out visual portal dengan lembut
+            if (PortalWarpOverlay.Instance != null)
+            {
+                yield return PortalWarpOverlay.Instance.FadeOutRoutine(0.40f);
+            }
+
+            s_nextAllowedTime = Time.time + 1.2f; // cooldown singkat 1.2 detik
+            s_isTeleporting = false;
+            Destroy(gameObject);
+        }
+    }
+
+    static Vector3 SnapToGround(Vector3 p)
+    {
+        var hits = Physics.RaycastAll(p + Vector3.up * 40f, Vector3.down, 120f, ~0, QueryTriggerInteraction.Ignore);
+        float bestY = float.NegativeInfinity;
+        bool found = false;
+        foreach (var h in hits)
+        {
+            if (h.point.y > p.y + 2.0f) continue;
+            if (h.point.y > bestY) { bestY = h.point.y; found = true; }
+        }
+        if (found) return new Vector3(p.x, bestY + 0.35f, p.z);
+
+        var t = Terrain.activeTerrain;
+        if (t) return new Vector3(p.x, t.SampleHeight(p) + t.transform.position.y + 0.5f, p.z);
+        return p + Vector3.up * 0.5f;
     }
 
     void OnGUI()

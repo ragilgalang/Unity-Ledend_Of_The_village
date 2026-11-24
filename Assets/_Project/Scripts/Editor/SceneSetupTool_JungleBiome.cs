@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using Unity.AI.Navigation;
 using TMPro;
 
 /// <summary>
@@ -138,7 +139,7 @@ public static partial class SceneSetupTool
     // ─────────────────────────────────────────────────────────────────────
     //  PORTAL GATE (gerbang batu + energi)
     // ─────────────────────────────────────────────────────────────────────
-    static PortalGate BuildJunglePortalGate(Transform parent, string name, Vector3 pos, float yaw,
+    public static PortalGate BuildJunglePortalGate(Transform parent, string name, Vector3 pos, float yaw,
         Material stone, Material dark, Material rune, Material vine,
         Material energy1, Material energy2, Color glowColor, string label)
     {
@@ -242,9 +243,14 @@ public static partial class SceneSetupTool
         foreach (var (lz, lyaw) in labelData)
         {
             var lg = new GameObject("Label");
+            lg.layer = LayerMask.NameToLayer("UI");
             lg.transform.SetParent(t, false);
             lg.transform.localPosition = new Vector3(0f, labelY, lz);
             lg.transform.localRotation = Quaternion.Euler(0f, lyaw, 0f);
+
+            var navMod = lg.AddComponent<NavMeshModifier>();
+            navMod.ignoreFromBuild = true;
+
             var tmp = lg.AddComponent<TextMeshPro>();
             tmp.text            = label;
             tmp.fontSize        = 6f;
@@ -252,6 +258,7 @@ public static partial class SceneSetupTool
             tmp.alignment       = TextAlignmentOptions.Center;
             tmp.color           = new Color(0.75f, 1f, 0.85f);
             tmp.rectTransform.sizeDelta = new Vector2(14f, 2f);
+            tmp.ForceMeshUpdate();
         }
 
         // Komponen portal + trigger (menutupi seluruh bukaan)
