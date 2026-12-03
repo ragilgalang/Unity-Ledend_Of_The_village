@@ -126,6 +126,9 @@ public static class SwampBiomeSceneBuilder
         // 9. Setup HUD (HP Bar, Tas, Prompt Interaksi, EventSystem)
         SceneSetupTool.SetupHUD(playerInteractor, playerHealth);
 
+        // 9b. Kedalaman bawah tanah 64m (Tanah & Batu) mengikuti kontur rawa
+        Eldara.EditorTools.WorldDepthSetupTool.ApplyUndergroundDepthToActiveScene(saveScene: false);
+
         // 10. Simpan scene dan daftarkan ke Build Settings
         EditorSceneManager.SaveScene(scene, ScenePath);
         RegisterSceneInBuildSettings(ScenePath);

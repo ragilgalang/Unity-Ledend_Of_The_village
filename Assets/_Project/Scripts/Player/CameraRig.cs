@@ -43,6 +43,8 @@ public class CameraRig : MonoBehaviour
     float targetYaw, targetPitch = 12f;
     float curHeight, curDistance, curFov, yawOffset;
     bool lastHideRenderers = false;
+    Vector2 pendingMouseDelta;
+    readonly RaycastHit[] collisionHits = new RaycastHit[16];
 
     void Awake()
     {
@@ -94,33 +96,43 @@ public class CameraRig : MonoBehaviour
                 Cursor.visible = false;
             }
         }
+        // Akumulasi delta mouse di Update agar sinkron penuh dengan polling Input System
+        if (Time.timeScale > 0.001f && Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
+        {
+            pendingMouseDelta += Mouse.current.delta.ReadValue();
+        }
     }
 
     public void SetYaw(float newYaw)
     {
         yaw = newYaw;
         targetYaw = newYaw;
+        pendingMouseDelta = Vector2.zero;
     }
 
     void LateUpdate()
     {
-        if (!target || Time.timeScale <= 0.001f) return;
-
-        // Baca input mouse hanya saat kursor terkunci
-        if (Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
+        if (!target || Time.timeScale <= 0.001f)
         {
-            Vector2 d = Mouse.current.delta.ReadValue();
-            targetYaw += d.x * sensitivity;
-            targetPitch = Mathf.Clamp(targetPitch - d.y * sensitivity, minPitch, maxPitch);
+            pendingMouseDelta = Vector2.zero;
+            return;
         }
 
-        // Smoothing mouse look: menghilangkan polling spike & jitter fps agar gerakan kamera super mulus
-        float lookDamp = 1f - Mathf.Exp(-smoothSpeed * Time.unscaledDeltaTime);
+        if (Cursor.lockState == CursorLockMode.Locked)
+        {
+            targetYaw += pendingMouseDelta.x * sensitivity;
+            targetPitch = Mathf.Clamp(targetPitch - pendingMouseDelta.y * sensitivity, minPitch, maxPitch);
+        }
+        pendingMouseDelta = Vector2.zero;
+
+        // Smoothing mouse look responsif tanpa alokasi memori
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        float lookDamp = 1f - Mathf.Exp(-Mathf.Max(smoothSpeed, 42f) * dt);
         yaw = Mathf.Lerp(yaw, targetYaw, lookDamp);
         pitch = Mathf.Lerp(pitch, targetPitch, lookDamp);
 
         // Transisi halus menuju mode aktif
-        float k = 1f - Mathf.Exp(-transitionSpeed * Time.deltaTime);
+        float k = 1f - Mathf.Exp(-transitionSpeed * dt);
         curHeight = Mathf.Lerp(curHeight, TargetHeight(), k);
         curFov    = Mathf.Lerp(curFov, TargetFov(), k);
         yawOffset = Mathf.LerpAngle(yawOffset, TargetYawOffset(), k);
@@ -129,7 +141,7 @@ public class CameraRig : MonoBehaviour
         Quaternion rot = Quaternion.Euler(pitch, yaw + yawOffset, 0f);
         Vector3 pivot = target.position + Vector3.up * curHeight;
 
-        // Cegah kamera menembus dinding dengan deteksi tabrakan cerdas
+        // Cegah kamera menembus dinding tanpa GC allocation (SphereCastNonAlloc)
         float desiredDist = TargetDistance();
         float targetDist = desiredDist;
 
@@ -137,21 +149,19 @@ public class CameraRig : MonoBehaviour
         {
             Vector3 backDir = -(rot * Vector3.forward);
 
-            // Filter mask: kecualikan layer non-solid dan transparan
             LayerMask mask = collisionMask;
             mask &= ~(1 << 1); // TransparentFX
             mask &= ~(1 << 2); // Ignore Raycast
             mask &= ~(1 << 4); // Water
             mask &= ~(1 << 5); // UI
 
-            RaycastHit[] hits = Physics.SphereCastAll(pivot, collisionRadius, backDir, desiredDist, mask, QueryTriggerInteraction.Ignore);
+            int hitCount = Physics.SphereCastNonAlloc(pivot, collisionRadius, backDir, collisionHits, desiredDist, mask, QueryTriggerInteraction.Ignore);
             float closestHit = desiredDist;
 
-            for (int i = 0; i < hits.Length; i++)
+            for (int i = 0; i < hitCount; i++)
             {
-                var h = hits[i];
+                var h = collisionHits[i];
                 if (h.collider == null) continue;
-                // JANGAN tabrak badan atau anggota tubuh pemain sendiri!
                 if (target != null && (h.transform.root == target.root || h.transform == target)) continue;
                 if (h.collider.isTrigger) continue;
 
@@ -163,9 +173,9 @@ public class CameraRig : MonoBehaviour
             }
         }
 
-        // Transisi halus jarak tabrakan: cepat saat menghindari dinding, mulus saat kembali menjauh
+        // Transisi halus jarak tabrakan
         float distSpeed = (targetDist < curDistance) ? 28f : 9f;
-        curDistance = Mathf.Lerp(curDistance, targetDist, 1f - Mathf.Exp(-distSpeed * Time.deltaTime));
+        curDistance = Mathf.Lerp(curDistance, targetDist, 1f - Mathf.Exp(-distSpeed * dt));
 
         transform.position = pivot - rot * Vector3.forward * curDistance;
         transform.rotation = rot;

@@ -11,7 +11,7 @@ public static partial class SceneSetupTool
     {
         Eldara.EldaraRiverBuilder.BuildEldaraRiver(
             parent,
-            new Vector3(-55f, 0f, 0f),
+            new Vector3(-62f, 0f, 0f),
             width: 10f,
             length: 96f,
             fishCount: 24

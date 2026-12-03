@@ -25,6 +25,7 @@ Shader "Jungle/GrassWindURP"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ _ELDARA_STATIC_NATURE
             #pragma multi_compile_fog
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -83,7 +84,9 @@ Shader "Jungle/GrassWindURP"
             {
                 Varyings OUT;
                 float3 posWS = TransformObjectToWorld(IN.positionOS);
+                #if !defined(_ELDARA_STATIC_NATURE)
                 posWS += WindOffset(posWS, IN.color.r, IN.color.g, IN.color.b);
+                #endif
                 OUT.positionWS = posWS;
                 OUT.positionCS = TransformWorldToHClip(posWS);
                 OUT.normalWS   = TransformObjectToWorldNormal(IN.normalOS);

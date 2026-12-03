@@ -8,8 +8,14 @@ public class PlayerController : MonoBehaviour
     [SerializeField] Animator anim;
 
     public bool inputLocked;
+    public bool IsSprinting { get; private set; }
+    public bool isSwimming { get; set; }
+
     CharacterController cc;
     float vy;
+    float lastWTapTime = -10f;
+    bool doubleTapSprinting;
+    const float DoubleTapWindow = 0.28f;
 
     void Awake()
     {
@@ -47,13 +53,27 @@ public class PlayerController : MonoBehaviour
         bool jump = false;
         if (!inputLocked && kb != null)
         {
+            if (kb.wKey.wasPressedThisFrame)
+            {
+                if (Time.unscaledTime - lastWTapTime <= DoubleTapWindow)
+                    doubleTapSprinting = true;
+                lastWTapTime = Time.unscaledTime;
+            }
+            if (!kb.wKey.isPressed)
+                doubleTapSprinting = false;
+
             if (kb.wKey.isPressed) move.y += 1;
             if (kb.sKey.isPressed) move.y -= 1;
             if (kb.dKey.isPressed) move.x += 1;
             if (kb.aKey.isPressed) move.x -= 1;
-            run = kb.leftShiftKey.isPressed;
+            run = kb.leftShiftKey.isPressed || (doubleTapSprinting && kb.wKey.isPressed);
             jump = kb.spaceKey.wasPressedThisFrame;
         }
+        else
+        {
+            doubleTapSprinting = false;
+        }
+        IsSprinting = run && move.sqrMagnitude > 0.01f;
 
         // Arah gerak berdasarkan yaw pandangan, bukan transform kamera
         float yaw = (CameraRig.Instance != null) ? CameraRig.Instance.AimYaw : transform.eulerAngles.y;
@@ -76,7 +96,12 @@ public class PlayerController : MonoBehaviour
 
         if (cc != null && cc.enabled)
         {
-            if (cc.isGrounded)
+            if (isSwimming)
+            {
+                // Saat berenang di air, gravitasi darat dimatikan (diatur oleh OceanWorldWaterSwim)
+                vy = 0f;
+            }
+            else if (cc.isGrounded)
             {
                 if (jump)
                 {
@@ -92,7 +117,8 @@ public class PlayerController : MonoBehaviour
                 vy = Mathf.Max(vy + gravity * Time.deltaTime, -14f); // Cegah gravitasi ekstrem yang mengunci pergerakan
             }
 
-            Vector3 vel = dir * (run ? runSpeed : walkSpeed);
+            float moveSpeed = run ? (isSwimming ? runSpeed * 1.18f : runSpeed) : walkSpeed;
+            Vector3 vel = dir * moveSpeed;
             vel.y = vy;
             cc.Move(vel * Time.deltaTime);
         }

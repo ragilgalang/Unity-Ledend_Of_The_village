@@ -119,16 +119,16 @@ public static partial class SceneSetupTool
                  new Vector3( 6.5f, 0.05f, -18.5f)
              }),
 
-            // 9. Nelayan Sungai Eldara (berpatroli di atas Dermaga Kayu & Jembatan Sungai)
+            // 9. Nelayan Danau Eldara (berpatroli di atas Dermaga Kayu & Tepi Danau)
             ("NPC_NelayanDesa",
              ProceduralNpcBuilder.NpcStyle.Fisherman,
-             new Vector3(-50.5f, 0.34f, -14.0f), 270f,
-             "Sungai Eldara sedang melimpah ikan mas dan patin hari ini! Ambil saja ikan segar di bakul dermaga kalau kamu butuh perbekalan.",
+             new Vector3(-48.4f, 0.34f, -12.0f), 270f,
+             "Danau Eldara sedang melimpah ikan mas dan patin hari ini! Ambil saja ikan segar di bakul dermaga kalau kamu butuh perbekalan.",
              new Vector3[] {
-                 new Vector3(-53.5f, 0.34f, -14.0f), // Ujung dermaga kayu
-                 new Vector3(-50.0f, 0.14f, -14.0f), // Pangkal dermaga
-                 new Vector3(-50.0f, 0.14f,  -2.5f), // Tepi sungai dekat jembatan
-                 new Vector3(-53.5f, 0.34f, -14.0f)  // Kembali ke dermaga
+                 new Vector3(-52.2f, 0.34f, -12.0f), // Ujung dermaga kayu
+                 new Vector3(-48.2f, 0.14f, -12.0f), // Pangkal dermaga
+                 new Vector3(-46.8f, 0.14f,  -2.5f), // Tepi danau dekat jembatan
+                 new Vector3(-52.2f, 0.34f, -12.0f)  // Kembali ke dermaga
              }),
 
             // 10. Pemuda Pengantar Pesan

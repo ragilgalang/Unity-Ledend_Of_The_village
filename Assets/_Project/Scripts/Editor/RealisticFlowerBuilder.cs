@@ -23,9 +23,69 @@ public static class RealisticFlowerBuilder
         WhiteDaisy       // Bunga Aster Chamomile Putih
     }
 
+    private const string FlowerMeshFolder = "Assets/_Project/Art/MedievalVillage/Meshes";
+    private const string FlowerMeshAssetPath = FlowerMeshFolder + "/Shared_Realistic_Flower_Mesh.asset";
     private static Mesh sharedFlowerMesh;
     private static Material stemMaterial;
     private static Dictionary<FlowerColor, Material> blossomMaterials = new Dictionary<FlowerColor, Material>();
+
+    public static Mesh UpdateSharedFlowerMeshAsset()
+    {
+        if (!AssetDatabase.IsValidFolder(FlowerMeshFolder))
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/_Project/Art/MedievalVillage"))
+            {
+                if (!AssetDatabase.IsValidFolder("Assets/_Project/Art"))
+                    AssetDatabase.CreateFolder("Assets", "_Project/Art");
+                AssetDatabase.CreateFolder("Assets/_Project/Art", "MedievalVillage");
+            }
+            AssetDatabase.CreateFolder("Assets/_Project/Art/MedievalVillage", "Meshes");
+        }
+
+        var assetMesh = AssetDatabase.LoadAssetAtPath<Mesh>(FlowerMeshAssetPath);
+        if (assetMesh == null || assetMesh.bounds.min.y > -0.08f || assetMesh.vertexCount < 60)
+        {
+            var generated = GenerateFlowerMesh();
+            if (assetMesh == null)
+            {
+                AssetDatabase.CreateAsset(generated, FlowerMeshAssetPath);
+                assetMesh = AssetDatabase.LoadAssetAtPath<Mesh>(FlowerMeshAssetPath);
+            }
+            else
+            {
+                EditorUtility.CopySerialized(generated, assetMesh);
+            }
+            AssetDatabase.SaveAssets();
+        }
+
+        sharedFlowerMesh = assetMesh;
+        return sharedFlowerMesh;
+    }
+
+    public static void AnchorFlowerToTerrain(Transform flowerTransform)
+    {
+        if (flowerTransform == null) return;
+        Vector3 p = flowerTransform.position;
+        float scale = Mathf.Max(0.25f, flowerTransform.localScale.y);
+
+        Eldara.SmoothMinecraftWorldGenerator.SampleMeshSurface(p.x, p.z, out float meshY, out Vector3 normal);
+        float yaw = flowerTransform.eulerAngles.y;
+
+        if (Eldara.SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(p.x, p.z))
+        {
+            flowerTransform.position = new Vector3(p.x, meshY - 0.015f, p.z);
+            flowerTransform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            return;
+        }
+
+        // Bunga lereng condong 48% mengikuti kontur tanah & pangkal batang ditanam agar tidak menggantung
+        float slopeDrop = Eldara.SmoothMinecraftWorldGenerator.ComputeFootprintSlopeDrop(p.x, p.z, 0.25f * scale);
+        float sink = Mathf.Clamp(0.025f * scale + slopeDrop * 0.45f + (1f - normal.y) * 0.12f, 0.02f, 0.20f);
+        flowerTransform.position = new Vector3(p.x, meshY - sink, p.z);
+
+        Vector3 tiltedUp = Vector3.Slerp(Vector3.up, normal, 0.48f).normalized;
+        flowerTransform.rotation = Quaternion.FromToRotation(Vector3.up, tiltedUp) * Quaternion.Euler(0f, yaw, 0f);
+    }
 
     private static Material GetStemMaterial()
     {
@@ -100,9 +160,9 @@ public static class RealisticFlowerBuilder
     {
         if (RealisticGrassBuilder.IsPositionOnStoneOrRoad(position)) return null;
 
-        if (!sharedFlowerMesh)
+        if (!sharedFlowerMesh || sharedFlowerMesh.bounds.min.y > -0.08f)
         {
-            sharedFlowerMesh = GenerateFlowerMesh();
+            sharedFlowerMesh = UpdateSharedFlowerMeshAsset();
         }
 
         var go = new GameObject($"Flower_{color}");
@@ -122,6 +182,12 @@ public static class RealisticFlowerBuilder
         var sway = go.AddComponent<GrassWindSway>();
         sway.swayIntensity = Random.Range(3.0f, 4.5f);
         sway.swaySpeed = Random.Range(1.4f, 2.0f);
+
+        if (Mathf.Abs(position.x) <= Eldara.SmoothMinecraftWorldGenerator.WorldHalfSize &&
+            Mathf.Abs(position.z) <= Eldara.SmoothMinecraftWorldGenerator.WorldHalfSize)
+        {
+            AnchorFlowerToTerrain(go.transform);
+        }
 
         return go;
     }
@@ -186,7 +252,9 @@ public static class RealisticFlowerBuilder
     }
 
     /// <summary>
-    /// Menghasilkan Mesh 3D Prosedural: Submesh 0 (Tangkai + Daun) dan Submesh 1 (Kelopak Bunga Mekar)
+    /// Menghasilkan Mesh Bunga Wildflower Rumpun Ganda 3D Prosedural:
+    /// Submesh 0 = 2 Tangkai Melengkung + Pangkal Akar Bawah Tanah (Y=-0.16m) + 5 Daun Basal & Batang
+    /// Submesh 1 = 2 Mahkota Kelopak Mekar Cupped & Putik Alami
     /// </summary>
     private static Mesh GenerateFlowerMesh()
     {
@@ -201,147 +269,145 @@ public static class RealisticFlowerBuilder
         var trisStem = new List<int>();
         var trisBlossom = new List<int>();
 
-        float stemHeight = 0.65f;
-        float stemWidth = 0.05f;
-        float stemHalf = stemWidth * 0.5f;
-
-        // ═════════════════════════════════════════════════════════════════
-        // SUBMESH 0: TANGKAI HIJAU & DAUN-DAUN SAMPING (Stem & Leaves)
-        // ═════════════════════════════════════════════════════════════════
-        // Tangkai: 2 quad bersilangan 90 derajat vertikal
-        float[] stemAngles = { 0f, 90f };
-        foreach (float deg in stemAngles)
+        void AddDoubleSidedQuad(List<int> trisTarget, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3,
+                                Vector3 n0, Vector3 n1, Vector3 n2, Vector3 n3,
+                                Vector2 uv0, Vector2 uv1, Vector2 uv2, Vector2 uv3)
         {
-            int baseIdx = verts.Count;
-            Quaternion rot = Quaternion.Euler(0, deg, 0);
-            Vector3 r = rot * Vector3.right * stemHalf;
+            int b = verts.Count;
+            verts.Add(p0); verts.Add(p1); verts.Add(p2); verts.Add(p3);
+            norms.Add(n0); norms.Add(n1); norms.Add(n2); norms.Add(n3);
+            uvs.Add(uv0); uvs.Add(uv1); uvs.Add(uv2); uvs.Add(uv3);
 
-            // Sedikit melengkung lembut ke arah depan agar organik
-            Vector3 b0 = -r;
-            Vector3 b1 =  r;
-            Vector3 t0 = -r + new Vector3(0.04f, stemHeight, 0.04f);
-            Vector3 t1 =  r + new Vector3(0.04f, stemHeight, 0.04f);
-
-            verts.Add(b0); verts.Add(b1); verts.Add(t1); verts.Add(t0);
-            norms.Add(Vector3.up); norms.Add(Vector3.up); norms.Add(Vector3.up); norms.Add(Vector3.up);
-            uvs.Add(new Vector2(0, 0)); uvs.Add(new Vector2(1, 0)); uvs.Add(new Vector2(1, 1)); uvs.Add(new Vector2(0, 1));
-
-            // Two-sided
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 2); trisStem.Add(baseIdx + 1);
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 3); trisStem.Add(baseIdx + 2);
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 1); trisStem.Add(baseIdx + 2);
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 2); trisStem.Add(baseIdx + 3);
+            trisTarget.Add(b + 0); trisTarget.Add(b + 2); trisTarget.Add(b + 1);
+            trisTarget.Add(b + 0); trisTarget.Add(b + 3); trisTarget.Add(b + 2);
+            trisTarget.Add(b + 0); trisTarget.Add(b + 1); trisTarget.Add(b + 2);
+            trisTarget.Add(b + 0); trisTarget.Add(b + 2); trisTarget.Add(b + 3);
         }
 
-        // Daun 1 (Sisi Kiri Bawah, Y = 0.22m)
+        void AddCurvedStem(Vector3 rootPos, Vector3 midPos, Vector3 topPos, float halfWidth)
         {
-            int baseIdx = verts.Count;
-            Vector3 root = new Vector3(0f, 0.22f, 0f);
-            Vector3 tip = new Vector3(-0.16f, 0.26f, 0.08f);
-            Vector3 side = new Vector3(0.02f, 0.04f, 0.07f);
+            float[] stemAngles = { 0f, 90f };
+            foreach (float deg in stemAngles)
+            {
+                Quaternion rot = Quaternion.Euler(0, deg, 0);
+                Vector3 r = rot * Vector3.right * halfWidth;
+                Vector3 n = (rot * Vector3.forward + Vector3.up * 0.35f).normalized;
 
-            verts.Add(root);
-            verts.Add(root + side);
+                AddDoubleSidedQuad(
+                    trisStem,
+                    rootPos - r, rootPos + r, midPos + r, midPos - r,
+                    n, n, n, n,
+                    new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 0.5f), new Vector2(0, 0.5f)
+                );
+                AddDoubleSidedQuad(
+                    trisStem,
+                    midPos - r, midPos + r, topPos + r, topPos - r,
+                    n, n, n, n,
+                    new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 1), new Vector2(0, 1)
+                );
+            }
+        }
+
+        void AddLeafBlade(Vector3 origin, Vector3 tipOffset, float halfWidth)
+        {
+            Vector3 tip = origin + tipOffset;
+            Vector3 flatDir = new Vector3(tipOffset.x, 0f, tipOffset.z);
+            Vector3 side = flatDir.sqrMagnitude > 1e-5f
+                ? Vector3.Cross(Vector3.up, flatDir).normalized * halfWidth
+                : Vector3.right * halfWidth;
+            Vector3 n = (Vector3.up * 0.85f + flatDir.normalized * 0.35f).normalized;
+
+            Vector3 mid = origin + tipOffset * 0.55f + Vector3.up * 0.02f;
+            int b = verts.Count;
+            verts.Add(origin);
+            verts.Add(mid + side);
             verts.Add(tip);
-            verts.Add(root - side);
+            verts.Add(mid - side);
+            norms.Add(n); norms.Add(n); norms.Add(n); norms.Add(n);
+            uvs.Add(new Vector2(0.5f, 0f));
+            uvs.Add(new Vector2(1f, 0.5f));
+            uvs.Add(new Vector2(0.5f, 1f));
+            uvs.Add(new Vector2(0f, 0.5f));
 
-            Vector3 leafNorm = Vector3.Cross(tip - root, side).normalized;
-            norms.Add(leafNorm); norms.Add(leafNorm); norms.Add(leafNorm); norms.Add(leafNorm);
-            uvs.Add(new Vector2(0, 0)); uvs.Add(new Vector2(1, 0)); uvs.Add(new Vector2(0.5f, 1)); uvs.Add(new Vector2(0, 1));
-
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 2); trisStem.Add(baseIdx + 1);
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 3); trisStem.Add(baseIdx + 2);
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 1); trisStem.Add(baseIdx + 2);
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 2); trisStem.Add(baseIdx + 3);
+            trisStem.Add(b + 0); trisStem.Add(b + 2); trisStem.Add(b + 1);
+            trisStem.Add(b + 0); trisStem.Add(b + 3); trisStem.Add(b + 2);
+            trisStem.Add(b + 0); trisStem.Add(b + 1); trisStem.Add(b + 2);
+            trisStem.Add(b + 0); trisStem.Add(b + 2); trisStem.Add(b + 3);
         }
 
-        // Daun 2 (Sisi Kanan Atas, Y = 0.38m)
+        void AddBlossomHead(Vector3 headCenter, Vector3 tiltUp, float petalRadius, float cupHeight)
         {
-            int baseIdx = verts.Count;
-            Vector3 root = new Vector3(0f, 0.38f, 0f);
-            Vector3 tip = new Vector3(0.18f, 0.42f, -0.06f);
-            Vector3 side = new Vector3(-0.02f, 0.04f, 0.07f);
+            Quaternion tiltRot = Quaternion.FromToRotation(Vector3.up, tiltUp.normalized);
+            float[] petalAngles = { 0f, 45f, 90f, 135f };
+            foreach (float deg in petalAngles)
+            {
+                Quaternion rot = tiltRot * Quaternion.Euler(0, deg, 0);
+                Vector3 r = rot * Vector3.right * petalRadius;
+                Vector3 upDir = rot * Vector3.up;
 
-            verts.Add(root);
-            verts.Add(root + side);
-            verts.Add(tip);
-            verts.Add(root - side);
+                Vector3 b0 = headCenter - r * 0.24f;
+                Vector3 b1 = headCenter + r * 0.24f;
+                Vector3 t0 = headCenter - r + upDir * cupHeight;
+                Vector3 t1 = headCenter + r + upDir * cupHeight;
 
-            Vector3 leafNorm = Vector3.Cross(tip - root, side).normalized;
-            norms.Add(leafNorm); norms.Add(leafNorm); norms.Add(leafNorm); norms.Add(leafNorm);
-            uvs.Add(new Vector2(0, 0)); uvs.Add(new Vector2(1, 0)); uvs.Add(new Vector2(0.5f, 1)); uvs.Add(new Vector2(0, 1));
+                Vector3 n0 = (upDir * 0.82f - r.normalized * 0.45f).normalized;
+                Vector3 n1 = (upDir * 0.82f + r.normalized * 0.45f).normalized;
 
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 2); trisStem.Add(baseIdx + 1);
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 3); trisStem.Add(baseIdx + 2);
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 1); trisStem.Add(baseIdx + 2);
-            trisStem.Add(baseIdx + 0); trisStem.Add(baseIdx + 2); trisStem.Add(baseIdx + 3);
+                AddDoubleSidedQuad(
+                    trisBlossom,
+                    b0, b1, t1, t0,
+                    n0, n1, n1, n0,
+                    new Vector2(0.25f, 0f), new Vector2(0.75f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f)
+                );
+            }
+
+            // Piringan pusat putik bunga
+            int cBase = verts.Count;
+            float diskR = petalRadius * 0.36f;
+            int segs = 8;
+            Vector3 diskUp = tiltUp.normalized;
+            verts.Add(headCenter + diskUp * 0.025f);
+            norms.Add(diskUp);
+            uvs.Add(new Vector2(0.5f, 0.5f));
+
+            for (int i = 0; i <= segs; i++)
+            {
+                float ang = (i % segs) * Mathf.PI * 2f / segs;
+                Vector3 radial = tiltRot * new Vector3(Mathf.Cos(ang) * diskR, 0.028f, Mathf.Sin(ang) * diskR);
+                verts.Add(headCenter + radial);
+                norms.Add(diskUp);
+                uvs.Add(new Vector2(0.5f + Mathf.Cos(ang) * 0.5f, 0.5f + Mathf.Sin(ang) * 0.5f));
+            }
+            for (int i = 1; i <= segs; i++)
+            {
+                trisBlossom.Add(cBase);
+                trisBlossom.Add(cBase + i);
+                trisBlossom.Add(cBase + i + 1);
+            }
         }
 
-        // ═════════════════════════════════════════════════════════════════
-        // SUBMESH 1: MAHKOTA KELOPAK BUNGA MEKAR (Flower Blossom Star)
-        // ═════════════════════════════════════════════════════════════════
-        Vector3 blossomCenter = new Vector3(0.04f, stemHeight, 0.04f);
-        float petalRadius = 0.22f; // Diameter bunga ~44cm (sangat jelas timbul & terlihat indah)
-        float petalCupHeight = 0.12f;
+        // 1. Tangkai Utama (akar -0.16m -> 0.22m -> puncak 0.48m) + Bunga Utama
+        Vector3 mainRoot = new Vector3(0f, -0.16f, 0f);
+        Vector3 mainMid  = new Vector3(0.015f, 0.20f, 0.01f);
+        Vector3 mainTop  = new Vector3(0.035f, 0.48f, 0.03f);
+        AddCurvedStem(mainRoot, mainMid, mainTop, 0.020f);
 
-        // 4 quad kelopak bersilangan (0, 45, 90, 135 derajat) membentuk bunga mekar 8 arah
-        float[] petalAngles = { 0f, 45f, 90f, 135f };
-        foreach (float deg in petalAngles)
-        {
-            int baseIdx = verts.Count;
-            Quaternion rot = Quaternion.Euler(0, deg, 0);
-            Vector3 r = rot * Vector3.right * petalRadius;
+        // 2. Tangkai Pendamping Lebih Rendah (agar terlihat seperti rumpun bunga liar organik)
+        Vector3 sideRoot = new Vector3(0.02f, -0.16f, -0.02f);
+        Vector3 sideMid  = new Vector3(0.06f, 0.12f, -0.04f);
+        Vector3 sideTop  = new Vector3(0.11f, 0.34f, -0.08f);
+        AddCurvedStem(sideRoot, sideMid, sideTop, 0.016f);
 
-            // Dasar kelopak di pucuk tangkai
-            Vector3 b0 = blossomCenter - r * 0.25f;
-            Vector3 b1 = blossomCenter + r * 0.25f;
+        // 3. Daun Roset Basal (memeluk tanah) + Daun Batang
+        AddLeafBlade(new Vector3(0f, 0.03f, 0f),  new Vector3(-0.15f, 0.04f,  0.07f), 0.055f);
+        AddLeafBlade(new Vector3(0f, 0.04f, 0f),  new Vector3( 0.14f, 0.03f,  0.10f), 0.052f);
+        AddLeafBlade(new Vector3(0f, 0.05f, 0f),  new Vector3(-0.04f, 0.04f, -0.15f), 0.050f);
+        AddLeafBlade(mainMid + new Vector3(0f, -0.02f, 0f), new Vector3(-0.12f, 0.05f, -0.04f), 0.045f);
+        AddLeafBlade(mainMid + new Vector3(0f,  0.09f, 0f), new Vector3( 0.12f, 0.04f,  0.05f), 0.042f);
 
-            // Ujung kelopak melengkung mekar ke luar dan ke atas
-            Vector3 t0 = blossomCenter - r + Vector3.up * petalCupHeight;
-            Vector3 t1 = blossomCenter + r + Vector3.up * petalCupHeight;
-
-            verts.Add(b0); verts.Add(b1); verts.Add(t1); verts.Add(t0);
-
-            // Normal melengkung ke atas (spherical cup) agar kelopak menyerap cahaya matahari hangat
-            Vector3 n0 = (Vector3.up * 0.8f - r * 0.4f).normalized;
-            Vector3 n1 = (Vector3.up * 0.8f + r * 0.4f).normalized;
-            norms.Add(n0); norms.Add(n1); norms.Add(n1); norms.Add(n0);
-
-            uvs.Add(new Vector2(0.25f, 0f));
-            uvs.Add(new Vector2(0.75f, 0f));
-            uvs.Add(new Vector2(1f, 1f));
-            uvs.Add(new Vector2(0f, 1f));
-
-            // Two-sided
-            trisBlossom.Add(baseIdx + 0); trisBlossom.Add(baseIdx + 2); trisBlossom.Add(baseIdx + 1);
-            trisBlossom.Add(baseIdx + 0); trisBlossom.Add(baseIdx + 3); trisBlossom.Add(baseIdx + 2);
-            trisBlossom.Add(baseIdx + 0); trisBlossom.Add(baseIdx + 1); trisBlossom.Add(baseIdx + 2);
-            trisBlossom.Add(baseIdx + 0); trisBlossom.Add(baseIdx + 2); trisBlossom.Add(baseIdx + 3);
-        }
-
-        // Piringan pusat putik bunga (Center disk / Pistil)
-        int centerBaseIdx = verts.Count;
-        float diskR = 0.08f;
-        int diskSegments = 8;
-        verts.Add(blossomCenter + Vector3.up * 0.03f); // Pusat
-        norms.Add(Vector3.up);
-        uvs.Add(new Vector2(0.5f, 0.5f));
-
-        for (int i = 0; i <= diskSegments; i++)
-        {
-            float ang = (i % diskSegments) * Mathf.PI * 2f / diskSegments;
-            Vector3 pt = blossomCenter + new Vector3(Mathf.Cos(ang) * diskR, 0.035f, Mathf.Sin(ang) * diskR);
-            verts.Add(pt);
-            norms.Add(Vector3.up);
-            uvs.Add(new Vector2(0.5f + Mathf.Cos(ang) * 0.5f, 0.5f + Mathf.Sin(ang) * 0.5f));
-        }
-
-        for (int i = 1; i <= diskSegments; i++)
-        {
-            trisBlossom.Add(centerBaseIdx);
-            trisBlossom.Add(centerBaseIdx + i);
-            trisBlossom.Add(centerBaseIdx + i + 1);
-        }
+        // 4. Dua Kepala Bunga Mekar Natural
+        AddBlossomHead(mainTop, new Vector3(0.06f, 1.0f, 0.05f), 0.15f, 0.085f);
+        AddBlossomHead(sideTop, new Vector3(0.18f, 1.0f, -0.14f), 0.105f, 0.065f);
 
         mesh.SetVertices(verts);
         mesh.SetNormals(norms);

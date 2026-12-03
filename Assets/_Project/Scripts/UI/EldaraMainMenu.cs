@@ -229,21 +229,21 @@ public class EldaraMainMenu : MonoBehaviour
 
         // Kotak dialog pengaturan dengan proporsi pas dan lega
         var box = MakeImage("Box", settingsPanel.transform, new Color(0.07f, 0.08f, 0.14f, 0.98f));
-        Center(box.rectTransform, new Vector2(880, 800), Vector2.zero);
+        Center(box.rectTransform, new Vector2(900, 880), Vector2.zero);
         var outl = box.gameObject.AddComponent<Outline>();
         outl.effectColor    = goldColor;
         outl.effectDistance = new Vector2(3, -3);
 
-        var head = MakeText("Header", box.transform, "PENGATURAN", 52, goldColor, FontStyle.Bold);
-        Center(head.rectTransform, new Vector2(700, 60), new Vector2(0, 340));
+        var head = MakeText("Header", box.transform, "PENGATURAN", 50, goldColor, FontStyle.Bold);
+        Center(head.rectTransform, new Vector2(700, 58), new Vector2(0, 375));
 
         // ── 1. VOLUME SUARA ──
         float vol = PlayerPrefs.GetFloat("eldara_volume", 1f);
         volumeLabel = MakeText("VolumeLabel", box.transform,
-            "Volume Suara: " + Mathf.RoundToInt(vol * 100) + "%", 28, Color.white, FontStyle.Normal);
-        Center(volumeLabel.rectTransform, new Vector2(640, 36), new Vector2(0, 275));
+            "Volume Suara: " + Mathf.RoundToInt(vol * 100) + "%", 26, Color.white, FontStyle.Normal);
+        Center(volumeLabel.rectTransform, new Vector2(640, 34), new Vector2(0, 312));
 
-        var volSlider = MakeSlider(box.transform, new Vector2(0, 235), vol);
+        var volSlider = MakeSlider(box.transform, new Vector2(0, 275), vol);
         volSlider.onValueChanged.AddListener(v =>
         {
             AudioListener.volume = v;
@@ -254,11 +254,11 @@ public class EldaraMainMenu : MonoBehaviour
         // ── 2. PENGATURAN KAMERA (SENSITIVITAS MOUSE) ──
         float sens = PlayerPrefs.GetFloat("eldara_cam_sensitivity", 0.12f);
         sensLabel = MakeText("SensLabel", box.transform,
-            $"Sensitivitas Kamera: {Mathf.RoundToInt((sens / 0.12f) * 100)}%", 28, Color.white, FontStyle.Normal);
-        Center(sensLabel.rectTransform, new Vector2(640, 36), new Vector2(0, 175));
+            $"Sensitivitas Kamera: {Mathf.RoundToInt((sens / 0.12f) * 100)}%", 26, Color.white, FontStyle.Normal);
+        Center(sensLabel.rectTransform, new Vector2(640, 34), new Vector2(0, 218));
 
         float normSens = Mathf.InverseLerp(0.03f, 0.30f, sens);
-        var sensSlider = MakeSlider(box.transform, new Vector2(0, 135), normSens);
+        var sensSlider = MakeSlider(box.transform, new Vector2(0, 180), normSens);
         sensSlider.onValueChanged.AddListener(v =>
         {
             float actualSens = Mathf.Lerp(0.03f, 0.30f, v);
@@ -271,11 +271,11 @@ public class EldaraMainMenu : MonoBehaviour
         // ── 3. JARAK RENDER CHUNK (DUNIA / POHON & RUMPUT) ──
         int chunkDist = PlayerPrefs.GetInt("eldara_chunk_distance", 4);
         chunkLabel = MakeText("ChunkLabel", box.transform,
-            FormatChunkLabel(chunkDist), 28, Color.white, FontStyle.Normal);
-        Center(chunkLabel.rectTransform, new Vector2(700, 36), new Vector2(0, 75));
+            FormatChunkLabel(chunkDist), 26, Color.white, FontStyle.Normal);
+        Center(chunkLabel.rectTransform, new Vector2(720, 34), new Vector2(0, 122));
 
         float normChunk = Mathf.InverseLerp(2f, 10f, chunkDist);
-        var chunkSlider = MakeSlider(box.transform, new Vector2(0, 35), normChunk);
+        var chunkSlider = MakeSlider(box.transform, new Vector2(0, 84), normChunk);
         chunkSlider.onValueChanged.AddListener(v =>
         {
             int actualChunks = Mathf.RoundToInt(Mathf.Lerp(2f, 10f, v));
@@ -291,11 +291,11 @@ public class EldaraMainMenu : MonoBehaviour
         // ── 4. BARIS PILIHAN: MODE KAMERA & KUALITAS GRAFIS ──
         // Mode Kamera
         int camMode = PlayerPrefs.GetInt("eldara_cam_mode", 1);
-        var camTitle = MakeText("CamTitle", box.transform, "Mode Kamera", 26, Color.white, FontStyle.Normal);
-        Center(camTitle.rectTransform, new Vector2(280, 32), new Vector2(-170, -35));
+        var camTitle = MakeText("CamTitle", box.transform, "Mode Kamera", 25, Color.white, FontStyle.Normal);
+        Center(camTitle.rectTransform, new Vector2(280, 30), new Vector2(-175, 22));
 
         var camBtn = MakeButton("CamModeButton", box.transform, FormatCameraModeName(camMode),
-                                new Vector2(-170, -80), new Vector2(280, 52), 22);
+                                new Vector2(-175, -20), new Vector2(290, 50), 21);
         camBtn.onClick.AddListener(() =>
         {
             int cur = PlayerPrefs.GetInt("eldara_cam_mode", 1);
@@ -306,20 +306,36 @@ public class EldaraMainMenu : MonoBehaviour
                 CameraRig.Instance.SetMode((CameraMode)cur);
         });
 
-        // Kualitas Grafis
-        var qLabel = MakeText("QualityLabel", box.transform, "Kualitas Grafis", 26, Color.white, FontStyle.Normal);
-        Center(qLabel.rectTransform, new Vector2(280, 32), new Vector2(170, -35));
+        // Kualitas Grafis (4 Tingkat PC: Rendah, Sedang, Tinggi, Ultra)
+        var qLabel = MakeText("QualityLabel", box.transform, "Kualitas Grafis", 25, Color.white, FontStyle.Normal);
+        Center(qLabel.rectTransform, new Vector2(280, 30), new Vector2(175, 22));
 
-        var qBtn = MakeButton("QualityButton", box.transform, QualityName(),
-                              new Vector2(170, -80), new Vector2(280, 52), 24);
+        var qBtn = MakeButton("QualityButton", box.transform, GraphicsQualityManager.GetCurrentDisplayName(),
+                              new Vector2(175, -20), new Vector2(290, 50), 22);
         qBtn.onClick.AddListener(() =>
         {
-            int next = (QualitySettings.GetQualityLevel() + 1) % QualitySettings.names.Length;
-            QualitySettings.SetQualityLevel(next, true);
-            qBtn.GetComponentInChildren<Text>().text = QualityName();
+            GraphicsQualityManager.CycleNextTier();
+            qBtn.GetComponentInChildren<Text>().text = GraphicsQualityManager.GetCurrentDisplayName();
         });
 
-        // ── 5. TOGGLE LAYAR PENUH ──
+        // ── 5. TOGGLE SHADER REALISTIS & GERAK ALAM (POHON, RUMPUT, BUNGA, SUNGAI) ──
+        bool initialNatureMotion = NatureShaderSettings.IsMotionEnabled;
+        var natureToggle = MakeToggle(
+            box.transform,
+            "Shader & Gerak Alam (Pohon, Rumput, Bunga, Sungai)",
+            new Vector2(0, -96),
+            initialNatureMotion,
+            fontSize: 24,
+            width: 740f
+        );
+        natureToggle.onValueChanged.AddListener(on => NatureShaderSettings.SetMotionEnabled(on));
+
+        var natureHint = MakeText("NatureHint", box.transform,
+            "✦ Jika dimatikan: seluruh pohon, rumput, bunga & air sungai akan diam sepenuhnya (bebas lag)",
+            16, new Color(0.65f, 0.95f, 0.72f, 0.88f), FontStyle.Italic);
+        Center(natureHint.rectTransform, new Vector2(780, 24), new Vector2(0, -134));
+
+        // ── 6. TOGGLE LAYAR PENUH ──
         bool initialFs = PlayerPrefs.GetInt("eldara_fullscreen", Screen.fullScreen ? 1 : 0) == 1;
 #if UNITY_EDITOR
         try
@@ -333,7 +349,7 @@ public class EldaraMainMenu : MonoBehaviour
         }
         catch { }
 #endif
-        var toggle = MakeToggle(box.transform, "Layar Penuh", new Vector2(0, -155), initialFs);
+        var toggle = MakeToggle(box.transform, "Layar Penuh", new Vector2(0, -186), initialFs, fontSize: 28, width: 320f);
         toggle.onValueChanged.AddListener(on => SetFullscreen(on));
 
         var fsHint = MakeText("FSHint", box.transform,
@@ -343,11 +359,11 @@ public class EldaraMainMenu : MonoBehaviour
             "✦ Mode layar penuh monitor tanpa batas (Borderless Fullscreen)",
 #endif
             16, new Color(1f, 0.85f, 0.5f, 0.85f), FontStyle.Italic);
-        Center(fsHint.rectTransform, new Vector2(680, 26), new Vector2(0, -198));
+        Center(fsHint.rectTransform, new Vector2(720, 24), new Vector2(0, -224));
 
-        // ── 6. TOMBOL KEMBALI ──
+        // ── 7. TOMBOL KEMBALI ──
         var back = MakeButton("BackButton", box.transform, "← KEMBALI",
-                              new Vector2(0, -280), new Vector2(340, 68), 32);
+                              new Vector2(0, -340), new Vector2(340, 64), 30);
         back.onClick.AddListener(() =>
         {
             PlayerPrefs.Save();
@@ -1043,28 +1059,28 @@ public class EldaraMainMenu : MonoBehaviour
         return slider;
     }
 
-    Toggle MakeToggle(Transform parent, string label, Vector2 pos, bool isOn)
+    Toggle MakeToggle(Transform parent, string label, Vector2 pos, bool isOn, int fontSize = 32, float width = 580f)
     {
         var root = new GameObject("Toggle", typeof(RectTransform), typeof(Toggle));
         root.transform.SetParent(parent, false);
-        Center(root.GetComponent<RectTransform>(), new Vector2(580, 50), pos);
+        Center(root.GetComponent<RectTransform>(), new Vector2(width, 48), pos);
 
         var box = MakeImage("Box", root.transform, new Color(0.18f, 0.20f, 0.30f, 1f));
         box.rectTransform.anchorMin = box.rectTransform.anchorMax = new Vector2(0, 0.5f);
         box.rectTransform.pivot     = new Vector2(0, 0.5f);
-        box.rectTransform.sizeDelta = new Vector2(44, 44);
+        box.rectTransform.sizeDelta = new Vector2(40, 40);
         box.rectTransform.anchoredPosition = Vector2.zero;
 
         var check = MakeImage("Check", box.transform, goldColor);
         Stretch(check.rectTransform);
-        check.rectTransform.offsetMin = new Vector2(8, 8);
-        check.rectTransform.offsetMax = new Vector2(-8, -8);
+        check.rectTransform.offsetMin = new Vector2(7, 7);
+        check.rectTransform.offsetMax = new Vector2(-7, -7);
 
-        var t = MakeText("Label", root.transform, label, 32, Color.white, FontStyle.Normal);
+        var t = MakeText("Label", root.transform, label, fontSize, Color.white, FontStyle.Normal);
         t.alignment = TextAnchor.MiddleLeft;
         t.rectTransform.anchorMin = Vector2.zero;
         t.rectTransform.anchorMax = Vector2.one;
-        t.rectTransform.offsetMin = new Vector2(60, 0);
+        t.rectTransform.offsetMin = new Vector2(54, 0);
         t.rectTransform.offsetMax = Vector2.zero;
 
         var toggle = root.GetComponent<Toggle>();

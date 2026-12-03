@@ -49,7 +49,81 @@ public static class RealisticTreeBuilder
 
     private const string TreeMeshFolder = "Assets/_Project/Art/ProceduralTrees";
 
-    private static (Mesh trunk, Mesh foliage) GetOrCreateTreeMeshes(TreeType type, int variantIndex)
+    public static void RegenerateAllTrunkMeshesWithRoots()
+    {
+        EnsureTreeMeshFolder();
+        bool anyUpdated = false;
+
+        foreach (TreeType type in System.Enum.GetValues(typeof(TreeType)))
+        {
+            for (int variantIndex = 1; variantIndex <= 3; variantIndex++)
+            {
+                string trunkAssetPath = $"{TreeMeshFolder}/Mesh_Trunk_{type}_v{variantIndex}.asset";
+                string foliageAssetPath = $"{TreeMeshFolder}/Mesh_Foliage_{type}_v{variantIndex}.asset";
+
+                var existingTrunk = AssetDatabase.LoadAssetAtPath<Mesh>(trunkAssetPath);
+                var existingFoliage = AssetDatabase.LoadAssetAtPath<Mesh>(foliageAssetPath);
+
+                // Jika mesh batang sudah berakar dalam (min.y <= -1.2f) dan foliage sudah ada, lewati
+                if (existingTrunk != null && existingFoliage != null && existingTrunk.bounds.min.y <= -1.2f)
+                    continue;
+
+                int seed = (variantIndex * 17) + (int)type * 31;
+                var (newTrunk, newFoliage) = GenerateTreeMeshes(type, seed);
+
+                if (existingTrunk == null)
+                    AssetDatabase.CreateAsset(newTrunk, trunkAssetPath);
+                else
+                    EditorUtility.CopySerialized(newTrunk, existingTrunk);
+
+                if (existingFoliage == null)
+                    AssetDatabase.CreateAsset(newFoliage, foliageAssetPath);
+
+                anyUpdated = true;
+            }
+        }
+
+        if (anyUpdated)
+        {
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+        }
+    }
+
+    /// <summary>
+    /// Menanam pohon ke permukaan lereng bukit/gunung secara akurat dengan menghitung penurunan lereng
+    /// di sekitar radius pangkal batang dan memberi kemiringan alami sangat halus (tetap tegak menjulang).
+    /// </summary>
+    public static void AnchorTreeToTerrain(Transform treeTransform)
+    {
+        if (treeTransform == null) return;
+
+        Vector3 p = treeTransform.position;
+        float scale = Mathf.Max(0.25f, treeTransform.localScale.y);
+
+        Eldara.SmoothMinecraftWorldGenerator.SampleMeshSurface(p.x, p.z, out float centerY, out Vector3 normal);
+        if (Eldara.SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(p.x, p.z))
+        {
+            treeTransform.position = new Vector3(p.x, centerY - 0.06f * scale, p.z);
+            Vector3 flatEuler = treeTransform.eulerAngles;
+            treeTransform.rotation = Quaternion.Euler(0f, flatEuler.y, 0f);
+            return;
+        }
+
+        float rootSampleRadius = 0.85f * scale;
+        float slopeDrop = Eldara.SmoothMinecraftWorldGenerator.ComputeFootprintSlopeDrop(p.x, p.z, rootSampleRadius);
+
+        // Turunkan pangkal secukupnya agar seluruh sisi menurun tertanam rapi ke tanah
+        float sinkDepth = Mathf.Clamp(0.22f * scale + slopeDrop * 0.55f, 0.18f, 1.35f * scale);
+        treeTransform.position = new Vector3(p.x, centerY - sinkDepth, p.z);
+
+        // Pohon gunung tetap tumbuh tegak vertikal dengan condong phototropik sangat halus (maks ~5 derajat)
+        float yaw = treeTransform.eulerAngles.y;
+        Vector3 subtleUp = Vector3.Slerp(Vector3.up, normal, 0.10f).normalized;
+        treeTransform.rotation = Quaternion.FromToRotation(Vector3.up, subtleUp) * Quaternion.Euler(0f, yaw, 0f);
+    }
+
+    private static void EnsureTreeMeshFolder()
     {
         if (!AssetDatabase.IsValidFolder("Assets/_Project/Art/ProceduralTrees"))
         {
@@ -57,6 +131,11 @@ public static class RealisticTreeBuilder
                 AssetDatabase.CreateFolder("Assets", "_Project/Art");
             AssetDatabase.CreateFolder("Assets/_Project/Art", "ProceduralTrees");
         }
+    }
+
+    private static (Mesh trunk, Mesh foliage) GetOrCreateTreeMeshes(TreeType type, int variantIndex)
+    {
+        EnsureTreeMeshFolder();
 
         string trunkAssetPath = $"{TreeMeshFolder}/Mesh_Trunk_{type}_v{variantIndex}.asset";
         string foliageAssetPath = $"{TreeMeshFolder}/Mesh_Foliage_{type}_v{variantIndex}.asset";
@@ -64,23 +143,33 @@ public static class RealisticTreeBuilder
         var trunkMesh = AssetDatabase.LoadAssetAtPath<Mesh>(trunkAssetPath);
         var foliageMesh = AssetDatabase.LoadAssetAtPath<Mesh>(foliageAssetPath);
 
-        if (trunkMesh && foliageMesh)
+        if (trunkMesh && foliageMesh && trunkMesh.bounds.min.y <= -1.2f)
         {
             return (trunkMesh, foliageMesh);
         }
 
         int seed = (variantIndex * 17) + (int)type * 31;
-        (trunkMesh, foliageMesh) = GenerateTreeMeshes(type, seed);
+        var (genTrunk, genFoliage) = GenerateTreeMeshes(type, seed);
 
-        if (AssetDatabase.LoadAssetAtPath<Mesh>(trunkAssetPath) == null)
-            AssetDatabase.CreateAsset(trunkMesh, trunkAssetPath);
+        if (trunkMesh == null)
+        {
+            AssetDatabase.CreateAsset(genTrunk, trunkAssetPath);
+            trunkMesh = AssetDatabase.LoadAssetAtPath<Mesh>(trunkAssetPath);
+        }
         else
-            EditorUtility.CopySerialized(trunkMesh, AssetDatabase.LoadAssetAtPath<Mesh>(trunkAssetPath));
+        {
+            EditorUtility.CopySerialized(genTrunk, trunkMesh);
+        }
 
-        if (AssetDatabase.LoadAssetAtPath<Mesh>(foliageAssetPath) == null)
-            AssetDatabase.CreateAsset(foliageMesh, foliageAssetPath);
-        else
-            EditorUtility.CopySerialized(foliageMesh, AssetDatabase.LoadAssetAtPath<Mesh>(foliageAssetPath));
+        if (foliageMesh == null)
+        {
+            AssetDatabase.CreateAsset(genFoliage, foliageAssetPath);
+            foliageMesh = AssetDatabase.LoadAssetAtPath<Mesh>(foliageAssetPath);
+        }
+        else if (foliageMesh.vertexCount == 0)
+        {
+            EditorUtility.CopySerialized(genFoliage, foliageMesh);
+        }
 
         AssetDatabase.SaveAssets();
         return (trunkMesh, foliageMesh);
@@ -150,6 +239,14 @@ public static class RealisticTreeBuilder
         var sway = treeRoot.AddComponent<TreeWindSway>();
         sway.swayIntensity = type == TreeType.Pine ? 1.5f : Random.Range(2.0f, 2.7f);
         sway.swaySpeed = Random.Range(0.95f, 1.25f);
+
+        // 5. Tanamkan pangkal akar ke kontur bukit apabila di luar area datar desa
+        if (!Eldara.SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(position.x, position.z) &&
+            Mathf.Abs(position.x) <= Eldara.SmoothMinecraftWorldGenerator.WorldHalfSize &&
+            Mathf.Abs(position.z) <= Eldara.SmoothMinecraftWorldGenerator.WorldHalfSize)
+        {
+            AnchorTreeToTerrain(treeRoot.transform);
+        }
 
         return treeRoot;
     }
@@ -228,6 +325,13 @@ public static class RealisticTreeBuilder
             barkVerts, barkNorms, barkUvs, barkTris,
             leafVerts, leafNorms, leafCols, leafUvs, leafTris,
             palette, leafSize, leafDensity, crownCenter, type
+        );
+
+        // PENTING: Tambahkan sistem akar dalam (Root Skirt + Akar Banir / Buttress Roots) SETELAH GrowBranch()
+        // agar urutan angka acak dedaunan/cabang atas tetap 100% identik dengan Mesh_Foliage_* yang sudah tersimpan!
+        AddDeepRootSystem(
+            startPos, initialDir, trunkRadius, type,
+            barkVerts, barkNorms, barkUvs, barkTris
         );
 
         // Buat Mesh Batang
@@ -514,6 +618,43 @@ public static class RealisticTreeBuilder
                 tris.Add(r1_s2);
             }
         }
+    }
+
+    /// <summary>
+    /// Membangun perpanjangan pangkal batang ke bawah permukaan tanah (Root Collar Skirt hingga Y = -2.2m)
+    /// serta 5 akar banir (Buttress Roots) menyebar organik agar pohon di lereng bukit & gunung yang curam
+    /// selalu menancap kokoh dan tidak pernah terlihat melayang atau terpotong rata.
+    /// </summary>
+    /// <summary>
+    /// Menambahkan perpanjangan pangkal batang (root flare) yang mulus ke dalam tanah
+    /// tanpa cakar akar runcing dan tanpa tumpang-tindih dengan batang utama,
+    /// sehingga batang pohon terlihat utuh alami dan tertanam kokoh di lereng bukit.
+    /// </summary>
+    private static void AddDeepRootSystem(
+        Vector3 startPos, Vector3 initialDir, float trunkRadius, TreeType type,
+        List<Vector3> barkVerts, List<Vector3> barkNorms, List<Vector2> barkUvs, List<int> barkTris)
+    {
+        Vector3 dir = initialDir.sqrMagnitude > 1e-6f ? initialDir.normalized : Vector3.up;
+
+        // Perpanjangan batang bawah tanah yang melebar halus (flare) tepat di bawah startPos
+        // tanpa melewati startPos ke atas agar tidak z-fighting / hitam dengan batang utama.
+        var corePts = new List<Vector3>(5)
+        {
+            startPos - dir * 1.15f,
+            startPos - dir * 0.65f,
+            startPos - dir * 0.25f,
+            startPos - dir * 0.05f,
+            startPos + dir * 0.02f
+        };
+        var coreRadii = new List<float>(5)
+        {
+            trunkRadius * 1.12f,
+            trunkRadius * 1.24f,
+            trunkRadius * 1.22f,
+            trunkRadius * 1.06f,
+            trunkRadius * 0.98f
+        };
+        AddTube(barkVerts, barkNorms, barkUvs, barkTris, corePts, coreRadii, sides: 7);
     }
 
     // ─────────────────────────────────────────────────────────────────────

@@ -24,6 +24,7 @@ public class JungleTreeSway : MonoBehaviour
     Quaternion baseRotation;
     Vector3 pivot;
     float phase;
+    bool wasMoving;
 
     void Start()
     {
@@ -37,8 +38,24 @@ public class JungleTreeSway : MonoBehaviour
 
     void Update()
     {
+        if (!NatureShaderSettings.IsMotionEnabled)
+        {
+            if (wasMoving)
+            {
+                transform.rotation = baseRotation;
+                if (canopy != null)
+                {
+                    canopy.localRotation = Quaternion.identity;
+                    canopy.localPosition = Vector3.zero;
+                }
+                wasMoving = false;
+            }
+            return;
+        }
+
         JungleWind w = JungleWind.Active;
         if (w == null) return;
+        wasMoving = true;
 
         // --- batang: miring searah angin
         float heightFactor = (scaleWithHeight && tree != null)

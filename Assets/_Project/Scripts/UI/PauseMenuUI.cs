@@ -34,6 +34,8 @@ public class PauseMenuUI : MonoBehaviour
     Text sensLabel;
     Text chunkLabel;
     Button camModeBtn;
+    Button qualityBtn;
+    Button natureMotionBtn;
     Slider volumeSlider;
     Slider sensSlider;
 
@@ -387,7 +389,7 @@ public class PauseMenuUI : MonoBehaviour
     void BuildSettingsCard(Transform parent)
     {
         settingsCard = MakePanel("SettingsCard", parent);
-        Center(settingsCard.GetComponent<RectTransform>(), new Vector2(660, 680), Vector2.zero);
+        Center(settingsCard.GetComponent<RectTransform>(), new Vector2(680, 740), Vector2.zero);
 
         var box = MakeImage("Box", settingsCard.transform, cardColor);
         Stretch(box.rectTransform);
@@ -400,17 +402,17 @@ public class PauseMenuUI : MonoBehaviour
 
         // Header Title
         var title = MakeText("Title", settingsCard.transform, "⚙  PENGATURAN", 36, goldColor, FontStyle.Bold);
-        Center(title.rectTransform, new Vector2(500, 50), new Vector2(0, 240));
+        Center(title.rectTransform, new Vector2(500, 50), new Vector2(0, 290));
 
         var line = MakeText("Divider", settingsCard.transform, "───────────  ❖  ───────────", 16, new Color(1f, 0.85f, 0.5f, 0.6f), FontStyle.Normal);
-        Center(line.rectTransform, new Vector2(400, 24), new Vector2(0, 205));
+        Center(line.rectTransform, new Vector2(400, 24), new Vector2(0, 255));
 
         // 1. Slider Volume
         float curVol = PlayerPrefs.GetFloat("eldara_volume", 1f);
         volumeLabel = MakeText("VolLabel", settingsCard.transform, $"Volume Suara: {Mathf.RoundToInt(curVol * 100)}%", 22, Color.white, FontStyle.Normal);
-        Center(volumeLabel.rectTransform, new Vector2(520, 30), new Vector2(0, 155));
+        Center(volumeLabel.rectTransform, new Vector2(520, 30), new Vector2(0, 210));
 
-        volumeSlider = MakeSlider("VolSlider", settingsCard.transform, new Vector2(0, 120), new Vector2(480, 28), 0f, 1f, curVol);
+        volumeSlider = MakeSlider("VolSlider", settingsCard.transform, new Vector2(0, 176), new Vector2(480, 28), 0f, 1f, curVol);
         volumeSlider.onValueChanged.AddListener(v =>
         {
             AudioListener.volume = v;
@@ -421,9 +423,9 @@ public class PauseMenuUI : MonoBehaviour
         // 2. Slider Sensitivitas Kamera
         float curSens = PlayerPrefs.GetFloat("eldara_cam_sensitivity", 0.12f);
         sensLabel = MakeText("SensLabel", settingsCard.transform, $"Sensitivitas Mouse: {Mathf.RoundToInt((curSens / 0.12f) * 100)}%", 22, Color.white, FontStyle.Normal);
-        Center(sensLabel.rectTransform, new Vector2(520, 30), new Vector2(0, 65));
+        Center(sensLabel.rectTransform, new Vector2(520, 30), new Vector2(0, 126));
 
-        sensSlider = MakeSlider("SensSlider", settingsCard.transform, new Vector2(0, 30), new Vector2(480, 28), 0.03f, 0.36f, curSens);
+        sensSlider = MakeSlider("SensSlider", settingsCard.transform, new Vector2(0, 92), new Vector2(480, 28), 0.03f, 0.36f, curSens);
         sensSlider.onValueChanged.AddListener(s =>
         {
             PlayerPrefs.SetFloat("eldara_cam_sensitivity", s);
@@ -431,12 +433,12 @@ public class PauseMenuUI : MonoBehaviour
             if (CameraRig.Instance != null) CameraRig.Instance.Sensitivity = s;
         });
 
-        // 3. Tombol Mode Kamera
+        // 3. Baris Sudut Pandang Kamera & Kualitas Grafis PC
         int curCamMode = PlayerPrefs.GetInt("eldara_cam_mode", 1);
-        var camLabel = MakeText("CamLabel", settingsCard.transform, "Sudut Pandang Kamera:", 22, Color.white, FontStyle.Normal);
-        Center(camLabel.rectTransform, new Vector2(520, 30), new Vector2(0, -25));
+        var camLabel = MakeText("CamLabel", settingsCard.transform, "Mode Kamera", 20, Color.white, FontStyle.Normal);
+        Center(camLabel.rectTransform, new Vector2(240, 28), new Vector2(-132, 42));
 
-        camModeBtn = MakeButton("CamModeBtn", settingsCard.transform, FormatCameraMode(curCamMode), new Vector2(0, -65), new Vector2(480, 48), 20);
+        camModeBtn = MakeButton("CamModeBtn", settingsCard.transform, FormatCameraMode(curCamMode), new Vector2(-132, 4), new Vector2(242, 46), 17);
         camModeBtn.onClick.AddListener(() =>
         {
             int mode = PlayerPrefs.GetInt("eldara_cam_mode", 1);
@@ -446,12 +448,22 @@ public class PauseMenuUI : MonoBehaviour
             if (CameraRig.Instance != null) CameraRig.Instance.SetMode((CameraMode)mode);
         });
 
+        var qualLabel = MakeText("QualLabel", settingsCard.transform, "Kualitas Grafis", 20, Color.white, FontStyle.Normal);
+        Center(qualLabel.rectTransform, new Vector2(240, 28), new Vector2(132, 42));
+
+        qualityBtn = MakeButton("QualityBtn", settingsCard.transform, GraphicsQualityManager.GetCurrentDisplayName(), new Vector2(132, 4), new Vector2(242, 46), 18);
+        qualityBtn.onClick.AddListener(() =>
+        {
+            GraphicsQualityManager.CycleNextTier();
+            qualityBtn.GetComponentInChildren<Text>().text = GraphicsQualityManager.GetCurrentDisplayName();
+        });
+
         // 4. Tombol Jarak Render Chunk
         int curChunk = PlayerPrefs.GetInt("eldara_chunk_distance", 4);
-        chunkLabel = MakeText("ChunkLabel", settingsCard.transform, FormatChunk(curChunk), 22, Color.white, FontStyle.Normal);
-        Center(chunkLabel.rectTransform, new Vector2(520, 30), new Vector2(0, -120));
+        chunkLabel = MakeText("ChunkLabel", settingsCard.transform, FormatChunk(curChunk), 21, Color.white, FontStyle.Normal);
+        Center(chunkLabel.rectTransform, new Vector2(540, 30), new Vector2(0, -48));
 
-        var chunkBtn = MakeButton("ChunkBtn", settingsCard.transform, "GANTI JARAK RENDER", new Vector2(0, -155), new Vector2(480, 44), 18);
+        var chunkBtn = MakeButton("ChunkBtn", settingsCard.transform, "GANTI JARAK RENDER", new Vector2(0, -86), new Vector2(500, 44), 18);
         chunkBtn.onClick.AddListener(() =>
         {
             int c = PlayerPrefs.GetInt("eldara_chunk_distance", 4);
@@ -461,9 +473,19 @@ public class PauseMenuUI : MonoBehaviour
             if (ChunkRenderDistance.Instance != null) ChunkRenderDistance.Instance.SetRenderDistance(c);
         });
 
-        // 5. Layar Penuh
+        // 5. Shader & Gerak Alam (Pohon, Rumput, Bunga, Sungai)
+        bool curNature = NatureShaderSettings.IsMotionEnabled;
+        natureMotionBtn = MakeButton("NatureMotionBtn", settingsCard.transform, FormatNatureMotion(curNature), new Vector2(0, -142), new Vector2(500, 44), 17);
+        natureMotionBtn.onClick.AddListener(() =>
+        {
+            bool next = !NatureShaderSettings.IsMotionEnabled;
+            NatureShaderSettings.SetMotionEnabled(next);
+            natureMotionBtn.GetComponentInChildren<Text>().text = FormatNatureMotion(next);
+        });
+
+        // 6. Layar Penuh
         bool curFs = PlayerPrefs.GetInt("eldara_fullscreen", Screen.fullScreen ? 1 : 0) == 1;
-        var fsBtn = MakeButton("FSBtn", settingsCard.transform, curFs ? "🖥  MODE LAYAR: PENUH" : "🗖  MODE LAYAR: JENDELA", new Vector2(0, -205), new Vector2(480, 44), 18);
+        var fsBtn = MakeButton("FSBtn", settingsCard.transform, curFs ? "🖥  MODE LAYAR: PENUH" : "🗖  MODE LAYAR: JENDELA", new Vector2(0, -198), new Vector2(500, 44), 18);
         fsBtn.onClick.AddListener(() =>
         {
             bool nextFs = PlayerPrefs.GetInt("eldara_fullscreen", Screen.fullScreen ? 1 : 0) != 1;
@@ -472,7 +494,7 @@ public class PauseMenuUI : MonoBehaviour
         });
 
         // Tombol Kembali
-        MakeButton("BackBtn", settingsCard.transform, "←  KEMBALI", new Vector2(0, -275), new Vector2(360, 52), 22).onClick.AddListener(() =>
+        MakeButton("BackBtn", settingsCard.transform, "←  KEMBALI", new Vector2(0, -285), new Vector2(360, 52), 22).onClick.AddListener(() =>
         {
             PlayerPrefs.Save();
             OpenSettings(false);
@@ -496,7 +518,13 @@ public class PauseMenuUI : MonoBehaviour
 
         int chunks = PlayerPrefs.GetInt("eldara_chunk_distance", 4);
         if (chunkLabel) chunkLabel.text = FormatChunk(chunks);
+
+        if (qualityBtn) qualityBtn.GetComponentInChildren<Text>().text = GraphicsQualityManager.GetCurrentDisplayName();
+        if (natureMotionBtn) natureMotionBtn.GetComponentInChildren<Text>().text = FormatNatureMotion(NatureShaderSettings.IsMotionEnabled);
     }
+
+    static string FormatNatureMotion(bool on) =>
+        on ? "🌿  SHADER ALAM BERGERAK: AKTIF" : "🌿  SHADER ALAM: MATI (SEMUA DIAM)";
 
     static string FormatCameraMode(int mode) => mode switch
     {

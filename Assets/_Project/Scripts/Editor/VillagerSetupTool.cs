@@ -130,11 +130,26 @@ namespace Eldara.EditorTools
             // Tempatkan / perbarui 4 Warga Desa di Scene yang sedang terbuka (di bawah '--- NPCs ---')
             if (prefab != null)
             {
-                SpawnVillagersInScene(prefab, mat);
+                SpawnVillagersInScene(prefab, mat, saveScene: true);
             }
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
+        }
+
+        /// <summary>
+        /// Dipanggil dari SceneSetupTool agar 4 Warga Desa Peasant Nolant selalu ikut dipasang saat Setup Prototype Scene.
+        /// </summary>
+        public static void SpawnPeasantVillagersInActiveScene(bool saveScene = false)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(PeasantTextureGenerator.MaterialPath);
+            if (prefab == null)
+            {
+                IntegrateVillagers();
+                return;
+            }
+            SpawnVillagersInScene(prefab, mat, saveScene);
         }
 
         private static void CleanUpStrayVillagers()
@@ -202,7 +217,7 @@ namespace Eldara.EditorTools
             }
         }
 
-        private static void SpawnVillagersInScene(GameObject prefab, Material mat)
+        private static void SpawnVillagersInScene(GameObject prefab, Material mat, bool saveScene = true)
         {
             var scene = EditorSceneManager.GetActiveScene();
             if (scene.name == "MainMenu") return;
@@ -300,7 +315,7 @@ namespace Eldara.EditorTools
             }
 
             EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene);
+            if (saveScene) EditorSceneManager.SaveScene(scene);
             Debug.Log($"<color=#00FF88>✓ 4 Warga Desa (Villager Peasant Nolant) berhasil ditempatkan di {scene.name}!</color>");
         }
 

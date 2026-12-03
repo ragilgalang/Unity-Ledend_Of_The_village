@@ -411,7 +411,7 @@ public static partial class SceneSetupTool
         BuildJungleTemple(root, templeCenter, stoneMat, darkStone, runeMat, vineMat, slavicMat);
 
         // Kolam rimba
-        var waterMesh = CreateTessellatedWaterMesh("Jungle_Pond_Mesh", 12f, 0.04f, 5, 40);
+        var waterMesh = CreateTessellatedWaterMesh("Jungle_Pond_Mesh", 12f, 0.04f, 12, 48);
         var pond = CreateMeshObject("Jungle_Pond", root, waterMesh, GetOrCreateRealisticWaterMaterial(), new Color(0.1f, 0.4f, 0.4f));
         pond.transform.position = new Vector3(pondXZ.x, 0f, pondXZ.y);
         for (int i = 0; i < 10; i++)
@@ -422,13 +422,16 @@ public static partial class SceneSetupTool
             InstantiateArtModel("EA03_Environment_Rock_Head_01a", rp, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f),
                 Vector3.one * Random.Range(1.3f, 2.2f), root, slavicMat);
         }
-        for (int i = 0; i < 9; i++) // daun teratai
+        // Rumpun Lilypad 3D Realistis & Bunga Teratai Multi-Kelopak di Kolam Rimba
+        for (int i = 0; i < 6; i++)
         {
-            float ang = Random.Range(0f, Mathf.PI * 2f);
-            float r = Random.Range(2f, 10f);
-            var pad = JungleCyl(root, "LilyPad", new Vector3(pondXZ.x + Mathf.Cos(ang) * r, 0.06f, pondXZ.y + Mathf.Sin(ang) * r),
-                0.5f, 0.02f, vineMat);
-            pad.transform.SetParent(root);
+            float ang = (i / 6f) * Mathf.PI * 2f + Random.Range(-0.25f, 0.25f);
+            float r = Random.Range(2.8f, 9.2f);
+            Vector3 lp = new Vector3(pondXZ.x + Mathf.Cos(ang) * r, 0.052f, pondXZ.y + Mathf.Sin(ang) * r);
+            Eldara.RealisticLotusBuilder.SpawnLotusCluster(
+                root, lp, seed: 8800 + i * 53,
+                padCount: Random.Range(3, 5), bloomCount: Random.Range(1, 3),
+                scaleMul: Random.Range(0.95f, 1.25f), name: $"JungleLotusCluster_{i + 1}");
         }
 
         // ── POHON RIMBA PROSEDURAL (JungleTree & JungleBush — persis seperti di JungleBiomeGenerator) ──

@@ -14,7 +14,67 @@ using System.Collections.Generic;
 /// </summary>
 public static class RealisticGrassBuilder
 {
+    private const string GrassMeshFolder = "Assets/_Project/Art/MedievalVillage/Meshes";
+    private const string GrassMeshAssetPath = GrassMeshFolder + "/Shared_Realistic_Grass_Tuft.asset";
     private static Mesh sharedGrassMesh;
+
+    public static Mesh UpdateSharedGrassMeshAsset()
+    {
+        if (!AssetDatabase.IsValidFolder(GrassMeshFolder))
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/_Project/Art/MedievalVillage"))
+            {
+                if (!AssetDatabase.IsValidFolder("Assets/_Project/Art"))
+                    AssetDatabase.CreateFolder("Assets", "_Project/Art");
+                AssetDatabase.CreateFolder("Assets/_Project/Art", "MedievalVillage");
+            }
+            AssetDatabase.CreateFolder("Assets/_Project/Art/MedievalVillage", "Meshes");
+        }
+
+        var assetMesh = AssetDatabase.LoadAssetAtPath<Mesh>(GrassMeshAssetPath);
+        if (assetMesh == null || assetMesh.bounds.min.y > -0.08f || assetMesh.vertexCount < 35)
+        {
+            var generated = GenerateGrassMesh();
+            if (assetMesh == null)
+            {
+                AssetDatabase.CreateAsset(generated, GrassMeshAssetPath);
+                assetMesh = AssetDatabase.LoadAssetAtPath<Mesh>(GrassMeshAssetPath);
+            }
+            else
+            {
+                EditorUtility.CopySerialized(generated, assetMesh);
+            }
+            AssetDatabase.SaveAssets();
+        }
+
+        sharedGrassMesh = assetMesh;
+        return sharedGrassMesh;
+    }
+
+    public static void AnchorGrassToTerrain(Transform grassTransform)
+    {
+        if (grassTransform == null) return;
+        Vector3 p = grassTransform.position;
+        float scale = Mathf.Max(0.25f, grassTransform.localScale.y);
+
+        Eldara.SmoothMinecraftWorldGenerator.SampleMeshSurface(p.x, p.z, out float meshY, out Vector3 normal);
+        float yaw = grassTransform.eulerAngles.y;
+
+        if (Eldara.SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(p.x, p.z))
+        {
+            grassTransform.position = new Vector3(p.x, meshY - 0.015f, p.z);
+            grassTransform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            return;
+        }
+
+        // Di lereng bukit, miringkan 72% mengikuti normal tanah & tanamkan dasar rumput agar bebas mengambang
+        float slopeDrop = Eldara.SmoothMinecraftWorldGenerator.ComputeFootprintSlopeDrop(p.x, p.z, 0.35f * scale);
+        float sink = Mathf.Clamp(0.03f * scale + slopeDrop * 0.45f + (1f - normal.y) * 0.14f, 0.02f, 0.25f);
+        grassTransform.position = new Vector3(p.x, meshY - sink, p.z);
+
+        Vector3 tiltedUp = Vector3.Slerp(Vector3.up, normal, 0.72f).normalized;
+        grassTransform.rotation = Quaternion.FromToRotation(Vector3.up, tiltedUp) * Quaternion.Euler(0f, yaw, 0f);
+    }
 
     private static float DistToSegment(Vector2 p, Vector2 a, Vector2 b)
     {
@@ -51,36 +111,47 @@ public static class RealisticGrassBuilder
         // 3. Poros Jalan Utama (Cardinal Avenues):
         // Avenue North: (0, 10.2) s/d (0, 36) -> lebar 4.4m + curb = 2.6m
         if (DistToSegment(p, new Vector2(0f, 10.2f), new Vector2(0f, 36f)) < 2.6f) return true;
-        // Civic Forecourt: (-18, 36) s/d (18, 36) -> lebar 5.0m = 2.9m
-        if (DistToSegment(p, new Vector2(-18f, 36f), new Vector2(18f, 36f)) < 2.9f) return true;
+        // Civic Forecourt Balai Desa: (-7.5, 35.6) s/d (7.5, 35.6) -> lebar 4.6m = 2.7m
+        if (DistToSegment(p, new Vector2(-7.8f, 35.6f), new Vector2(7.8f, 35.6f)) < 2.7f) return true;
         // Avenue South: (0, -10.2) s/d (0, -88) -> lebar 4.4m = 2.6m
         if (DistToSegment(p, new Vector2(0f, -10.2f), new Vector2(0f, -88f)) < 2.6f) return true;
-        // Avenue East: (10.2, 0) s/d (62, 0) -> lebar 4.2m = 2.5f
-        if (DistToSegment(p, new Vector2(10.2f, 0f), new Vector2(62f, 0f)) < 2.5f) return true;
-        // Avenue West (East Side): (-9.2, 0) s/d (-48.4, 0) -> lebar 4.0m = 2.4m
-        if (DistToSegment(p, new Vector2(-9.2f, 0f), new Vector2(-48.4f, 0f)) < 2.4f) return true;
-        // Avenue West (West Side): (-61.6, 0) s/d (-80.0, 0) -> lebar 4.0m = 2.4m
-        if (DistToSegment(p, new Vector2(-61.6f, 0f), new Vector2(-80.0f, 0f)) < 2.4f) return true;
+        // Avenue East: (10.2, 0) s/d (66, 0) -> lebar 4.2m = 2.5f
+        if (DistToSegment(p, new Vector2(10.2f, 0f), new Vector2(66f, 0f)) < 2.5f) return true;
+        // Avenue West (East Side): (-9.2, 0) s/d (-46.2, 0) -> lebar 4.0m = 2.4m
+        if (DistToSegment(p, new Vector2(-9.2f, 0f), new Vector2(-46.2f, 0f)) < 2.4f) return true;
+        // Avenue West (West Side): (-77.5, 0) s/d (-93.0, 0) -> lebar 4.0m = 2.4m
+        if (DistToSegment(p, new Vector2(-77.5f, 0f), new Vector2(-93.0f, 0f)) < 2.4f) return true;
 
-        // 4. Jalan Setapak Cabang (Connecting Paths, lebar 2.8m -> clearance 1.8m):
-        // Path to Gadang: (-16.2, 16.2) -> (-34, 26)
-        if (DistToSegment(p, new Vector2(-16.2f, 16.2f), new Vector2(-34f, 26f)) < 1.8f) return true;
-        // Path to Joglo: (16.2, 16.2) -> (24, 25)
+        // 4. Jalan Setapak Cabang ke seluruh 16 rumah & 3 portal (lebar 2.6..3.0m -> clearance 1.8m):
+        // Path to Gadang & Joglo (simetris kiri/kanan)
+        if (DistToSegment(p, new Vector2(-16.2f, 16.2f), new Vector2(-24f, 25f)) < 1.8f) return true;
         if (DistToSegment(p, new Vector2(16.2f, 16.2f), new Vector2(24f, 25f)) < 1.8f) return true;
-        // Path East North: (36, 2) -> (36, 14)
-        if (DistToSegment(p, new Vector2(36f, 2f), new Vector2(36f, 14f)) < 1.8f) return true;
-        // Path East South: (36, -2) -> (36, -14)
-        if (DistToSegment(p, new Vector2(36f, -2f), new Vector2(36f, -14f)) < 1.8f) return true;
-        // Path South West: (-2, -34) -> (-13, -34)
-        if (DistToSegment(p, new Vector2(-2f, -34f), new Vector2(-13f, -34f)) < 1.8f) return true;
-        // Path South East: (2, -34) -> (13, -34)
-        if (DistToSegment(p, new Vector2(2f, -34f), new Vector2(13f, -34f)) < 1.8f) return true;
-        // Path West Farm: (-38, 2) -> (-38, 13)
-        if (DistToSegment(p, new Vector2(-38f, 2f), new Vector2(-38f, 13f)) < 1.8f) return true;
+        // Kawasan Timur (Pandai Besi, Cabin Timur, Storage Timur, Villa Modern, Treehouse)
+        if (DistToSegment(p, new Vector2(36f, 1.5f), new Vector2(36f, 14f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(36f, -1.5f), new Vector2(36f, -14f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(49f, 1.5f), new Vector2(49f, 14f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(49f, -1.5f), new Vector2(49f, -14f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(65.5f, 1.5f), new Vector2(65.5f, 29.0f)) < 1.7f) return true;
+        if (DistToSegment(p, new Vector2(65.5f, 29.0f), new Vector2(71.5f, 37.0f)) < 1.7f) return true;
+        // Kawasan Selatan (A-Frame, Minka, Rumah Gerbang Kiri & Kanan)
+        if (DistToSegment(p, new Vector2(-1.5f, -34f), new Vector2(-13f, -34f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(1.5f, -34f), new Vector2(13f, -34f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(-1.5f, -40.5f), new Vector2(-14f, -40.5f)) < 1.7f) return true;
+        if (DistToSegment(p, new Vector2(-14f, -40.5f), new Vector2(-14f, -43.5f)) < 1.7f) return true;
+        if (DistToSegment(p, new Vector2(1.5f, -40.5f), new Vector2(14f, -40.5f)) < 1.7f) return true;
+        if (DistToSegment(p, new Vector2(14f, -40.5f), new Vector2(14f, -43.5f)) < 1.7f) return true;
+        // Kawasan Barat & Danau (Petani, Chalet Barat, Barn Gandum, Pondok Danau, Portal Lautan)
+        if (DistToSegment(p, new Vector2(-36f, 1.5f), new Vector2(-36f, 14f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(-16.26f, -16.26f), new Vector2(-27.2f, -27.2f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(-85f, 1.5f), new Vector2(-85f, 14f)) < 1.9f) return true;
+        if (DistToSegment(p, new Vector2(-85.0f, -1.5f), new Vector2(-85.0f, -11.5f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(-85.0f, -11.5f), new Vector2(-78.8f, -11.5f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(-78.8f, -11.5f), new Vector2(-78.8f, -14.1f)) < 1.8f) return true;
+        if (DistToSegment(p, new Vector2(-28f, -1.5f), new Vector2(-28f, -9.8f)) < 1.8f) return true;
 
-        // 5. Sungai Eldara (X = -55) & Jembatan Lengkung:
-        if (Mathf.Abs(pos.x + 55f) < 6.8f && Mathf.Abs(pos.z) < 52f) return true;
-        if (Mathf.Abs(pos.x + 55f) < 8.2f && Mathf.Abs(pos.z) < 4.0f) return true;
+        // 5. Danau Desa Eldara (-62, 0) & Jembatan Lengkung:
+        if (Eldara.SmoothMinecraftWorldGenerator.SampleVillageLakeNormDist(pos.x, pos.z) <= 1.08f) return true;
+        if (Mathf.Abs(pos.x + 62f) < 17.5f && Mathf.Abs(pos.z) < 4.0f) return true;
 
         // 6. Gerbang Portal & Titik Tiba (Platform batu & obor):
         // Portal Rimba Belantara (-9.5, 26.5)
@@ -89,23 +160,28 @@ public static class RealisticGrassBuilder
         // Portal Lembah Goblin (10.5, 26.0)
         if (Vector2.Distance(p, new Vector2(10.5f, 26.0f)) < 3.4f) return true;
         if (Vector2.Distance(p, new Vector2(8.5f, 24.0f)) < 2.0f) return true;
+        // Portal Dunia Lautan (-28, -12) & Sawah Villager Desa (-37.6, -10.5)
+        if (Vector2.Distance(p, new Vector2(-28f, -12f)) < 3.6f) return true;
+        if (pos.x >= -43.4f && pos.x <= -32.8f && pos.z >= -14.2f && pos.z <= -6.6f) return true;
 
-        // 7. Area Bangunan (Sesuai koordinat aktual 16 rumah di desa):
+        // 7. Area Bangunan (Sesuai koordinat simetris aktual 16 rumah di desa):
         if (Mathf.Abs(pos.x) < 9.0f && pos.z >= 35.5f && pos.z <= 48f) return true;     // Balai Desa (0, 42)
-        if (Mathf.Abs(pos.x + 38f) < 8.0f && Mathf.Abs(pos.z - 28f) < 6.5f) return true; // Rumah Gadang (-38, 28)
+        if (Mathf.Abs(pos.x + 26f) < 8.0f && Mathf.Abs(pos.z - 27f) < 7.0f) return true; // Rumah Gadang (-26, 27)
         if (Mathf.Abs(pos.x - 26f) < 8.0f && Mathf.Abs(pos.z - 27f) < 7.5f) return true; // Pendopo Joglo (26, 27)
-        if (Mathf.Abs(pos.x + 40f) < 7.0f && Mathf.Abs(pos.z - 16f) < 6.5f) return true; // Rumah Petani (-40, 16)
-        if (Mathf.Abs(pos.x + 68f) < 8.0f && Mathf.Abs(pos.z - 15f) < 7.0f) return true; // Barn Gandum (-68, 15)
-        if (Mathf.Abs(pos.x + 38f) < 7.0f && Mathf.Abs(pos.z + 29f) < 6.5f) return true; // Chalet Barat (-38, -29)
-        if (Mathf.Abs(pos.x + 68f) < 7.5f && Mathf.Abs(pos.z + 24f) < 6.5f) return true; // Pondok Danau (-68, -24)
+        if (Mathf.Abs(pos.x + 36f) < 7.0f && Mathf.Abs(pos.z - 17f) < 6.5f) return true; // Rumah Petani (-36, 17)
+        if (Mathf.Abs(pos.x + 85f) < 8.0f && Mathf.Abs(pos.z - 17f) < 7.0f) return true; // Barn Gandum (-85, 17)
+        if (Mathf.Abs(pos.x + 30f) < 7.0f && Mathf.Abs(pos.z + 30f) < 7.0f) return true; // Chalet Barat (-30, -30)
+        if (Mathf.Abs(pos.x + 81.1f) < 7.5f && Mathf.Abs(pos.z + 17.7f) < 6.8f) return true; // Pondok Danau (-81.1, -17.7)
+        if (Mathf.Abs(pos.x + 91.5f) < 3.6f && Mathf.Abs(pos.z + 8.5f) < 3.6f) return true;  // Menara Sayap Barat (-91.5, -8.5)
         if (Mathf.Abs(pos.x - 36f) < 7.0f && Mathf.Abs(pos.z - 17f) < 6.5f) return true; // Pandai Besi (36, 17)
         if (Mathf.Abs(pos.x - 49f) < 7.0f && Mathf.Abs(pos.z - 17f) < 6.5f) return true; // Storage Besi (49, 17)
-        if (Mathf.Abs(pos.x - 36f) < 7.0f && Mathf.Abs(pos.z + 16f) < 6.5f) return true; // Cabin Timur (36, -16)
-        if (Mathf.Abs(pos.x - 49f) < 7.0f && Mathf.Abs(pos.z + 16f) < 6.5f) return true; // Villa Modern (49, -16)
+        if (Mathf.Abs(pos.x - 36f) < 7.0f && Mathf.Abs(pos.z + 17f) < 6.5f) return true; // Cabin Timur (36, -17)
+        if (Mathf.Abs(pos.x - 49f) < 7.0f && Mathf.Abs(pos.z + 17f) < 6.5f) return true; // Villa Modern (49, -17)
         if (Mathf.Abs(pos.x + 16f) < 7.0f && Mathf.Abs(pos.z + 34f) < 7.0f) return true; // A-Frame (-16, -34)
         if (Mathf.Abs(pos.x - 16f) < 7.0f && Mathf.Abs(pos.z + 34f) < 7.0f) return true; // Minka Dukun (16, -34)
         if (Mathf.Abs(pos.x + 14f) < 6.5f && Mathf.Abs(pos.z + 47f) < 6.5f) return true; // Gerbang Kiri (-14, -47)
         if (Mathf.Abs(pos.x - 14f) < 6.5f && Mathf.Abs(pos.z + 47f) < 6.5f) return true; // Gerbang Kanan (14, -47)
+        if (Mathf.Abs(pos.x - 74f) < 7.5f && Mathf.Abs(pos.z - 40f) < 7.5f) return true; // Rumah Pohon (74, 40)
 
         return false;
     }
@@ -114,9 +190,9 @@ public static class RealisticGrassBuilder
     {
         if (IsPositionOnStoneOrRoad(position)) return null;
 
-        if (!sharedGrassMesh)
+        if (!sharedGrassMesh || sharedGrassMesh.bounds.min.y > -0.08f)
         {
-            sharedGrassMesh = GenerateGrassMesh();
+            sharedGrassMesh = UpdateSharedGrassMeshAsset();
         }
 
         var go = new GameObject("Grass_Tuft");
@@ -136,6 +212,12 @@ public static class RealisticGrassBuilder
         var sway = go.AddComponent<GrassWindSway>();
         sway.swayIntensity = Random.Range(1.8f, 2.8f);
         sway.swaySpeed = Random.Range(1.2f, 1.8f);
+
+        if (Mathf.Abs(position.x) <= Eldara.SmoothMinecraftWorldGenerator.WorldHalfSize &&
+            Mathf.Abs(position.z) <= Eldara.SmoothMinecraftWorldGenerator.WorldHalfSize)
+        {
+            AnchorGrassToTerrain(go.transform);
+        }
 
         return go;
     }
@@ -170,68 +252,79 @@ public static class RealisticGrassBuilder
         var uvs = new List<Vector2>();
         var tris = new List<int>();
 
-        // 5 quad saling silang membentuk rumpun mekar rimbun (0, 36, 72, 108, 144 derajat)
+        // 5 quad lengkung saling silang membentuk rumpun mekar rimbun (0, 36, 72, 108, 144 derajat)
+        // Setiap bilah memiliki root skirt hingga Y = -0.15m & lengkungan 3 segmen agar menyatu organik di lereng curam
         float[] angles = { 0f, 36f, 72f, 108f, 144f };
-        float width = 0.95f;
-        float baseHeight = 0.85f;
+        float width = 0.90f;
+        float baseHeight = 0.78f;
         float halfW = width * 0.5f;
 
         for (int idxQuad = 0; idxQuad < angles.Length; idxQuad++)
         {
             float deg = angles[idxQuad];
-            int baseIdx = verts.Count;
             Quaternion rot = Quaternion.Euler(0, deg, 0);
 
-            // Variasi tinggi bilah: bilah tengah lebih tinggi dan timbul (0.95m), bilah luar melengkung (0.75m)
             float h = (idxQuad % 2 == 0) ? baseHeight * 1.12f : baseHeight * 0.88f;
+            float archDir = (idxQuad % 2 == 0) ? 1f : -1f;
 
             Vector3 right = rot * Vector3.right * halfW;
             Vector3 forward = rot * Vector3.forward;
 
-            // Dasar rumput di tanah (Y = 0)
-            Vector3 b0 = -right;
-            Vector3 b1 =  right;
+            // 4 baris ketinggian (akar bawah tanah -> leher tanah -> lengkungan tengah -> pucuk mekar)
+            Vector3[] leftPts = new Vector3[4];
+            Vector3[] rightPts = new Vector3[4];
+            Vector3[] rowNormsL = new Vector3[4];
+            Vector3[] rowNormsR = new Vector3[4];
+            float[] vCoords = { 0.0f, 0.06f, 0.52f, 1.0f };
 
-            // Puncak rumput mekar melengkung ke luar secara alami
-            Vector3 t0 = -right * 1.25f + Vector3.up * h;
-            Vector3 t1 =  right * 1.25f + Vector3.up * h;
+            // Baris 0: akar tertanam di tanah (Y = -0.15m)
+            leftPts[0]  = -right * 0.76f + Vector3.up * -0.15f;
+            rightPts[0] =  right * 0.76f + Vector3.up * -0.15f;
 
-            verts.Add(b0);
-            verts.Add(b1);
-            verts.Add(t1);
-            verts.Add(t0);
+            // Baris 1: leher permukaan tanah (Y = -0.01m)
+            leftPts[1]  = -right * 0.86f + Vector3.up * -0.01f;
+            rightPts[1] =  right * 0.86f + Vector3.up * -0.01f;
 
-            // Normal melengkung ke atas agar shading rumput cerah dan menyerap cahaya matahari lembut
-            Vector3 n0 = (Vector3.up * 0.8f - right * 0.3f).normalized;
-            Vector3 n1 = (Vector3.up * 0.8f + right * 0.3f).normalized;
+            // Baris 2: lengkungan tengah
+            leftPts[2]  = -right * 1.08f + Vector3.up * (h * 0.52f) + forward * (0.045f * archDir);
+            rightPts[2] =  right * 1.08f + Vector3.up * (h * 0.52f) + forward * (0.045f * archDir);
 
-            norms.Add(n0);
-            norms.Add(n1);
-            norms.Add(n1);
-            norms.Add(n0);
+            // Baris 3: puncak rumput melengkung alami
+            leftPts[3]  = -right * 1.28f + Vector3.up * h + forward * (0.14f * archDir);
+            rightPts[3] =  right * 1.28f + Vector3.up * h + forward * (0.14f * archDir);
 
-            uvs.Add(new Vector2(0f, 0f));
-            uvs.Add(new Vector2(1f, 0f));
-            uvs.Add(new Vector2(1f, 1f));
-            uvs.Add(new Vector2(0f, 1f));
+            for (int r = 0; r < 4; r++)
+            {
+                rowNormsL[r] = (Vector3.up * 0.85f - right * 0.22f + forward * (0.12f * archDir)).normalized;
+                rowNormsR[r] = (Vector3.up * 0.85f + right * 0.22f + forward * (0.12f * archDir)).normalized;
+            }
 
-            // Segitiga depan
-            tris.Add(baseIdx + 0);
-            tris.Add(baseIdx + 2);
-            tris.Add(baseIdx + 1);
+            int baseIdx = verts.Count;
+            for (int r = 0; r < 4; r++)
+            {
+                verts.Add(leftPts[r]);
+                verts.Add(rightPts[r]);
+                norms.Add(rowNormsL[r]);
+                norms.Add(rowNormsR[r]);
+                uvs.Add(new Vector2(0f, vCoords[r]));
+                uvs.Add(new Vector2(1f, vCoords[r]));
+            }
 
-            tris.Add(baseIdx + 0);
-            tris.Add(baseIdx + 3);
-            tris.Add(baseIdx + 2);
+            for (int r = 0; r < 3; r++)
+            {
+                int l0 = baseIdx + r * 2;
+                int r0 = l0 + 1;
+                int l1 = l0 + 2;
+                int r1 = l0 + 3;
 
-            // Segitiga belakang (two-sided)
-            tris.Add(baseIdx + 0);
-            tris.Add(baseIdx + 1);
-            tris.Add(baseIdx + 2);
+                // Sisi depan
+                tris.Add(l0); tris.Add(r1); tris.Add(r0);
+                tris.Add(l0); tris.Add(l1); tris.Add(r1);
 
-            tris.Add(baseIdx + 0);
-            tris.Add(baseIdx + 2);
-            tris.Add(baseIdx + 3);
+                // Sisi belakang (two-sided)
+                tris.Add(l0); tris.Add(r0); tris.Add(r1);
+                tris.Add(l0); tris.Add(r1); tris.Add(l1);
+            }
         }
 
         mesh.SetVertices(verts);

@@ -46,29 +46,29 @@ namespace Eldara
             Material matFire   = MakeMat("St_Fire", shader, new Color(1.0f, 0.45f, 0.08f), 0.50f, 0f, new Color(1.0f, 0.42f, 0.05f) * 3.0f);
             Material matMagic  = MakeMat("St_Magic", shader, new Color(0.25f, 0.95f, 0.55f), 0.90f, 0.1f, new Color(0.20f, 0.90f, 0.45f) * 2.5f);
 
-            // 1. MERCHANT (Kepala Desa / Tetua): Papan Pengumuman & Meja Upeti di Depan Balai Desa (-3.8, 0, 19.5)
-            BuildMerchantNoticeBoard(root.transform, new Vector3(-3.8f, 0f, 19.5f), 155f, matTimber, matDeck, matGold, matCloth);
+            // 1. MERCHANT (Kepala Desa / Tetua): Papan Pengumuman & Meja Upeti di Samping Jalan Balai Desa (-5.4, 0, 15.5)
+            BuildMerchantNoticeBoard(root.transform, new Vector3(-5.4f, 0f, 15.5f), 120f, matTimber, matDeck, matGold, matCloth);
 
-            // 2. FARMER (Petani): Ladang Gandum & Kebun Sayur Berpagar di Sisi Barat (-43.5, 0, 8.5)
-            BuildFarmerCropField(root.transform, new Vector3(-43.5f, 0f, 8.5f), matTimber, matSoil, matWheat, matCrop, matHay);
+            // 2. FARMER (Petani): Sawah Villager Realistis (Non-Kotak) dengan saluran irigasi tengah, guludan, 5 tanaman organik, & Composter (-37.6, 0, -10.5)
+            BuildFarmerCropField(root.transform, new Vector3(-37.6f, 0f, -10.5f), matTimber, matSoil, matWheat, matCrop, matHay);
 
-            // 3. GUARD (Pandai Besi & Penjaga): Bengkel Tempa Terbuka di Sisi Timur (20.5, 0, -5.5)
-            BuildBlacksmithForge(root.transform, new Vector3(20.5f, 0f, -5.5f), -90f, matStone, matTimber, matIron, matSteel, matFire);
+            // 3. GUARD (Pandai Besi & Penjaga): Bengkel Tempa Terbuka di Halaman Rumput Rumah Pandai Besi Timur (28.5, 0, 6.5)
+            BuildBlacksmithForge(root.transform, new Vector3(28.5f, 0f, 6.5f), 180f, matStone, matTimber, matIron, matSteel, matFire);
 
-            // 4. WIZARD (Dukun Hutan): Lingkaran Totem & Kuali Ramuan di Tenggara (12.5, 0, -12.5)
-            BuildWizardShrine(root.transform, new Vector3(12.5f, 0f, -12.5f), matTimber, matStone, matIron, matMagic);
+            // 4. WIZARD (Dukun Hutan): Lingkaran Totem & Kuali Ramuan di Taman Dalam Tenggara (12.0, 0, -12.0)
+            BuildWizardShrine(root.transform, new Vector3(12.0f, 0f, -12.0f), matTimber, matStone, matIron, matMagic);
 
-            // 5. WOODCUTTER (Penebang Kayu): Area Penebangan & Tunggul Gergaji di Barat Laut (-36.5, 0, 23.5)
-            BuildWoodcutterYard(root.transform, new Vector3(-36.5f, 0f, 23.5f), 135f, matTimber, matDeck, matSteel);
+            // 5. WOODCUTTER (Penebang Kayu): Area Penebangan & Tunggul Gergaji di Halaman Rumput Barat Laut (-28.5, 0, 11.5)
+            BuildWoodcutterYard(root.transform, new Vector3(-28.5f, 0f, 11.5f), 135f, matTimber, matDeck, matSteel);
 
-            // 6. HUNTER (Pemburu Rimba): Pos Latihan Panahan & Kemah Pemburu di Selatan (-8.5, 0, -42.0)
-            BuildHunterCamp(root.transform, new Vector3(-8.5f, 0f, -42.0f), 45f, matTimber, matHay, matCloth, matFire);
+            // 6. HUNTER (Pemburu Rimba): Pos Latihan Panahan & Kemah Pemburu di Padang Rumput Selatan (-7.5, 0, -55.5)
+            BuildHunterCamp(root.transform, new Vector3(-7.5f, 0f, -55.5f), 65f, matTimber, matHay, matCloth, matFire);
 
-            // 7. HERBALIST (Nenek Jamu): Kedai & Kebun Tanaman Obat di Selatan-Tenggara (7.5, 0, -19.5)
-            BuildHerbalistBooth(root.transform, new Vector3(7.5f, 0f, -19.5f), -35f, matTimber, matDeck, matClay, matCrop, matCloth);
+            // 7. HERBALIST (Nenek Jamu): Kedai & Kebun Tanaman Obat di Rumput Selatan-Tenggara Luar Jalan Lingkar (9.5, 0, -25.8)
+            BuildHerbalistBooth(root.transform, new Vector3(9.5f, 0f, -25.8f), -35f, matTimber, matDeck, matClay, matCrop, matCloth);
 
-            // 8. VILLAGE YOUTH (Pemuda Kurir): Pos Merpati Pos & Rak Surat di Timur Laut (22.5, 0, 21.5)
-            BuildCourierPost(root.transform, new Vector3(22.5f, 0f, 21.5f), -135f, matTimber, matDeck, matGold, matCloth);
+            // 8. VILLAGE YOUTH (Pemuda Kurir): Pos Merpati Pos & Rak Surat di Samping Jalan Joglo Timur Laut (18.5, 0, 24.8)
+            BuildCourierPost(root.transform, new Vector3(18.5f, 0f, 24.8f), 145f, matTimber, matDeck, matGold, matCloth);
 
             return root;
         }
@@ -89,37 +89,7 @@ namespace Eldara
 
         private static void BuildFarmerCropField(Transform parent, Vector3 pos, Material wood, Material soil, Material wheat, Material crop, Material hay)
         {
-            var g = Group(parent, "Station_Farmer_CropField", pos, 0f);
-            float w = 7.2f, d = 5.4f;
-
-            Part(PrimitiveType.Cube, "SoilBed", g, soil, new Vector3(0f, 0.04f, 0f), new Vector3(w, 0.08f, d), false);
-
-            for (int row = 0; row < 4; row++)
-            {
-                float rz = -1.9f + row * 1.25f;
-                Material mPlant = (row % 2 == 0) ? wheat : crop;
-                for (int col = 0; col < 7; col++)
-                {
-                    float cx = -2.8f + col * 0.92f;
-                    var stalk = Part(PrimitiveType.Cylinder, "CropStalk", g, mPlant,
-                        new Vector3(cx, 0.32f, rz), new Vector3(0.36f, 0.28f, 0.36f), false);
-
-                    if (row == 0 && (col == 2 || col == 4))
-                    {
-                        var bc = stalk.AddComponent<BoxCollider>();
-                        bc.size = new Vector3(1.5f, 1.5f, 1.5f);
-                        var pickup = stalk.AddComponent<ResourcePickup>();
-                        pickup.itemId = "wheat";
-                        pickup.amount = 1;
-                        pickup.prompt = "Tekan E untuk memanen Gandum Eldara";
-                    }
-                }
-            }
-
-            Part(PrimitiveType.Cube, "Fence_W", g, wood, new Vector3(-w * 0.5f, 0.45f, 0f), new Vector3(0.10f, 0.10f, d), true);
-            Part(PrimitiveType.Cube, "Fence_N", g, wood, new Vector3(0f, 0.45f,  d * 0.5f), new Vector3(w, 0.10f, 0.10f), true);
-            Part(PrimitiveType.Cube, "Fence_S", g, wood, new Vector3(0f, 0.45f, -d * 0.5f), new Vector3(w, 0.10f, 0.10f), true);
-            Part(PrimitiveType.Cylinder, "HayBale", g, hay, new Vector3(-2.6f, 0.45f, -2.0f), new Vector3(0.95f, 0.42f, 0.95f), true, new Vector3(0f, 0f, 90f));
+            RealisticVillageFarmBuilder.BuildRealisticMinecraftFarm(parent, pos);
         }
 
         private static void BuildBlacksmithForge(Transform parent, Vector3 pos, float yaw, Material stone, Material wood, Material iron, Material steel, Material fire)

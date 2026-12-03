@@ -53,9 +53,12 @@ public class JungleWind : MonoBehaviour
         dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
         freq = Mathf.PI * 2f / Mathf.Max(0.1f, waveLength);
 
+        float effStrength = NatureShaderSettings.IsMotionEnabled ? strength : 0f;
+        float effSpeed    = NatureShaderSettings.IsMotionEnabled ? waveSpeed : 0f;
+
         // _JungleWind        = (arahX, arahZ, kekuatan, kecepatan)
         // _JungleWindParams  = (frekuensi, hembusan, waktu, kecepatan hembusan)
-        Shader.SetGlobalVector(WindId, new Vector4(dir.x, dir.y, strength, waveSpeed));
+        Shader.SetGlobalVector(WindId, new Vector4(dir.x, dir.y, effStrength, effSpeed));
         Shader.SetGlobalVector(ParamId, new Vector4(freq, gustAmount, Time.time, gustSpeed));
     }
 
@@ -65,6 +68,7 @@ public class JungleWind : MonoBehaviour
     /// </summary>
     public float Evaluate(Vector3 worldPos, float phase01)
     {
+        if (!NatureShaderSettings.IsMotionEnabled) return 0f;
         Vector2 perp = new Vector2(-dir.y, dir.x);
         Vector2 p = new Vector2(worldPos.x, worldPos.z);
         float along = Vector2.Dot(p, dir);

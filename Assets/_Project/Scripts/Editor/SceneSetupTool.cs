@@ -41,6 +41,17 @@ public static partial class SceneSetupTool
             Debug.LogWarning("[SceneSetupTool] Catatan saat build SwampBiome: " + ex.Message);
         }
 
+        // 1b. Bangun & perbarui scene OceanWorld (Surface Nets Laut, Pantai, & Benua)
+        try
+        {
+            Eldara.EditorTools.OceanWorldSceneTool.BuildScene(interactive: false);
+            Debug.Log("[SceneSetupTool] Scene OceanWorld berhasil dibangun & tersimpan di Assets/Scenes/OceanWorld.unity.");
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("[SceneSetupTool] Catatan saat build OceanWorld: " + ex.Message);
+        }
+
         // 2. Buka dan bangun scene utama Desa Eldara (SampleScene)
         Random.InitState(20260611);
 
@@ -58,7 +69,10 @@ public static partial class SceneSetupTool
             "--- ZONE TRIGGERS ---", "--- ENEMY SPAWNERS ---", "--- VILLAGE DETAILS ---", "Village_Yard_Fences",
             "--- CHUNK RENDER DISTANCE ---",
             "--- JUNGLE BIOME ---", "--- JUNGLE PORTAL (VILLAGE) ---",
-            "--- GOBLIN PORTAL (VILLAGE) ---",
+            "--- GOBLIN PORTAL (VILLAGE) ---", "--- OCEAN PORTAL (VILLAGE) ---",
+            "--- VILLAGE SURROUNDING FOREST ---", "--- UNDERGROUND DEPTH (64M) ---",
+            "--- MINECRAFT SMOOTH TERRAIN ---", "--- MINECRAFT NATURAL LAKES ---",
+            "--- MINECRAFT SMOOTH CAVES ---", "--- MINECRAFT BIOME FLORA ---",
             "SpawnPoints", "SpawnManager",
             "Managers", "HUD", "CameraRig", "Ground",
             "EXPANSION_ZONES", "MegaExpansion", "ZoneTriggers", "NightSpawner",
@@ -98,6 +112,10 @@ public static partial class SceneSetupTool
 
         SetupSpawnPoints(playerCtrl);
         SetupNPCs();
+        try { VillagerSetupTool.SpawnPeasantVillagersInActiveScene(saveScene: false); }
+        catch (System.Exception ex) { Debug.LogWarning("[SceneSetupTool] Catatan Peasant Villager: " + ex.Message); }
+        try { CraftingVillagerSetupTool.PopulateSampleSceneVillagers(saveScene: false); }
+        catch (System.Exception ex) { Debug.LogWarning("[SceneSetupTool] Catatan Crafting Villager: " + ex.Message); }
         SetupFortifications(slavicMat);
         SetupSurroundingWilderness(slavicMat);
 
@@ -111,10 +129,12 @@ public static partial class SceneSetupTool
         // SetupMegaExpansion(slavicMat, grassTuftMat);
         SetupJungleBiome(slavicMat, grassTuftMat);
         SetupGoblinPortal(slavicMat);
+        SetupOceanPortal(slavicMat);
         SetupZoneTriggers();
         ApplyVillageDesignPass();
         SetupEnemySpawners();
         SetupHUD(playerInteractor, playerHealth);
+        Eldara.EditorTools.SmoothMinecraftWorldSetupTool.BuildSmoothMinecraftWorld(saveScene: false);
         ChunkRenderDistance.ApplyToEntireWorldMenu();
 
         // Pastikan MainMenu dan SampleScene terdaftar di Build Settings & Play Mode selalu mulai dari MainMenu
@@ -188,6 +208,9 @@ public static partial class SceneSetupTool
             EditorUtility.SetDirty(grassMat);
             ground.GetComponent<Renderer>().sharedMaterial = grassMat;
         }
+
+        // Kedalaman bawah tanah 64m (Tanah & Batu) ala dunia Minecraft
+        Eldara.EditorTools.WorldDepthSetupTool.ApplyUndergroundDepthToActiveScene(saveScene: false);
 
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.Linear;
@@ -292,6 +315,9 @@ public static partial class SceneSetupTool
 
         playerCtrl = player.GetComponent<PlayerController>();
         if (!playerCtrl) playerCtrl = player.AddComponent<PlayerController>();
+
+        if (!player.GetComponent<EldaraLakeWaterSwim>())
+            player.AddComponent<EldaraLakeWaterSwim>();
 
         playerHealth = player.GetComponent<Health>();
         if (!playerHealth) playerHealth = player.AddComponent<Health>();
@@ -444,8 +470,9 @@ public static partial class SceneSetupTool
         AddTraditionalVillageLamp(village.transform, new Vector3( 3.0f, 0, -44f), -90f);
         AddTraditionalVillageLamp(village.transform, new Vector3( 28f,  0,  2.8f), 180f);
         AddTraditionalVillageLamp(village.transform, new Vector3( 46f,  0, -2.8f),   0f);
-        AddTraditionalVillageLamp(village.transform, new Vector3(-38f,  0,  2.8f), 180f);
-        AddTraditionalVillageLamp(village.transform, new Vector3(-64f,  0, -2.8f),   0f);
+        AddTraditionalVillageLamp(village.transform, new Vector3(-45.5f, 0,  2.8f), 180f);
+        AddTraditionalVillageLamp(village.transform, new Vector3(-78.5f, 0, -2.8f),   0f);
+        AddTraditionalVillageLamp(village.transform, new Vector3(-86.8f, 0, -11.5f), 90f);
 
         // ═════════════════════════════════════════════════════════════════
         //  D. TATA LETAK 16 BANGUNAN DESA (BERORIENTASI ORGANIK KE JALAN)
@@ -457,64 +484,65 @@ public static partial class SceneSetupTool
             new Vector3(0f, 0f, 42f), Quaternion.Euler(0, 180f, 0), village.transform, "Bld_TownHall");
         if (hall) AddPorchLantern(hall.transform, new Vector3(0, 3.8f, -6.0f), range: 14f);
 
-        // Rumah Gadang Kepala Desa (Barat Laut Jalan Lingkar, serong 135° menghadap pusat desa)
+        // Rumah Gadang Kepala Desa (Barat Laut Jalan Lingkar, tepat simetris cermin dengan Joglo (+26, 27))
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Gadang,
-            new Vector3(-38f, 0f, 28f), Quaternion.Euler(0, 135f, 0), village.transform, "House_KepalaDesa_Gadang");
-        CreateHouseYard(village.transform, "Yard_Gadang", new Vector3(-38f, 0f, 28f), 13f, 9f, 135f, roadMat);
+            new Vector3(-26f, 0f, 27f), Quaternion.Euler(0, 135f, 0), village.transform, "House_KepalaDesa_Gadang");
+        CreateHouseYard(village.transform, "Yard_Gadang", new Vector3(-26f, 0f, 27f), 13f, 10f, 135f, roadMat);
 
         // Pendopo Pertemuan Joglo (Timur Laut Jalan Lingkar, serong -135° menghadap pusat desa)
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Joglo,
             new Vector3(26f, 0f, 27f), Quaternion.Euler(0, -135f, 0), village.transform, "Pavilion_Joglo");
         CreateHouseYard(village.transform, "Yard_Joglo", new Vector3(26f, 0f, 27f), 13f, 12f, -135f, roadMat);
 
-        // ── 2. KAWASAN PERTANIAN & TEPI SUNGAI (BARAT) ───────────────────
-        // Rumah Petani Panggung (Utara Jalan Barat, menghadap Selatan ke jalan)
+        // ── 2. KAWASAN PERTANIAN & TEPI DANAU (BARAT) ───────────────────
+        // Rumah Petani Panggung (Simetris tepat dengan House_PandaiBesi di (+36, 17))
         var farmHouse = ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Panggung,
-            new Vector3(-40f, 0f, 16f), Quaternion.Euler(0, 180f, 0), village.transform, "House_Petani_Panggung");
-        CreateHouseYard(village.transform, "Yard_Petani", new Vector3(-40f, 0f, 16.5f), 11.5f, 10.5f, 180f, roadMat);
+            new Vector3(-36f, 0f, 17f), Quaternion.Euler(0, 180f, 0), village.transform, "House_Petani_Panggung");
+        CreateHouseYard(village.transform, "Yard_Petani", new Vector3(-36f, 0f, 16.5f), 11.5f, 10.5f, 180f, roadMat);
         if (farmHouse)
         {
-            InstantiateArtModel("EA03_Prop_Container_Bale_01a",   new Vector3(-35f, 0f, 9.5f), Quaternion.identity,          Vector3.one, village.transform, slavicMat);
-            InstantiateArtModel("EA03_Prop_Container_Bale_01a",   new Vector3(-35f, 0.9f, 9.7f), Quaternion.Euler(0,40f,0), Vector3.one, village.transform, slavicMat);
-            InstantiateArtModel("EA03_Prop_Vegetable_Basket_02",  new Vector3(-34f, 0f, 11.0f), Quaternion.identity,         Vector3.one, village.transform, slavicMat);
+            InstantiateArtModel("EA03_Prop_Container_Bale_01a",   new Vector3(-32f, 0f, 9.5f), Quaternion.identity,          Vector3.one, village.transform, slavicMat);
+            InstantiateArtModel("EA03_Prop_Container_Bale_01a",   new Vector3(-32f, 0.9f, 9.7f), Quaternion.Euler(0,40f,0), Vector3.one, village.transform, slavicMat);
+            InstantiateArtModel("EA03_Prop_Vegetable_Basket_02",  new Vector3(-31f, 0f, 11.0f), Quaternion.identity,         Vector3.one, village.transform, slavicMat);
         }
 
-        // Lumbung Padi / Barn Besar (Sebelah barat sungai di sisi utara, menghadap Selatan)
+        // Lumbung Padi / Barn Besar & Silo (Sebelah barat danau luas, sejajar baris Z = +17)
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Barn,
-            new Vector3(-68f, 0f, 15f), Quaternion.Euler(0, 180f, 0), village.transform, "Barn_Gandum");
-        CreateHouseYard(village.transform, "Yard_Barn", new Vector3(-68f, 0f, 15.5f), 13f, 11.5f, 180f, roadMat);
+            new Vector3(-85f, 0f, 17f), Quaternion.Euler(0, 180f, 0), village.transform, "Barn_Gandum");
+        CreateHouseYard(village.transform, "Yard_Barn", new Vector3(-85f, 0f, 16.5f), 13f, 11.5f, 180f, roadMat);
 
-        // Chalet Warga Lembah (Digeser mundur agar lahan rumput luas untuk portal biome)
+        // Chalet Warga Lembah (Diagonal tepat 45° dari simpul barat daya Jalan Lingkar)
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Chalet,
-            new Vector3(-38f, 0f, -29f), Quaternion.Euler(0, 45f, 0), village.transform, "House_WargaBarat_Chalet");
-        CreateHouseYard(village.transform, "Yard_ChaletBarat", new Vector3(-38f, 0f, -29f), 11f, 9.5f, 45f, roadMat);
+            new Vector3(-30f, 0f, -30f), Quaternion.Euler(0, 45f, 0), village.transform, "House_WargaBarat_Chalet");
+        CreateHouseYard(village.transform, "Yard_ChaletBarat", new Vector3(-30f, 0f, -30f), 11f, 9.5f, 45f, roadMat);
 
-        // Pondok Tepi Sungai / Danau (Sebelah barat sungai sisi selatan)
+        // Pondok Tepi Danau (Duduk rapi di daratan datar tepi barat danau, tegak lurus garis pantai 78° dengan dermaga kecil menjorok ke air)
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Danau,
-            new Vector3(-68f, 0f, -24f), Quaternion.Euler(0, 90f, 0), village.transform, "House_PondokDanau");
+            new Vector3(-81.1f, 0f, -17.7f), Quaternion.Euler(0, 78f, 0), village.transform, "House_PondokDanau");
 
         // ── 3. KAWASAN PANDAI BESI & PENGRAJIN (TIMUR) ───────────────────
         // Bengkel Pandai Besi (Utara Jalan Timur, menghadap Selatan ke jalan)
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Cabin,
             new Vector3(36f, 0f, 17f), Quaternion.Euler(0, 180f, 0), village.transform, "House_PandaiBesi");
         CreateHouseYard(village.transform, "Yard_PandaiBesi", new Vector3(36f, 0f, 16.5f), 11.5f, 10.5f, 180f, roadMat);
-        InstantiateArtModel("EA03_Prop_Tool_Stump_02a",          new Vector3(31.5f, 0f, 9.5f),     Quaternion.identity,      Vector3.one, village.transform, slavicMat);
-        InstantiateArtModel("EA03_Prop_Tool_Pick_01a",           new Vector3(31.8f,0.4f,9.7f), Quaternion.Euler(45,0,0), Vector3.one, village.transform, slavicMat);
-        InstantiateArtModel("EA03_Prop_Forester_CutOutTrees_03", new Vector3(42f, 0f, 9.5f),     Quaternion.identity,      Vector3.one, village.transform, slavicMat);
+        InstantiateArtModel("EA03_Prop_Tool_Stump_02a",          new Vector3(31.5f, 0f, 9.5f),     Quaternion.identity,          Vector3.one,                    village.transform, slavicMat);
+        InstantiateArtModel("EA03_Prop_Tool_Pick_01a",           new Vector3(31.8f,0.4f,9.7f),     Quaternion.Euler(45,0,0),     Vector3.one,                    village.transform, slavicMat);
+        // Tumpukan kayu diskalakan proporsional (~0.28x) & diletakkan rapi di ruang rumput terbuka sejajar jalan agar tidak menabrak House_PandaiBesi maupun Storage_PandaiBesi
+        InstantiateArtModel("EA03_Prop_Forester_CutOutTrees_03", new Vector3(42.6f, 0f, 6.8f),     Quaternion.Euler(0, 90f, 0),  new Vector3(0.28f, 0.28f, 0.28f), village.transform, slavicMat);
 
         // Gudang Logistik Timur (Sebelah timur bengkel, menghadap Selatan)
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Chalet,
             new Vector3(49f, 0f, 17f), Quaternion.Euler(0, 180f, 0), village.transform, "Storage_PandaiBesi");
         CreateHouseYard(village.transform, "Yard_StorageTimur", new Vector3(49f, 0f, 16.5f), 11f, 10f, 180f, roadMat);
 
-        // Rumah Pengrajin Kayu (Selatan Jalan Timur, menghadap Utara ke jalan)
+        // Rumah Pengrajin Kayu (Selatan Jalan Timur, simetris cermin dengan House_PandaiBesi di Z = +17)
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Cabin,
-            new Vector3(36f, 0f, -16f), Quaternion.Euler(0, 0f, 0), village.transform, "House_WargaTimur_Cabin");
-        CreateHouseYard(village.transform, "Yard_CabinTimur", new Vector3(36f, 0f, -16.5f), 11.5f, 10f, 0f, roadMat);
+            new Vector3(36f, 0f, -17f), Quaternion.Euler(0, 0f, 0), village.transform, "House_WargaTimur_Cabin");
+        CreateHouseYard(village.transform, "Yard_CabinTimur", new Vector3(36f, 0f, -16.5f), 11.5f, 10.5f, 0f, roadMat);
 
-        // Villa Kayu Modern Saudagar (Sebelah timur pengrajin, menghadap Utara ke jalan)
+        // Villa Kayu Modern Saudagar (Sebelah timur pengrajin, simetris cermin dengan Storage_PandaiBesi di Z = +17)
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Modern,
-            new Vector3(49f, 0f, -16f), Quaternion.Euler(0, 0f, 0), village.transform, "Villa_Modern");
+            new Vector3(49f, 0f, -17f), Quaternion.Euler(0, 0f, 0), village.transform, "Villa_Modern");
 
         // ── 4. KAWASAN PEMUKIMAN & GERBANG SELATAN ───────────────────────
         // Penginapan A-Frame Pengelana (Barat Poros Selatan, menghadap Timur ke jalan)
@@ -526,10 +554,10 @@ public static partial class SceneSetupTool
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Minka,
             new Vector3(16f, 0f, -34f), Quaternion.Euler(0, -90f, 0), village.transform, "House_Dukun_Minka");
 
-        // Pos Penjaga Gerbang Kiri & Kanan (Mengapit gerbang selatan)
+        // Pos Penjaga Gerbang Kiri & Kanan (Mengapit gerbang selatan, halaman simetris)
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Cabin,
             new Vector3(-14f, 0f, -47f), Quaternion.Euler(0, 0f, 0), village.transform, "House_Gerbang_Kiri");
-        CreateHouseYard(village.transform, "Yard_GerbangKiri", new Vector3(-14f, 0f, -47f), 11f, 9.5f, 0f, roadMat);
+        CreateHouseYard(village.transform, "Yard_GerbangKiri", new Vector3(-14f, 0f, -47f), 11.5f, 10f, 0f, roadMat);
 
         ProceduralHouseBuilder.BuildHouse(ProceduralHouseBuilder.HouseStyle.Panggung,
             new Vector3(14f, 0f, -47f), Quaternion.Euler(0, 0f, 0), village.transform, "House_Gerbang_Kanan");
@@ -541,7 +569,7 @@ public static partial class SceneSetupTool
 
         // ── 6. POS KERJA PROFESI & SUNGAI BESAR ELDARA ────────────────────
         EldaraVillageStationsBuilder.BuildAllProfessionsStations(village.transform);
-        EldaraRiverBuilder.BuildEldaraRiver(village.transform, new Vector3(-55f, 0f, 0f), width: 10f, length: 96f, fishCount: 24);
+        EldaraRiverBuilder.BuildEldaraRiver(village.transform, new Vector3(-62f, 0f, 0f), width: 10f, length: 96f, fishCount: 36);
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -802,21 +830,27 @@ public static partial class SceneSetupTool
         return bucketGo;
     }
 
-    static Mesh CreateTessellatedWaterMesh(string name, float radius, float yLevel, int rings = 4, int segments = 36)
+    static Mesh CreateTessellatedWaterMesh(string name, float radius, float yLevel, int rings = 6, int segments = 40)
     {
         var mesh = new Mesh { name = name };
         var vertices = new List<Vector3>();
         var normals = new List<Vector3>();
         var uvs = new List<Vector2>();
+        var uv1s = new List<Vector2>();
         var triangles = new List<int>();
 
         vertices.Add(new Vector3(0f, yLevel, 0f));
         normals.Add(Vector3.up);
         uvs.Add(new Vector2(0.5f, 0.5f));
+        uv1s.Add(Vector2.zero);
 
         for (int r = 1; r <= rings; r++)
         {
-            float ringR = radius * ((float)r / rings);
+            float fr = (float)r / rings;
+            float ringR = radius * fr;
+            float tShore = Mathf.Clamp01((fr - 0.62f) / 0.38f);
+            float shoreFactor = tShore * tShore * (3f - 2f * tShore);
+
             for (int s = 0; s < segments; s++)
             {
                 float angle = (float)s / segments * Mathf.PI * 2f;
@@ -825,15 +859,18 @@ public static partial class SceneSetupTool
 
                 vertices.Add(new Vector3(cos * ringR, yLevel, sin * ringR));
                 normals.Add(Vector3.up);
-                uvs.Add(new Vector2(0.5f + cos * 0.5f * ((float)r / rings), 0.5f + sin * 0.5f * ((float)r / rings)));
+                uvs.Add(new Vector2(0.5f + cos * 0.5f * fr, 0.5f + sin * 0.5f * fr));
+                uv1s.Add(new Vector2(shoreFactor, 0f));
             }
         }
 
+        // Single-sided upward (+Y) winding — Cull Off di shader menangani sisi bawah tanpa overdraw ganda
         for (int s = 0; s < segments; s++)
         {
             int next = (s + 1) % segments;
-            triangles.Add(0); triangles.Add(1 + s); triangles.Add(1 + next);
-            triangles.Add(0); triangles.Add(1 + next); triangles.Add(1 + s);
+            triangles.Add(0);
+            triangles.Add(1 + next);
+            triangles.Add(1 + s);
         }
 
         for (int r = 1; r < rings; r++)
@@ -849,18 +886,20 @@ public static partial class SceneSetupTool
                 int o0 = outerStart + s;
                 int o1 = outerStart + next;
 
-                triangles.Add(i0); triangles.Add(o0); triangles.Add(i1);
-                triangles.Add(i1); triangles.Add(o0); triangles.Add(o1);
-                triangles.Add(i0); triangles.Add(i1); triangles.Add(o0);
-                triangles.Add(i1); triangles.Add(o1); triangles.Add(o0);
+                triangles.Add(i0); triangles.Add(i1); triangles.Add(o1);
+                triangles.Add(i0); triangles.Add(o1); triangles.Add(o0);
             }
         }
 
         mesh.SetVertices(vertices);
         mesh.SetNormals(normals);
         mesh.SetUVs(0, uvs);
+        mesh.SetUVs(1, uv1s);
         mesh.SetTriangles(triangles, 0);
         mesh.RecalculateBounds();
+        var b = mesh.bounds;
+        b.Expand(new Vector3(0.8f, 0.8f, 0.8f));
+        mesh.bounds = b;
         return mesh;
     }
 
@@ -882,16 +921,17 @@ public static partial class SceneSetupTool
             EditorUtility.SetDirty(mat);
         }
 
-        mat.SetColor("_DeepColor", new Color(0.03f, 0.18f, 0.32f, 0.90f));
-        mat.SetColor("_ShallowColor", new Color(0.16f, 0.62f, 0.78f, 0.65f));
-        mat.SetColor("_FresnelColor", new Color(0.85f, 0.95f, 1.0f, 1.0f));
-        mat.SetFloat("_Smoothness", 0.96f);
-        mat.SetFloat("_WaveSpeed", 1.35f);
-        mat.SetFloat("_WaveScale", 7.5f);
-        mat.SetFloat("_WaveStrength", 0.42f);
-        mat.SetFloat("_RippleFrequency", 24.0f);
-        mat.SetFloat("_RippleSpeed", 2.6f);
-        mat.SetFloat("_RippleStrength", 0.38f);
+        mat.SetColor("_DeepColor",    new Color(0.03f, 0.22f, 0.36f, 0.86f));
+        mat.SetColor("_ShallowColor", new Color(0.12f, 0.58f, 0.66f, 0.45f));
+        mat.SetColor("_FresnelColor", new Color(0.78f, 0.91f, 1.00f, 1.00f));
+        mat.SetColor("_FoamColor",    new Color(0.94f, 0.98f, 1.00f, 1.00f));
+        mat.SetFloat("_Smoothness",   0.96f);
+        mat.SetFloat("_WaveSpeed",    1.15f);
+        mat.SetFloat("_WaveScale",    0.65f);
+        mat.SetFloat("_WaveStrength", 0.60f);
+        mat.SetFloat("_WaveHeight",   0.032f);
+        mat.SetFloat("_FoamAmount",   0.78f);
+        EditorUtility.SetDirty(mat);
         return mat;
     }
 
@@ -2015,19 +2055,19 @@ public static partial class SceneSetupTool
             trimStart: 0.3f, trimEnd: 0.2f);
 
         CreateContinuousPavedRoad(roadsParent.transform, "Avenue_North_BalaiSegment",
-            new Vector3(0f, 0f, 25.8f), new Vector3(0f, 0f, 33.8f), 4.4f, roadMat, 2.5f, true, curbMat,
-            trimStart: 0.2f, trimEnd: 0.3f);
-
-        // Pelataran Balai Desa (Civic Forecourt: X = -18..+18, Z = 36.0, lebar 5.0m)
-        CreateContinuousPavedRoad(roadsParent.transform, "Civic_Forecourt_WestSide",
-            new Vector3(-18f, 0f, 36f), new Vector3(-2.6f, 0f, 36f), 5.0f, roadMat, 2.5f, true, curbMat,
+            new Vector3(0f, 0f, 25.8f), new Vector3(0f, 0f, 33.6f), 4.4f, roadMat, 2.5f, true, curbMat,
             trimStart: 0.2f, trimEnd: 0.2f);
+
+        // Pelataran Balai Desa pas selebar fasad depan bangunan (X = -7.5..+7.5, tanpa potongan jalan buntu kiri/kanan!)
+        CreateContinuousPavedRoad(roadsParent.transform, "Civic_Forecourt_WestSide",
+            new Vector3(-7.5f, 0f, 35.6f), new Vector3(-2.4f, 0f, 35.6f), 4.6f, roadMat, 2.5f, true, curbMat,
+            trimStart: 0.1f, trimEnd: 0.1f);
         CreateContinuousPavedRoad(roadsParent.transform, "Civic_Forecourt_Center",
-            new Vector3(-2.6f, 0f, 36f), new Vector3(2.6f, 0f, 36f), 5.0f, roadMat, 2.5f, true, curbMat,
+            new Vector3(-2.4f, 0f, 35.6f), new Vector3(2.4f, 0f, 35.6f), 4.6f, roadMat, 2.5f, true, curbMat,
             trimStart: 0f, trimEnd: 0f, leftCurb: true, rightCurb: false);
         CreateContinuousPavedRoad(roadsParent.transform, "Civic_Forecourt_EastSide",
-            new Vector3(2.6f, 0f, 36f), new Vector3(18f, 0f, 36f), 5.0f, roadMat, 2.5f, true, curbMat,
-            trimStart: 0.2f, trimEnd: 0.2f);
+            new Vector3(2.4f, 0f, 35.6f), new Vector3(7.5f, 0f, 35.6f), 4.6f, roadMat, 2.5f, true, curbMat,
+            trimStart: 0.1f, trimEnd: 0.1f);
 
         // ── POROS SELATAN (Avenue South: Alun-Alun -> Gerbang Benteng Selatan)
         CreateContinuousPavedRoad(roadsParent.transform, "Avenue_South_PlazaSegment",
@@ -2040,11 +2080,17 @@ public static partial class SceneSetupTool
 
         CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_South_Dukun", new Vector3(0f, 0f, -34f), 2.8f, roadMat, 2.5f);
 
-        CreateContinuousPavedRoad(roadsParent.transform, "Avenue_South_HighwaySegment",
-            new Vector3(0f, 0f, -35.5f), new Vector3(0f, 0f, -88f), 4.4f, roadMat, 2.5f, true, curbMat,
+        CreateContinuousPavedRoad(roadsParent.transform, "Avenue_South_MidGateSegment",
+            new Vector3(0f, 0f, -35.5f), new Vector3(0f, 0f, -38.8f), 4.4f, roadMat, 2.5f, true, curbMat,
             trimStart: 0.2f, trimEnd: 0.2f);
 
-        // ── POROS TIMUR (Avenue East: Alun-Alun -> Gerbang Timur) ────────
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_South_GateHouses", new Vector3(0f, 0f, -40.5f), 2.8f, roadMat, 2.5f);
+
+        CreateContinuousPavedRoad(roadsParent.transform, "Avenue_South_HighwaySegment",
+            new Vector3(0f, 0f, -42.2f), new Vector3(0f, 0f, -88f), 4.4f, roadMat, 2.5f, true, curbMat,
+            trimStart: 0.2f, trimEnd: 0.2f);
+
+        // ── POROS TIMUR (Avenue East: Alun-Alun -> Bengkel -> Gudang -> Gerbang Timur) ──
         CreateContinuousPavedRoad(roadsParent.transform, "Avenue_East_PlazaSegment",
             new Vector3(10.5f, 0f, 0f), new Vector3(20.2f, 0f, 0f), 4.2f, roadMat, 2.5f, true, curbMat,
             trimStart: 0.3f, trimEnd: 0.2f);
@@ -2055,56 +2101,124 @@ public static partial class SceneSetupTool
 
         CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_East_Smithy", new Vector3(36f, 0f, 0f), 2.8f, roadMat, 2.5f);
 
-        CreateContinuousPavedRoad(roadsParent.transform, "Avenue_East_GateSegment",
-            new Vector3(37.8f, 0f, 0f), new Vector3(62f, 0f, 0f), 4.2f, roadMat, 2.5f, true, curbMat,
+        CreateContinuousPavedRoad(roadsParent.transform, "Avenue_East_StorageSegment",
+            new Vector3(37.8f, 0f, 0f), new Vector3(47.2f, 0f, 0f), 4.2f, roadMat, 2.5f, true, curbMat,
             trimStart: 0.2f, trimEnd: 0.2f);
 
-        // ── POROS BARAT (Avenue West: Alun-Alun -> Jembatan Sungai -> Gerbang Barat)
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_East_Storage", new Vector3(49f, 0f, 0f), 2.8f, roadMat, 2.5f);
+
+        CreateContinuousPavedRoad(roadsParent.transform, "Avenue_East_GateSegment",
+            new Vector3(50.8f, 0f, 0f), new Vector3(64.2f, 0f, 0f), 4.2f, roadMat, 2.5f, true, curbMat,
+            trimStart: 0.2f, trimEnd: 0.2f);
+
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_East_Outpost", new Vector3(65.5f, 0f, 0f), 2.6f, roadMat, 2.5f);
+
+        // ── POROS BARAT (Avenue West: Alun-Alun -> Portal Laut -> Petani -> Jembatan -> Pondok Danau -> Lumbung)
         CreateContinuousPavedRoad(roadsParent.transform, "Avenue_West_PlazaSegment",
             new Vector3(-10.5f, 0f, 0f), new Vector3(-20.2f, 0f, 0f), 4.0f, roadMat, 2.5f, true, curbMat,
             trimStart: 0.3f, trimEnd: 0.2f);
 
+        CreateContinuousPavedRoad(roadsParent.transform, "Avenue_West_PortalSegment",
+            new Vector3(-25.6f, 0f, 0f), new Vector3(-26.6f, 0f, 0f), 4.0f, roadMat, 2.5f, false);
+
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_West_OceanPortal", new Vector3(-28f, 0f, 0f), 2.6f, roadMat, 2.5f);
+
         CreateContinuousPavedRoad(roadsParent.transform, "Avenue_West_MidSegment",
-            new Vector3(-25.8f, 0f, 0f), new Vector3(-36.2f, 0f, 0f), 4.0f, roadMat, 2.5f, true, curbMat,
+            new Vector3(-29.8f, 0f, 0f), new Vector3(-34.2f, 0f, 0f), 4.0f, roadMat, 2.5f, true, curbMat,
             trimStart: 0.2f, trimEnd: 0.2f);
 
-        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_West_Farm", new Vector3(-38f, 0f, 0f), 2.6f, roadMat, 2.5f);
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_West_Farm", new Vector3(-36f, 0f, 0f), 2.7f, roadMat, 2.5f);
 
         CreateContinuousPavedRoad(roadsParent.transform, "Avenue_West_BridgeApproach",
-            new Vector3(-39.8f, 0f, 0f), new Vector3(-48.4f, 0f, 0f), 4.0f, roadMat, 2.5f, true, curbMat,
+            new Vector3(-37.8f, 0f, 0f), new Vector3(-46.2f, 0f, 0f), 4.0f, roadMat, 2.5f, true, curbMat,
             trimStart: 0.2f, trimEnd: 0.2f);
+
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_West_LakePath", new Vector3(-79.5f, 0f, 0f), 2.5f, roadMat, 2.5f);
+
+        CreateContinuousPavedRoad(roadsParent.transform, "Avenue_West_LakeToBarn",
+            new Vector3(-81.3f, 0f, 0f), new Vector3(-83.4f, 0f, 0f), 4.0f, roadMat, 2.5f, false);
+
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_West_Barn", new Vector3(-85f, 0f, 0f), 2.7f, roadMat, 2.5f);
 
         CreateContinuousPavedRoad(roadsParent.transform, "Avenue_West_WestSide",
-            new Vector3(-61.6f, 0f, 0f), new Vector3(-80.0f, 0f, 0f), 4.0f, roadMat, 2.5f, true, curbMat,
+            new Vector3(-86.8f, 0f, 0f), new Vector3(-93.0f, 0f, 0f), 4.0f, roadMat, 2.5f, true, curbMat,
             trimStart: 0.2f, trimEnd: 0.2f);
 
         // ═════════════════════════════════════════════════════════════════
-        //  4. JALAN SETAPAK PENGHUBUNG (BRANCH PATHWAYS) & AKSES PORTAL
+        //  4. JALAN SETAPAK PENGHUBUNG KE SELURUH 16 BANGUNAN & 3 PORTAL
         // ═════════════════════════════════════════════════════════════════
+        // Kawasan Utara (Gadang & Joglo — simetris sempurna kiri/kanan)
         CreateContinuousPavedRoad(roadsParent.transform, "Path_To_Gadang",
-            ringPts[3], new Vector3(-34f, 0f, 26f), 2.8f, roadMat, 2.5f, false);
+            ringPts[3], new Vector3(-24f, 0f, 25f), 2.8f, roadMat, 2.5f, false);
 
         CreateContinuousPavedRoad(roadsParent.transform, "Path_To_Joglo",
             ringPts[1], new Vector3(24f, 0f, 25f), 2.8f, roadMat, 2.5f, false);
 
+        // Kawasan Timur (Pandai Besi, Cabin Timur, Storage Timur, Villa Modern, & Rumah Pohon Pengawas)
         CreateContinuousPavedRoad(roadsParent.transform, "Path_East_North",
             new Vector3(36f, 0f, 1.5f), new Vector3(36f, 0f, 14f), 2.8f, roadMat, 2.5f, false);
         CreateContinuousPavedRoad(roadsParent.transform, "Path_East_South",
             new Vector3(36f, 0f, -1.5f), new Vector3(36f, 0f, -14f), 2.8f, roadMat, 2.5f, false);
 
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_StorageTimur",
+            new Vector3(49f, 0f, 1.5f), new Vector3(49f, 0f, 14f), 2.8f, roadMat, 2.5f, false);
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_VillaModern",
+            new Vector3(49f, 0f, -1.5f), new Vector3(49f, 0f, -14f), 2.8f, roadMat, 2.5f, false);
+
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_Treehouse_1",
+            new Vector3(65.5f, 0f, 1.5f), new Vector3(65.5f, 0f, 29.0f), 2.6f, roadMat, 2.5f, false);
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_Treehouse_Turn", new Vector3(65.5f, 0f, 29.0f), 1.9f, roadMat, 2.5f);
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_Treehouse_2",
+            new Vector3(65.5f, 0f, 29.0f), new Vector3(71.5f, 0f, 37.0f), 2.6f, roadMat, 2.5f, false);
+
+        // Kawasan Selatan (A-Frame, Minka Dukun, Rumah Gerbang Kiri & Kanan)
         CreateContinuousPavedRoad(roadsParent.transform, "Path_South_West",
             new Vector3(-1.5f, 0f, -34f), new Vector3(-13f, 0f, -34f), 2.8f, roadMat, 2.5f, false);
         CreateContinuousPavedRoad(roadsParent.transform, "Path_South_East",
             new Vector3(1.5f, 0f, -34f), new Vector3(13f, 0f, -34f), 2.8f, roadMat, 2.5f, false);
 
-        CreateContinuousPavedRoad(roadsParent.transform, "Path_West_Farm",
-            new Vector3(-38f, 0f, 1.5f), new Vector3(-38f, 0f, 13f), 2.8f, roadMat, 2.5f, false);
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_GerbangKiri_H",
+            new Vector3(-1.5f, 0f, -40.5f), new Vector3(-14f, 0f, -40.5f), 2.6f, roadMat, 2.5f, false);
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_GerbangKiri", new Vector3(-14f, 0f, -40.5f), 1.7f, roadMat, 2.5f);
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_GerbangKiri_V",
+            new Vector3(-14f, 0f, -40.5f), new Vector3(-14f, 0f, -43.5f), 2.6f, roadMat, 2.5f, false);
 
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_GerbangKanan_H",
+            new Vector3(1.5f, 0f, -40.5f), new Vector3(14f, 0f, -40.5f), 2.6f, roadMat, 2.5f, false);
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_GerbangKanan", new Vector3(14f, 0f, -40.5f), 1.7f, roadMat, 2.5f);
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_GerbangKanan_V",
+            new Vector3(14f, 0f, -40.5f), new Vector3(14f, 0f, -43.5f), 2.6f, roadMat, 2.5f, false);
+
+        // Kawasan Barat & Danau (Petani Panggung, Chalet Barat, Barn Gandum, Pondok Danau, & Portal Lautan)
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_West_Farm",
+            new Vector3(-36f, 0f, 1.5f), new Vector3(-36f, 0f, 14f), 2.8f, roadMat, 2.5f, false);
+
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_ChaletBarat",
+            ringPts[5], new Vector3(-27.2f, 0f, -27.2f), 2.8f, roadMat, 2.5f, false);
+
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_WestCross", new Vector3(-85f, 0f, 0f), 2.2f, roadMat, 2.5f);
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_Barn",
+            new Vector3(-85f, 0f, 1.5f), new Vector3(-85f, 0f, 14f), 3.0f, roadMat, 2.5f, false);
+
+        // Jalan akses simetris dari perempatan X = -85 lurus ke selatan lalu belok rapi ke tangga teras Pondok Danau
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_PondokDanau_1",
+            new Vector3(-85.0f, 0f, -1.5f), new Vector3(-85.0f, 0f, -11.5f), 2.6f, roadMat, 2.5f, false);
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_PondokDanau_Turn", new Vector3(-85.0f, 0f, -11.5f), 1.8f, roadMat, 2.5f);
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_PondokDanau_2",
+            new Vector3(-85.0f, 0f, -11.5f), new Vector3(-78.8f, 0f, -11.5f), 2.6f, roadMat, 2.5f, false);
+        CreatePavedJunctionHub(roadsParent.transform, "Junction_Hub_PondokDanau_Entry", new Vector3(-78.8f, 0f, -11.5f), 1.7f, roadMat, 2.5f);
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_PondokDanau_3",
+            new Vector3(-78.8f, 0f, -11.5f), new Vector3(-78.8f, 0f, -14.1f), 2.6f, roadMat, 2.5f, false);
+
+        // Akses 3 Portal (Rimba, Goblin, & Dunia Lautan)
         CreateContinuousPavedRoad(roadsParent.transform, "Apron_To_Jungle_Portal",
             new Vector3(-9.5f, 0f, 23.5f), new Vector3(-9.5f, 0f, 26.5f), 3.4f, roadMat, 2.5f, false);
 
         CreateContinuousPavedRoad(roadsParent.transform, "Apron_To_Goblin_Portal",
             new Vector3(10.5f, 0f, 23.5f), new Vector3(10.5f, 0f, 26.0f), 3.4f, roadMat, 2.5f, false);
+
+        CreateContinuousPavedRoad(roadsParent.transform, "Path_To_OceanPortal",
+            new Vector3(-28f, 0f, -1.5f), new Vector3(-28f, 0f, -9.8f), 2.8f, roadMat, 2.5f, false);
 
         return roadsParent;
     }
@@ -2153,16 +2267,16 @@ public static partial class SceneSetupTool
             (new Vector3(-11.5f, 0f,  11.5f), 0), (new Vector3( 11.5f, 0f,  11.5f), 1),
             (new Vector3(-11.5f, 0f, -11.5f), 1), (new Vector3( 11.5f, 0f, -11.5f), 2),
 
-            // 2. Bantaran Sungai Eldara (air X = -50 s/d -60): pohon di daratan kering, di luar tanggul
-            (new Vector3(-47f, 0f,  12f), 1), (new Vector3(-47f, 0f,  24f), 0), (new Vector3(-47f, 0f,  36f), 2),
-            (new Vector3(-47f, 0f, -12f), 0), (new Vector3(-47f, 0f, -24f), 1), (new Vector3(-47f, 0f, -36f), 2),
-            (new Vector3(-63.5f, 0f,   8f), 2), (new Vector3(-63.5f, 0f,  26f), 1), (new Vector3(-63.5f, 0f,  38f), 0),
-            (new Vector3(-63.5f, 0f,  -8f), 1), (new Vector3(-63.5f, 0f, -34f), 0), (new Vector3(-63.5f, 0f, -42f), 2),
+            // 2. Tepian Danau Desa (-62, 0): pohon di daratan kering di luar garis pantai danau
+            (new Vector3(-45.5f, 0f,  18f), 1), (new Vector3(-47f, 0f,  28f), 0), (new Vector3(-48f, 0f,  38f), 2),
+            (new Vector3(-45.5f, 0f, -18f), 0), (new Vector3(-47f, 0f, -28f), 1), (new Vector3(-48f, 0f, -38f), 2),
+            (new Vector3(-79.5f, 0f,   8f), 2), (new Vector3(-78.5f, 0f,  26f), 1), (new Vector3(-76f, 0f,  38f), 0),
+            (new Vector3(-90.5f, 0f, -24f), 1), (new Vector3(-77.5f, 0f, -34f), 0), (new Vector3(-74f, 0f, -42f), 2),
 
-            // 3. Kawasan Balai Desa & Hutan Lindung Utara (Belakang & Samping Balairung Agung)
+            // 3. Kawasan Balai Desa & Hutan Lindung Utara (Belakang & Samping Balairung Agung, simetris di atas rumput)
             (new Vector3(  0f, 0f,  51f), 3), (new Vector3(-12f, 0f,  49f), 0), (new Vector3( 12f, 0f,  49f), 2),
             (new Vector3(-24f, 0f,  46f), 3), (new Vector3( 24f, 0f,  46f), 3),
-            (new Vector3(-16f, 0f,  36f), 0), (new Vector3( 16f, 0f,  36f), 1),
+            (new Vector3(-14.5f, 0f, 39.5f), 0), (new Vector3( 14.5f, 0f, 39.5f), 1),
             (new Vector3(-36f, 0f,  32f), 2), (new Vector3( 36f, 0f,  32f), 0),
 
             // 4. Kawasan Pandai Besi & Pengrajin Timur
@@ -2171,7 +2285,7 @@ public static partial class SceneSetupTool
             (new Vector3( 54f, 0f,   8f), 0), (new Vector3( 54f, 0f,  -8f), 2),
 
             // 5. Kawasan Pemukiman & Gerbang Selatan
-            (new Vector3(-24f, 0f, -32f), 2), (new Vector3(-26f, 0f, -44f), 0), (new Vector3(-36f, 0f, -48f), 1),
+            (new Vector3(-24f, 0f, -39f), 2), (new Vector3(-26f, 0f, -46f), 0), (new Vector3(-38f, 0f, -48f), 1),
             (new Vector3( 24f, 0f, -32f), 1), (new Vector3( 26f, 0f, -44f), 2), (new Vector3( 36f, 0f, -48f), 0),
             (new Vector3(-12f, 0f, -52f), 0), (new Vector3( 12f, 0f, -52f), 1),
             (new Vector3(-48f, 0f, -48f), 3), (new Vector3( 48f, 0f, -48f), 3)
@@ -2195,25 +2309,22 @@ public static partial class SceneSetupTool
                 var sway = treeObj.GetComponent<TreeWindSway>();
                 if (sway) sway.enableFallingLeaves = true;
 
-                InstantiateArtModel("EA03_Nature_TrunkPlant_01a", pos, Quaternion.Euler(0, Random.Range(0, 360f), 0), Vector3.one * 1.0f, natureRoot.transform, slavicMat);
-
+                // Semak botani ditempatkan aman di luar radius batang pohon (1.85m - 2.9m) agar tidak menembus batang
                 int bushCount = Random.Range(1, 3);
                 for (int b = 0; b < bushCount; b++)
                 {
-                    string bFbx = bushModels[Random.Range(0, bushModels.Length)];
-                    Vector3 bushPos = pos + new Vector3(Random.Range(-1.8f, 1.8f), 0, Random.Range(-1.8f, 1.8f));
-                    var bush = InstantiateArtModel(bFbx, bushPos, Quaternion.Euler(0, Random.Range(0, 360f), 0), Vector3.one * Random.Range(0.85f, 1.25f), natureRoot.transform, slavicMat);
-                    if (bush)
-                    {
-                        var bSway = bush.AddComponent<TreeWindSway>();
-                        bSway.swayIntensity = 1.0f;
-                        bSway.swaySpeed = 1.8f;
-                    }
+                    float bAng = Random.Range(0f, Mathf.PI * 2f);
+                    float bDist = Random.Range(1.85f, 2.90f);
+                    Vector3 bushPos = pos + new Vector3(Mathf.Cos(bAng) * bDist, 0f, Mathf.Sin(bAng) * bDist);
+                    if (RealisticGrassBuilder.IsPositionOnStoneOrRoad(bushPos)) continue;
+                    var style = (tType == 2) ? RealisticBushBuilder.ShrubStyle.AutumnShrub : RealisticBushBuilder.ShrubStyle.ForestBush;
+                    RealisticBushBuilder.BuildForestShrub(bushPos, Random.Range(0.75f, 1.10f), natureRoot.transform, style, barkMat);
                 }
             }
         }
 
         BuildNaturalForest(natureRoot.transform, barkMat, birchBarkMat, summerLeafMat, springLeafMat, autumnLeafMat, slavicMat, bushModels, rockModels);
+        PopulateDenseVillageForest(saveScene: false);
         BuildMapBoundaryWalls(natureRoot.transform, half: 160f, height: 60f);
     }
 
@@ -2241,19 +2352,20 @@ public static partial class SceneSetupTool
             RealisticFlowerBuilder.FlowerColor.WhiteDaisy
         };
 
-        // 1. BORDIR RUMPUT TEBAL & BUNGA DI KEDUA TEPI SUNGAI DESA (X = -55)
-        for (float z = -52f; z <= 48f; z += 2.2f)
+        // 1. BORDIR RUMPUT TEBAL & BUNGA MENGIKUTI GARIS PANTAI DANAU DESA (-62, 0)
+        for (int s = 0; s < 48; s++)
         {
-            if (Mathf.Abs(z) < 5.5f) continue; // celah jembatan
-            // Tepi timur sungai (daratan di luar tanggul, X = -47.4)
-            RealisticGrassBuilder.BuildGrassClump(new Vector3(-47.4f, 0, z), 14, 1.4f, grassRoot.transform, grassMat);
-            var colE = (Mathf.RoundToInt(z) % 2 == 0) ? RealisticFlowerBuilder.FlowerColor.SkyBluebell : RealisticFlowerBuilder.FlowerColor.WhiteDaisy;
-            RealisticFlowerBuilder.BuildFlowerClump(new Vector3(-47.4f, 0, z), 5, 1.0f, flowerRoot.transform, colE);
+            float ang = (s / 48f) * Mathf.PI * 2f;
+            float mul = 1f + 0.08f * Mathf.Sin(ang * 2f + 0.4f) + 0.05f * Mathf.Cos(ang * 3f - 0.7f);
+            float sx = -62f + Mathf.Cos(ang) * 16.0f * mul;
+            float sz = Mathf.Sin(ang) * 35.6f * mul;
+            if (Mathf.Abs(sz) < 4.5f) continue; // celah jembatan
+            if (sx > -62f && Mathf.Abs(sz + 12f) < 3.4f) continue; // celah dermaga nelayan timur
+            if (sx < -62f && sz > -22.5f && sz < -12.5f) continue; // celah dermaga Pondok Danau barat
 
-            // Tepi barat sungai (daratan di luar tanggul, X = -62.6)
-            RealisticGrassBuilder.BuildGrassClump(new Vector3(-62.6f, 0, z), 14, 1.4f, grassRoot.transform, grassMat);
-            var colW = (Mathf.RoundToInt(z) % 2 == 0) ? RealisticFlowerBuilder.FlowerColor.SkyBluebell : RealisticFlowerBuilder.FlowerColor.WhiteDaisy;
-            RealisticFlowerBuilder.BuildFlowerClump(new Vector3(-62.6f, 0, z), 5, 1.0f, flowerRoot.transform, colW);
+            RealisticGrassBuilder.BuildGrassClump(new Vector3(sx, 0, sz), 12, 1.3f, grassRoot.transform, grassMat);
+            var colShore = (s % 2 == 0) ? RealisticFlowerBuilder.FlowerColor.SkyBluebell : RealisticFlowerBuilder.FlowerColor.WhiteDaisy;
+            RealisticFlowerBuilder.BuildFlowerClump(new Vector3(sx, 0, sz), 5, 1.0f, flowerRoot.transform, colShore);
         }
 
         // 2. TAMAN BUNGA & RUMPUT MEMBINGKAI ALUN-ALUN PUSAT (R = 11.2m)
@@ -2373,12 +2485,13 @@ public static partial class SceneSetupTool
             (new Vector3( 21f, 0f, 27f), RealisticFlowerBuilder.FlowerColor.GoldenDandelion, RealisticFlowerBuilder.FlowerColor.MysticPurple),
             (new Vector3( 32f, 0f, 27f), RealisticFlowerBuilder.FlowerColor.MysticPurple,    RealisticFlowerBuilder.FlowerColor.RedPoppy),
 
-            // Petani & Lumbung (-40, 16) & (-68, 15)
-            (new Vector3(-34f, 0f, 16f), RealisticFlowerBuilder.FlowerColor.GoldenDandelion, RealisticFlowerBuilder.FlowerColor.WhiteDaisy),
-            (new Vector3(-62f, 0f, 15f), RealisticFlowerBuilder.FlowerColor.WhiteDaisy,       RealisticFlowerBuilder.FlowerColor.GoldenDandelion),
+            // Petani & Lumbung (-36.5, 16) & (-85, 16)
+            (new Vector3(-31f, 0f, 16f), RealisticFlowerBuilder.FlowerColor.GoldenDandelion, RealisticFlowerBuilder.FlowerColor.WhiteDaisy),
+            (new Vector3(-80f, 0f, 16f), RealisticFlowerBuilder.FlowerColor.WhiteDaisy,       RealisticFlowerBuilder.FlowerColor.GoldenDandelion),
 
-            // Pondok Tepi Danau (-68, -24)
-            (new Vector3(-62f, 0f, -24f), RealisticFlowerBuilder.FlowerColor.SkyBluebell,    RealisticFlowerBuilder.FlowerColor.WhiteDaisy),
+            // Pondok Tepi Danau (-81.1, -17.7) — taman bunga rapi mengapit jalur masuk & halaman selatan
+            (new Vector3(-85.5f, 0f, -15.2f), RealisticFlowerBuilder.FlowerColor.SkyBluebell,    RealisticFlowerBuilder.FlowerColor.WhiteDaisy),
+            (new Vector3(-80.0f, 0f, -23.5f), RealisticFlowerBuilder.FlowerColor.WhiteDaisy,     RealisticFlowerBuilder.FlowerColor.GoldenDandelion),
 
             // Pandai Besi & Storage (36, 17) & (49, 17)
             (new Vector3( 30f, 0f, 17f), RealisticFlowerBuilder.FlowerColor.RedPoppy,         RealisticFlowerBuilder.FlowerColor.GoldenDandelion),
@@ -2417,9 +2530,9 @@ public static partial class SceneSetupTool
         {
             if (Mathf.Abs(z) < 6f) continue;
             RealisticGrassBuilder.BuildGrassClump(new Vector3( 60f, 0, z), 14, 2.6f, grassRoot.transform, grassMat);
-            RealisticGrassBuilder.BuildGrassClump(new Vector3(-72f, 0, z), 14, 2.6f, grassRoot.transform, grassMat);
+            RealisticGrassBuilder.BuildGrassClump(new Vector3(-81f, 0, z), 14, 2.6f, grassRoot.transform, grassMat);
             RealisticFlowerBuilder.BuildFlowerClump(new Vector3( 60f, 0, z), 6, 1.8f, flowerRoot.transform);
-            RealisticFlowerBuilder.BuildFlowerClump(new Vector3(-72f, 0, z), 6, 1.8f, flowerRoot.transform);
+            RealisticFlowerBuilder.BuildFlowerClump(new Vector3(-81f, 0, z), 6, 1.8f, flowerRoot.transform);
         }
 
         // 6. GELOMBANG BUNGA & PADANG RUMPUT ALAMI PEDESAAN (Harmonious Botanical Drifts)
@@ -2511,11 +2624,11 @@ public static partial class SceneSetupTool
             "Tekan E untuk menambang Bijih Besi", new Vector3(90f, 0f, 14f), Quaternion.Euler(0, 110f, 0), new Vector3(1.2f, 1.2f, 1.2f), slavicMat, new Color(0.4f, 0.4f, 0.5f));
 
         PlaceArtResource(itemsRoot.transform, "Wood_Log_1", "EA03_Prop_Forester_CutOutTrees_03", "wood",
-            "Tekan E untuk mengambil Balok Kayu", new Vector3(-78f, 0f, 18f), Quaternion.identity, Vector3.one, slavicMat, new Color(0.5f, 0.3f, 0.1f));
+            "Tekan E untuk mengambil Balok Kayu", new Vector3(-96f, 0f, 18f), Quaternion.identity, new Vector3(0.30f, 0.30f, 0.30f), slavicMat, new Color(0.5f, 0.3f, 0.1f));
         PlaceArtResource(itemsRoot.transform, "Wood_Log_2", "EA03_Prop_Forester_CutOutTrees_03", "wood",
-            "Tekan E untuk mengambil Balok Kayu", new Vector3(-84f, 0f, 24f), Quaternion.Euler(0, 80f, 0), Vector3.one, slavicMat, new Color(0.5f, 0.3f, 0.1f));
+            "Tekan E untuk mengambil Balok Kayu", new Vector3(-95f, 0f, 24f), Quaternion.Euler(0, 80f, 0), new Vector3(0.30f, 0.30f, 0.30f), slavicMat, new Color(0.5f, 0.3f, 0.1f));
         PlaceArtResource(itemsRoot.transform, "Wood_Log_3", "EA03_Prop_Forester_CutOutTrees_03", "wood",
-            "Tekan E untuk mengambil Balok Kayu", new Vector3(-90f, 0f, 18f), Quaternion.Euler(0, 30f, 0), Vector3.one, slavicMat, new Color(0.5f, 0.3f, 0.1f));
+            "Tekan E untuk mengambil Balok Kayu", new Vector3(-96f, 0f, 12f), Quaternion.Euler(0, 30f, 0), new Vector3(0.30f, 0.30f, 0.30f), slavicMat, new Color(0.5f, 0.3f, 0.1f));
 
         PlaceArtResource(itemsRoot.transform, "Stone_Rock_1", "EA03_Environment_Rock_Head_01a", "stone",
             "Tekan E untuk memecah Batu", new Vector3(72f, 0f, -14f), Quaternion.identity, new Vector3(1.5f, 1.5f, 1.5f), slavicMat, new Color(0.55f, 0.55f, 0.55f));
@@ -2651,7 +2764,7 @@ public static partial class SceneSetupTool
         CreateContinuousPavedRoad(expandRoads.transform, "Road_South_Expansion",
             new Vector3(0, 0, -56f), new Vector3(0, 0, -160f), 4.0f, roadMat, 2.5f);
         CreateContinuousPavedRoad(expandRoads.transform, "Road_West_Expansion",
-            new Vector3(-62f, 0, 0), new Vector3(-160f, 0, 0), 4.0f, roadMat, 2.5f);
+            new Vector3(-78f, 0, 0), new Vector3(-160f, 0, 0), 4.0f, roadMat, 2.5f);
         CreateContinuousPavedRoad(expandRoads.transform, "Road_East_Expansion",
             new Vector3(62f, 0, 0), new Vector3(160f, 0, 0), 4.0f, roadMat, 2.5f);
 
@@ -3589,7 +3702,7 @@ public static partial class SceneSetupTool
             (new Vector3( 0f, 0f, 85f),  "SpawnPoint_North_Woods"),
             (new Vector3( 0f, 0f,-80f),  "SpawnPoint_South_Road"),
             (new Vector3( 76f,0f,   8f), "SpawnPoint_East_Mines"),
-            (new Vector3(-76f,0f,   8f), "SpawnPoint_West_Forest"),
+            (new Vector3(-82f, 0f,  4f), "SpawnPoint_West_Forest"),
         };
 
         var spawnerGo = new GameObject("NightSpawner");
@@ -3978,6 +4091,7 @@ public static partial class SceneSetupTool
         const float cell = 7.5f;
         const float inner = 72f;
         const float outer = 160f;
+        Physics.SyncTransforms();
 
         float seedA = Random.Range(0f, 1000f);
         float seedB = Random.Range(0f, 1000f);
@@ -4017,17 +4131,17 @@ public static partial class SceneSetupTool
                 else                       RealisticTreeBuilder.BuildAutumnOakTree(pos, scale, root, bark, autumnLeaf);
                 treeCount++;
 
-                if (Random.value < 0.35f && bushModels != null && bushModels.Length > 0)
+                if (Random.value < 0.35f)
                 {
-                    string b = bushModels[Random.Range(0, bushModels.Length)];
-                    var bp = pos + new Vector3(Random.Range(-2.5f, 2.5f), 0f, Random.Range(-2.5f, 2.5f));
-                    var bush = InstantiateArtModel(b, bp, Quaternion.Euler(0, Random.Range(0, 360f), 0),
-                        Vector3.one * Random.Range(0.8f, 1.3f), root, slavicMat);
-                    if (bush)
+                    float bAng = Random.Range(0f, Mathf.PI * 2f);
+                    float bDist = Random.Range(1.90f, 3.15f);
+                    var bp = pos + new Vector3(Mathf.Cos(bAng) * bDist, 0f, Mathf.Sin(bAng) * bDist);
+                    if (!RealisticGrassBuilder.IsPositionOnStoneOrRoad(bp))
                     {
-                        var sw = bush.AddComponent<TreeWindSway>();
-                        sw.swayIntensity = 1.1f;
-                        sw.swaySpeed = 1.7f;
+                        var style = species >= 0.78f
+                            ? RealisticBushBuilder.ShrubStyle.AutumnShrub
+                            : (species < 0.34f ? RealisticBushBuilder.ShrubStyle.AlpineFern : RealisticBushBuilder.ShrubStyle.ForestBush);
+                        RealisticBushBuilder.BuildForestShrub(bp, Random.Range(0.80f, 1.18f), root, style, bark);
                     }
                 }
 
@@ -4047,17 +4161,39 @@ public static partial class SceneSetupTool
         if (rockModels == null || rockModels.Length == 0) return;
         string r = rockModels[Random.Range(0, rockModels.Length)];
         var rp = pos + new Vector3(Random.Range(-3f, 3f), 0f, Random.Range(-3f, 3f));
+
+        // Cegah batu hutan raksasa jatuh ke dalam rumah, pekarangan, jalan batu, menara, atau tepi danau
+        if (IsReservedSpot(rp.x, rp.z)) return;
+        if (DistanceToRoads(rp.x, rp.z) < 5.8f) return;
+        if (RealisticGrassBuilder.IsPositionOnStoneOrRoad(rp)) return;
+        if (SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(rp.x, rp.z, 3.8f)) return;
+
+        var hits = Physics.OverlapSphere(rp + Vector3.up * 1.2f, 3.2f, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < hits.Length; i++)
+        {
+            string hn = hits[i].name;
+            if (hn == "Ground" || hn.StartsWith("SmoothTerrain") || hn.StartsWith("Underground")) continue;
+            return;
+        }
+
         InstantiateArtModel(r, rp, Quaternion.Euler(0, Random.Range(0, 360f), 0),
-            Vector3.one * Random.Range(1.2f, 2.5f), root, slavicMat);
+            Vector3.one * Random.Range(1.2f, 2.2f), root, slavicMat);
     }
 
     static bool IsReservedSpot(float x, float z)
     {
         if (Mathf.Abs(x + 148f) < 6f && Mathf.Abs(z) < 64f) return true;
         var p = new Vector2(x, z);
-        if (Vector2.Distance(p, new Vector2( 84f, 9f)) < 13f) return true;
-        if (Vector2.Distance(p, new Vector2(-84f, 9f)) < 13f) return true;
-        if (Vector2.Distance(p, new Vector2( 74f, 40f)) < 16f) return true;
+        if (Vector2.Distance(p, new Vector2( 84f,   9f)) < 13f) return true;
+        if (Vector2.Distance(p, new Vector2(-85f,  17f)) < 14f) return true; // Barn Gandum (-85, 17)
+        if (Vector2.Distance(p, new Vector2(-81.1f,-17.7f)) < 13.5f) return true; // Pondok Danau (-81.1, -17.7) + teras/dermaga
+        if (Vector2.Distance(p, new Vector2(-91.5f,-8.5f)) < 9.5f) return true;   // Menara Sayap Barat (-91.5, -8.5)
+        if (Vector2.Distance(p, new Vector2( 74f,  40f)) < 16f) return true;
+
+        // Jalur jalan masuk Pondok Danau & kawasan tepi barat danau
+        if (x >= -89.5f && x <= -75.0f && z >= -23.5f && z <= 0.5f) return true;
+        // Cekungan & garis pantai Danau Desa Eldara (-62, 0)
+        if (SmoothMinecraftWorldGenerator.SampleVillageLakeNormDist(x, z) < 1.24f) return true;
 
         var spawnGo = GameObject.Find("SpawnUtama");
         if (spawnGo != null)
@@ -4141,7 +4277,7 @@ public static partial class SceneSetupTool
         var hits = Physics.OverlapBox(center + Vector3.up * 2f, new Vector3(radius, 1.5f, radius),
             Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
         foreach (var h in hits)
-            if (h.name != "Ground") return false;
+            if (h.name != "Ground" && !h.name.StartsWith("TerrainChunk_")) return false;
         return true;
     }
 }

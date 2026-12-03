@@ -96,6 +96,19 @@ public class GrassWindManager : MonoBehaviour
 
     void Update()
     {
+        if (!NatureShaderSettings.IsMotionEnabled)
+        {
+            if (activeSwaying.Count > 0)
+            {
+                foreach (var s in activeSwaying)
+                {
+                    if (s != null) s.ResetRotation();
+                }
+                activeSwaying.Clear();
+            }
+            return;
+        }
+
         if (grid.Count == 0) return;
 
         if (viewerTransform == null)

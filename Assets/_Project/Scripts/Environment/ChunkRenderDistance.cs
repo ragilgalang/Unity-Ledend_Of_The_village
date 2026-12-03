@@ -104,10 +104,14 @@ public class ChunkRenderDistance : MonoBehaviour
 
         if (syncFogDistance && RenderSettings.fog)
         {
-            float maxDist = renderDistance * chunkSize;
+            // Jaga jarak pandang kabut tetap luas (minimal 380m) agar bukit & pegunungan megah di sekeliling desa
+            // selalu terlihat jelas walaupun Jarak Render Chunk rumput/pohon disetel 2 Chunk (50m) untuk hemat FPS!
+            float chunkDist = renderDistance * chunkSize;
+            float fogEnd = Mathf.Max(420f, chunkDist * 2.5f);
+            float fogStart = Mathf.Max(110f, fogEnd * 0.35f);
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = Mathf.Max(25f, (renderDistance - 2) * chunkSize);
-            RenderSettings.fogEndDistance = maxDist;
+            RenderSettings.fogStartDistance = fogStart;
+            RenderSettings.fogEndDistance = fogEnd;
         }
     }
 
@@ -119,7 +123,7 @@ public class ChunkRenderDistance : MonoBehaviour
     {
         registeredChunks.Clear();
 
-        string[] containerNames = { "--- WILDERNESS ---", "--- GRASS FIELDS ---", "--- JUNGLE BIOME ---", "Jungle_Biome" };
+        string[] containerNames = { "--- WILDERNESS ---", "--- VILLAGE SURROUNDING FOREST ---", "--- GRASS FIELDS ---", "--- MINECRAFT BIOME FLORA ---", "--- JUNGLE BIOME ---", "Jungle_Biome" };
         foreach (var cName in containerNames)
         {
             var container = GameObject.Find(cName);
@@ -127,12 +131,18 @@ public class ChunkRenderDistance : MonoBehaviour
 
             if (!container.activeSelf) container.SetActive(true);
 
+            // Saat Play Mode, kelompokkan otomatis objek alam lepas (rumput, bunga, pohon) ke petak Chunk_X_Z
+            // sekaligus matikan bayangan pada rumput/bunga kecil & aktifkan GPU Instancing agar putaran kamera super ringan!
+            if (Application.isPlaying)
+            {
+                RuntimeBucketContainerIntoChunks(container.transform, isGrassContainer: cName == "--- GRASS FIELDS ---");
+            }
+
             for (int i = 0; i < container.transform.childCount; i++)
             {
                 var child = container.transform.GetChild(i);
                 if (child.name.StartsWith("Chunk_"))
                 {
-                    // Jika --- 3D WILDFLOWERS --- tersasar masuk ke dalam Chunk, keluarkan ke container utama!
                     var flowerChild = child.Find("--- 3D WILDFLOWERS ---");
                     if (flowerChild != null)
                     {
@@ -149,6 +159,83 @@ public class ChunkRenderDistance : MonoBehaviour
                 else if (child.name == "--- 3D WILDFLOWERS ---")
                 {
                     child.gameObject.SetActive(true);
+                    if (Application.isPlaying)
+                    {
+                        RuntimeBucketContainerIntoChunks(child, isGrassContainer: true);
+                        for (int k = 0; k < child.childCount; k++)
+                        {
+                            var fChunk = child.GetChild(k);
+                            if (!fChunk.name.StartsWith("Chunk_")) continue;
+                            string[] parts = fChunk.name.Split('_');
+                            if (parts.Length >= 3 && int.TryParse(parts[1], out int cx) && int.TryParse(parts[2], out int cz))
+                            {
+                                RegisterChunkInternal(new Vector2Int(cx, cz), fChunk.gameObject);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void RuntimeBucketContainerIntoChunks(Transform container, bool isGrassContainer)
+    {
+        float cs = Mathf.Max(10f, chunkSize);
+        var looseItems = new List<Transform>(container.childCount);
+        var chunkMap = new Dictionary<Vector2Int, Transform>();
+
+        for (int i = 0; i < container.childCount; i++)
+        {
+            var ch = container.GetChild(i);
+            if (ch == null) continue;
+            if (ch.name.StartsWith("Chunk_"))
+            {
+                string[] parts = ch.name.Split('_');
+                if (parts.Length >= 3 && int.TryParse(parts[1], out int cx) && int.TryParse(parts[2], out int cz))
+                {
+                    chunkMap[new Vector2Int(cx, cz)] = ch;
+                }
+                continue;
+            }
+            if (ch.name == "--- 3D WILDFLOWERS ---" || ch.name.Contains("BOUNDARY") || ch.name.Contains("Portal"))
+                continue;
+
+            looseItems.Add(ch);
+        }
+
+        for (int i = 0; i < looseItems.Count; i++)
+        {
+            var item = looseItems[i];
+            Vector3 p = item.position;
+            var coord = new Vector2Int(Mathf.FloorToInt(p.x / cs), Mathf.FloorToInt(p.z / cs));
+
+            if (!chunkMap.TryGetValue(coord, out var chunkTr))
+            {
+                var chunkGo = new GameObject($"Chunk_{coord.x}_{coord.y}");
+                chunkTr = chunkGo.transform;
+                chunkTr.SetParent(container, false);
+                chunkMap[coord] = chunkTr;
+            }
+
+            item.SetParent(chunkTr, true);
+
+            // Optimasi draw call & shadow cascade saat kamera menoleh kiri-kanan
+            var rends = item.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < rends.Length; r++)
+            {
+                var mr = rends[r];
+                if (mr == null) continue;
+
+                if (isGrassContainer || item.name.Contains("Grass") || item.name.Contains("Flower"))
+                {
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+
+                var mats = mr.sharedMaterials;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    if (mats[m] != null && !mats[m].enableInstancing)
+                        mats[m].enableInstancing = true;
                 }
             }
         }

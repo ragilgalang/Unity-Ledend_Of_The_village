@@ -18,6 +18,7 @@ public class WaterWaves : MonoBehaviour
     Mesh mesh;
     Vector3[] baseVerts;
     Vector3[] verts;
+    bool isFlattened;
 
     void OnEnable() 
     { 
@@ -74,6 +75,20 @@ public class WaterWaves : MonoBehaviour
     void Update()
     {
         if (mesh == null || baseVerts == null || verts == null || baseVerts.Length != verts.Length) return;
+
+        if (Application.isPlaying && !NatureShaderSettings.IsMotionEnabled)
+        {
+            if (!isFlattened)
+            {
+                System.Array.Copy(baseVerts, verts, baseVerts.Length);
+                mesh.vertices = verts;
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                isFlattened = true;
+            }
+            return;
+        }
+        isFlattened = false;
 
         float t = Time.realtimeSinceStartup * speed;
         float k1 = 2f * Mathf.PI / wavelength;

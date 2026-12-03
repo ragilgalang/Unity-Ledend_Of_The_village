@@ -10,9 +10,9 @@ public class CloudManager : MonoBehaviour
 
     [Header("Jumlah & Ketinggian Awan")]
     [SerializeField] int cloudCount = 22;
-    [SerializeField] float minHeight = 45f;
-    [SerializeField] float maxHeight = 70f;
-    [SerializeField] float mapBounds = 130f;
+    [SerializeField] float minHeight = 95f;
+    [SerializeField] float maxHeight = 135f;
+    [SerializeField] float mapBounds = 220f;
 
     [Header("Pergerakan Angin")]
     [SerializeField] Vector3 windDirection = new Vector3(1f, 0f, 0.25f);
@@ -68,17 +68,20 @@ public class CloudManager : MonoBehaviour
     void SpawnClouds()
     {
         clouds = new GameObject[cloudCount];
-        Vector3 windNorm = windDirection.normalized;
+        float baseY = Camera.main != null ? Camera.main.transform.position.y : 0f;
+        float lo = Mathf.Max(minHeight, baseY + 55f);
+        float hi = Mathf.Max(maxHeight, lo + 35f);
+        Vector3 center = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
 
         for (int i = 0; i < cloudCount; i++)
         {
             var cloudObj = new GameObject($"Cloud_{i + 1}");
             cloudObj.transform.SetParent(transform);
 
-            // Posisi acak di langit
-            float x = Random.Range(-mapBounds, mapBounds);
-            float y = Random.Range(minHeight, maxHeight);
-            float z = Random.Range(-mapBounds, mapBounds);
+            // Posisi acak tinggi di langit sekitar area pemain
+            float x = center.x + Random.Range(-mapBounds, mapBounds);
+            float y = Random.Range(lo, hi);
+            float z = center.z + Random.Range(-mapBounds, mapBounds);
             cloudObj.transform.position = new Vector3(x, y, z);
 
             // Bangun gumpalan awan 3D organik (5 sampai 8 bola tumpang tindih)
@@ -135,6 +138,9 @@ public class CloudManager : MonoBehaviour
         if (clouds == null) return;
 
         Vector3 moveStep = windDirection.normalized * (windSpeed * Time.deltaTime);
+        Vector3 center = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
+        float lo = Mathf.Max(minHeight, center.y + 55f);
+        float hi = Mathf.Max(maxHeight, lo + 35f);
 
         // Gerakkan setiap awan ditiup angin
         for (int i = 0; i < clouds.Length; i++)
@@ -145,24 +151,24 @@ public class CloudManager : MonoBehaviour
 
             Vector3 pos = clouds[i].transform.position;
 
-            // Jika awan keluar dari batas peta (boundary), putar balik ke sisi seberang
-            if (pos.x > mapBounds)
+            // Jika awan keluar dari batas area di sekitar kamera/pemain, putar balik ke sisi seberang
+            if (pos.x - center.x > mapBounds)
             {
-                pos.x = -mapBounds;
-                pos.z = Random.Range(-mapBounds, mapBounds);
-                pos.y = Random.Range(minHeight, maxHeight);
+                pos.x = center.x - mapBounds;
+                pos.z = center.z + Random.Range(-mapBounds, mapBounds);
+                pos.y = Random.Range(lo, hi);
                 clouds[i].transform.position = pos;
             }
-            else if (pos.x < -mapBounds)
+            else if (pos.x - center.x < -mapBounds)
             {
-                pos.x = mapBounds;
-                pos.z = Random.Range(-mapBounds, mapBounds);
-                pos.y = Random.Range(minHeight, maxHeight);
+                pos.x = center.x + mapBounds;
+                pos.z = center.z + Random.Range(-mapBounds, mapBounds);
+                pos.y = Random.Range(lo, hi);
                 clouds[i].transform.position = pos;
             }
 
-            if (pos.z > mapBounds) pos.z = -mapBounds;
-            else if (pos.z < -mapBounds) pos.z = mapBounds;
+            if (pos.z - center.z > mapBounds) pos.z = center.z - mapBounds;
+            else if (pos.z - center.z < -mapBounds) pos.z = center.z + mapBounds;
         }
 
         // Sinkronisasi warna awan dengan siklus waktu (DayNightCycle)

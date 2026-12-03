@@ -1139,16 +1139,24 @@ public static partial class ProceduralHouseBuilder
         Box(root, 3.0f, 0.25f, 0.6f, matConcrete, new Vector3(0, -0.05f, 5.3f));
         Box(root, 3.0f, 0.15f, 0.6f, matConcrete, new Vector3(0, -0.20f, 5.9f));
 
-        // Kolam teratai
+        // Kolam teratai realistis (daun lilypad belahan V + bunga teratai 3D multi-kelopak)
         for (int s = -1; s <= 1; s += 2)
         {
             Cylinder(root, 3.8f, 0.08f, matWater, new Vector3(s * 8.5f, -0.2f, 1.5f), default, false);
             for (int i = 0; i < 5; i++)
             {
-                float px = s * 8.5f + Mathf.Sin(i * 1.5f) * 1.8f;
-                float pz = 1.5f + Mathf.Cos(i * 1.5f) * 1.8f;
-                Cylinder(root, 0.35f, 0.02f, matLeaf, new Vector3(px, -0.16f, pz), default, false);
-                if (i % 2 == 0) Sphere(root, 0.12f, matPink, new Vector3(px, -0.1f, pz));
+                float px = s * 8.5f + Mathf.Sin(i * 1.5f) * 1.55f;
+                float pz = 1.5f + Mathf.Cos(i * 1.5f) * 1.55f;
+                Eldara.RealisticLotusBuilder.SpawnSingleLilyPad(
+                    root.transform, new Vector3(px, -0.155f, pz), i * 72f + s * 25f, 0.85f + (i % 2) * 0.18f, i % 3);
+                if (i % 2 == 0)
+                {
+                    var lVar = (i == 0) ? Eldara.RealisticLotusBuilder.LotusVariant.PinkBloom
+                             : (i == 2 ? Eldara.RealisticLotusBuilder.LotusVariant.WhiteBloom
+                                       : Eldara.RealisticLotusBuilder.LotusVariant.PeachBloom);
+                    Eldara.RealisticLotusBuilder.SpawnSingleLotusBloom(
+                        root.transform, new Vector3(px + 0.14f * s, -0.148f, pz + 0.10f), i * 55f, 0.82f, lVar);
+                }
             }
         }
 
@@ -1199,20 +1207,19 @@ public static partial class ProceduralHouseBuilder
 
         Box(root, 0.7f, 5.6f, 0.7f, matConcrete, new Vector3(-2.2f, 2.8f, -2.35f));   // cerobong (di luar)
 
-        // Teras & dermaga kayu kompak tepi sungai
+        // Teras, tangga masuk samping utara, & dermaga kayu kompak menjorok mulus ke air danau
         Box(root, 6.4f, 0.2f, 2.4f, matDeck, new Vector3(0, 0.05f, 3.2f));
+        Box(root, 0.85f, 0.14f, 2.2f, matDeck, new Vector3(-3.45f, -0.02f, 3.1f)); // Tangga sambung rapi ke jalan batu
         Box(root, 6.8f, 0.1f, 2.6f, matRoof, new Vector3(0, 3.5f, 3.3f), new Vector3(6f, 0, 0));
         Cylinder(root, 0.1f, 3.4f, matWood, new Vector3(-3.0f, 1.85f, 4.2f));
         Cylinder(root, 0.1f, 3.4f, matWood, new Vector3(3.0f, 1.85f, 4.2f));
-        Box(root, 1.8f, 0.14f, 4.2f, matDeck, new Vector3(0, -0.05f, 4.8f));
+        Box(root, 1.9f, 0.14f, 5.0f, matDeck, new Vector3(0, 0.02f, 5.2f));
         for (int i = 0; i < 2; i++)
         {
-            float z = 3.6f + i * 2.0f;
-            Cylinder(root, 0.1f, 1.4f, matWood, new Vector3(-0.85f, -0.5f, z));
-            Cylinder(root, 0.1f, 1.4f, matWood, new Vector3(0.85f, -0.5f, z));
+            float z = 4.4f + i * 2.6f;
+            Cylinder(root, 0.11f, 2.6f, matWood, new Vector3(-0.85f, -1.25f, z));
+            Cylinder(root, 0.11f, 2.6f, matWood, new Vector3(0.85f, -1.25f, z));
         }
-        var boat = Sphere(root, 1.0f, matWood, new Vector3(2.2f, 0.15f, 4.5f), new Vector3(0.6f, 0.35f, 1.8f));
-        boat.name = "SampanKayu";
         Lantern(root, new Vector3(1.2f, 3.0f, 2.9f));
 
         FurnishInterior(root, 0f, 0f, 2.9f, 1.9f, fy, 0.6f, FAll, 3.25f);

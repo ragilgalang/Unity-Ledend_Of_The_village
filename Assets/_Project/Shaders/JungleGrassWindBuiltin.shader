@@ -17,6 +17,7 @@ Shader "Jungle/GrassWindBuiltin"
 
         CGPROGRAM
         #pragma surface surf Lambert vertex:vert addshadow fullforwardshadows
+        #pragma multi_compile __ _ELDARA_STATIC_NATURE
         #pragma target 3.0
 
         fixed4 _BaseColor;
@@ -58,9 +59,11 @@ Shader "Jungle/GrassWindBuiltin"
         void vert(inout appdata_full v, out Input o)
         {
             UNITY_INITIALIZE_OUTPUT(Input, o);
+            #if !defined(_ELDARA_STATIC_NATURE)
             float3 posWS = mul(unity_ObjectToWorld, v.vertex).xyz;
             float3 off = WindOffset(posWS, v.color.r, v.color.g, v.color.b);
             v.vertex.xyz += mul((float3x3)unity_WorldToObject, off);
+            #endif
             v.normal = float3(0, 1, 0);   // normal ke atas supaya pencahayaan rumput lembut dari dua sisi
         }
 

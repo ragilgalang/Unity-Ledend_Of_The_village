@@ -28,6 +28,7 @@ Shader "Eldara/RealisticFoliage"
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile _ _SHADOWS_SOFT
+            #pragma multi_compile _ _ELDARA_STATIC_NATURE
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -68,6 +69,7 @@ Shader "Eldara/RealisticFoliage"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
 
+                #if !defined(_ELDARA_STATIC_NATURE)
                 // GPU Wind Micro-Flutter: helai daun bergetar lembut ditiup angin tanpa terlepas dari dahan
                 float3 worldPos = TransformObjectToWorld(input.positionOS.xyz);
                 float windPhase = _Time.y * 3.6 + worldPos.x * 2.2 + worldPos.z * 1.8 + input.positionOS.y * 2.5;
@@ -78,6 +80,7 @@ Shader "Eldara/RealisticFoliage"
                 // Daun di posisi lebih tinggi atau menjauh dari sumbu batang bergetar lebih nyata
                 float heightFactor = saturate(input.positionOS.y / 6.0);
                 input.positionOS.xyz += float3(flutterX, flutterY, flutterZ) * (0.35 + 0.65 * heightFactor);
+                #endif
 
                 VertexPositionInputs vertexInput = GetVertexPositionInputs(input.positionOS.xyz);
                 VertexNormalInputs normalInput = GetVertexNormalInputs(input.normalOS);
@@ -136,6 +139,7 @@ Shader "Eldara/RealisticFoliage"
             HLSLPROGRAM
             #pragma vertex ShadowPassVertex
             #pragma fragment ShadowPassFragment
+            #pragma multi_compile _ _ELDARA_STATIC_NATURE
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -162,6 +166,7 @@ Shader "Eldara/RealisticFoliage"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
 
+                #if !defined(_ELDARA_STATIC_NATURE)
                 float3 worldPos = TransformObjectToWorld(input.positionOS.xyz);
                 float windPhase = _Time.y * 3.6 + worldPos.x * 2.2 + worldPos.z * 1.8 + input.positionOS.y * 2.5;
                 float flutterX = sin(windPhase) * 0.022;
@@ -169,6 +174,7 @@ Shader "Eldara/RealisticFoliage"
                 float flutterZ = sin(windPhase * 0.85 + 1.2) * 0.022;
                 float heightFactor = saturate(input.positionOS.y / 6.0);
                 input.positionOS.xyz += float3(flutterX, flutterY, flutterZ) * (0.35 + 0.65 * heightFactor);
+                #endif
 
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
