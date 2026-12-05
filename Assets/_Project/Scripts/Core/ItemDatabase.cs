@@ -58,7 +58,8 @@ public static class ItemDatabase
             description = "Ikan air tawar gurih hasil tangkapan di Sungai Eldara. Dapat dimakan langsung untuk memulihkan tenaga dan menyembuhkan luka.",
             category = ItemCategory.Konsumsi,
             isUsable = true,
-            healAmount = 25f,
+            healAmount = 20f,
+            hungerAmount = 30f,
             maxStack = 99,
             iconColor = new Color(0.25f, 0.68f, 0.92f),
             iconSymbol = "🐟"
@@ -72,6 +73,7 @@ public static class ItemDatabase
             category = ItemCategory.Konsumsi,
             isUsable = true,
             healAmount = 35f,
+            hungerAmount = 15f,
             maxStack = 99,
             iconColor = new Color(0.30f, 0.82f, 0.38f),
             iconSymbol = "🌿"
@@ -85,6 +87,7 @@ public static class ItemDatabase
             category = ItemCategory.Konsumsi,
             isUsable = true,
             healAmount = 50f,
+            hungerAmount = 10f,
             maxStack = 99,
             iconColor = new Color(0.95f, 0.22f, 0.28f),
             iconSymbol = "🧪"
@@ -97,7 +100,8 @@ public static class ItemDatabase
             description = "Roti desa beraroma sedap yang baru keluar dari tungku perapian. Mengenyangkan dan memulihkan kesehatan petualang.",
             category = ItemCategory.Konsumsi,
             isUsable = true,
-            healAmount = 20f,
+            healAmount = 15f,
+            hungerAmount = 35f,
             maxStack = 99,
             iconColor = new Color(0.85f, 0.58f, 0.25f),
             iconSymbol = "🍞"
@@ -110,8 +114,144 @@ public static class ItemDatabase
             description = "Pedang tajam seimbang tempaan Pandai Besi Arya. Senjata andalan prajurit benteng untuk menghadapi serangan monster malam.",
             category = ItemCategory.Peralatan,
             maxStack = 1,
+            hasDurability = true,
+            defaultDurability = 0.94f,
             iconColor = new Color(0.70f, 0.78f, 0.88f),
-            iconSymbol = "⚔️"
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "pickaxe_iron",
+            name = "Beliung Besi Eldara",
+            description = "Beliung tempa kokoh untuk menambang batu gunung dan urat bijih besi di perbukitan timur Eldara.",
+            category = ItemCategory.Peralatan,
+            maxStack = 1,
+            hasDurability = true,
+            defaultDurability = 0.82f,
+            iconColor = new Color(0.76f, 0.82f, 0.90f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "pickaxe_crystal",
+            name = "Beliung Kristal Biru",
+            description = "Beliung bermata kristal langka berkilau biru kehijauan yang sangat tajam dan tahan lama.",
+            category = ItemCategory.Peralatan,
+            maxStack = 1,
+            hasDurability = true,
+            defaultDurability = 0.96f,
+            iconColor = new Color(0.28f, 0.90f, 0.88f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "axe_iron",
+            name = "Kapak Rimba Tempa",
+            description = "Kapak baja berbilah melengkung untuk menebang pohon rimba 3x lebih cepat dan membelah balok kayu.",
+            category = ItemCategory.Peralatan,
+            maxStack = 1,
+            hasDurability = true,
+            defaultDurability = 1.0f,
+            iconColor = new Color(0.74f, 0.80f, 0.86f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "hoe_iron",
+            name = "Cangkul Besi Petani",
+            description = "Cangkul besi kokoh untuk membajak tanah rumput menjadi lahan kebun subur siap tanam (Klik Kanan pada tanah).",
+            category = ItemCategory.Peralatan,
+            maxStack = 1,
+            hasDurability = true,
+            defaultDurability = 1.0f,
+            iconColor = new Color(0.72f, 0.76f, 0.82f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "bow_hunter",
+            name = "Busur Pemburu Eldara",
+            description = "Busur kayu lengkung lentur dengan tali kuat. Tahan Klik Kanan atau Klik Kiri untuk menarik busur dan lepaskan untuk memanah.",
+            category = ItemCategory.Peralatan,
+            maxStack = 1,
+            hasDurability = true,
+            defaultDurability = 1.0f,
+            iconColor = new Color(0.76f, 0.50f, 0.24f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "arrow",
+            name = "Anak Panah Rimba",
+            description = "Anak panah bermata besi tajam dengan bulu penstabil merah. Digunakan sebagai amunisi Busur Pemburu.",
+            category = ItemCategory.Peralatan,
+            maxStack = 64,
+            iconColor = new Color(0.86f, 0.78f, 0.62f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "wheat_seeds",
+            name = "Benih Gandum Eldara",
+            description = "Biji gandum pilihan dari semak rimba & panen desa. Klik Kanan pada Lahan Kebun yang sudah dicangkul untuk menanam.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.74f, 0.86f, 0.34f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "apple",
+            name = "Apel Segar Rimba",
+            description = "Buah apel merah manis yang sesekali jatuh dari pohon oak saat ditebang. Segar untuk mengisi perut di perjalanan.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 12f,
+            hungerAmount = 22f,
+            maxStack = 64,
+            iconColor = new Color(0.92f, 0.20f, 0.22f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "torch",
+            name = "Obor Api Desa",
+            description = "Obor kayu berbalut kain minyak yang memancarkan cahaya hangat untuk menerangi perjalanan malam hari.",
+            category = ItemCategory.Peralatan,
+            maxStack = 64,
+            iconColor = new Color(1.0f, 0.65f, 0.20f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "water_bucket",
+            name = "Ember Air Jernih",
+            description = "Ember besi berisi air segar dari sumur batu alun-alun Desa Eldara.",
+            category = ItemCategory.Peralatan,
+            maxStack = 1,
+            iconColor = new Color(0.25f, 0.72f, 0.98f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "gold_ingot",
+            name = "Batangan Emas Murni",
+            description = "Emas hasil leburan bijih perbukitan timur Eldara yang bernilai tinggi di pasar desa.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.98f, 0.80f, 0.22f),
+            iconSymbol = ""
         });
 
         Register(new ItemData

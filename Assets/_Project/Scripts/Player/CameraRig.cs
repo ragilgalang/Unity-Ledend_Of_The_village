@@ -42,6 +42,7 @@ public class CameraRig : MonoBehaviour
     float yaw, pitch = 12f;
     float targetYaw, targetPitch = 12f;
     float curHeight, curDistance, curFov, yawOffset;
+    float aimZoomOffset;
     bool lastHideRenderers = false;
     Vector2 pendingMouseDelta;
     readonly RaycastHit[] collisionHits = new RaycastHit[16];
@@ -196,8 +197,14 @@ public class CameraRig : MonoBehaviour
         ApplyRenderers();
     }
 
+    /// <summary>Zoom halus FOV saat membidik dengan busur panah (negatif = zoom masuk).</summary>
+    public void SetAimZoomOffset(float fovDelta)
+    {
+        aimZoomOffset = Mathf.Clamp(fovDelta, -22f, 15f);
+    }
+
     float TargetHeight()    => IsFirstPerson ? fpHeight : tpHeight;
-    float TargetFov()       => IsFirstPerson ? fpFov : tpFov;
+    float TargetFov()       => (IsFirstPerson ? fpFov : tpFov) + aimZoomOffset;
     float TargetDistance()  => Mode switch
     {
         CameraMode.FirstPerson => 0f,

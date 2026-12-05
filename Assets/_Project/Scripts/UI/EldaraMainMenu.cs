@@ -34,6 +34,8 @@ public class EldaraMainMenu : MonoBehaviour
     Text          loadingStatusLabel;
     Text          loadingPercentLabel;
     Text          loadingTipLabel;
+    Toggle        coordinatesToggle;
+    Toggle        daysPlayedToggle;
     RectTransform loadingBarFill;
     Texture2D     bgTex;
     bool          isStarting = false;
@@ -229,21 +231,21 @@ public class EldaraMainMenu : MonoBehaviour
 
         // Kotak dialog pengaturan dengan proporsi pas dan lega
         var box = MakeImage("Box", settingsPanel.transform, new Color(0.07f, 0.08f, 0.14f, 0.98f));
-        Center(box.rectTransform, new Vector2(900, 880), Vector2.zero);
+        Center(box.rectTransform, new Vector2(900, 1000), Vector2.zero);
         var outl = box.gameObject.AddComponent<Outline>();
         outl.effectColor    = goldColor;
         outl.effectDistance = new Vector2(3, -3);
 
         var head = MakeText("Header", box.transform, "PENGATURAN", 50, goldColor, FontStyle.Bold);
-        Center(head.rectTransform, new Vector2(700, 58), new Vector2(0, 375));
+        Center(head.rectTransform, new Vector2(700, 58), new Vector2(0, 434));
 
         // ── 1. VOLUME SUARA ──
         float vol = PlayerPrefs.GetFloat("eldara_volume", 1f);
         volumeLabel = MakeText("VolumeLabel", box.transform,
             "Volume Suara: " + Mathf.RoundToInt(vol * 100) + "%", 26, Color.white, FontStyle.Normal);
-        Center(volumeLabel.rectTransform, new Vector2(640, 34), new Vector2(0, 312));
+        Center(volumeLabel.rectTransform, new Vector2(640, 34), new Vector2(0, 370));
 
-        var volSlider = MakeSlider(box.transform, new Vector2(0, 275), vol);
+        var volSlider = MakeSlider(box.transform, new Vector2(0, 334), vol);
         volSlider.onValueChanged.AddListener(v =>
         {
             AudioListener.volume = v;
@@ -255,10 +257,10 @@ public class EldaraMainMenu : MonoBehaviour
         float sens = PlayerPrefs.GetFloat("eldara_cam_sensitivity", 0.12f);
         sensLabel = MakeText("SensLabel", box.transform,
             $"Sensitivitas Kamera: {Mathf.RoundToInt((sens / 0.12f) * 100)}%", 26, Color.white, FontStyle.Normal);
-        Center(sensLabel.rectTransform, new Vector2(640, 34), new Vector2(0, 218));
+        Center(sensLabel.rectTransform, new Vector2(640, 34), new Vector2(0, 282));
 
         float normSens = Mathf.InverseLerp(0.03f, 0.30f, sens);
-        var sensSlider = MakeSlider(box.transform, new Vector2(0, 180), normSens);
+        var sensSlider = MakeSlider(box.transform, new Vector2(0, 246), normSens);
         sensSlider.onValueChanged.AddListener(v =>
         {
             float actualSens = Mathf.Lerp(0.03f, 0.30f, v);
@@ -272,10 +274,10 @@ public class EldaraMainMenu : MonoBehaviour
         int chunkDist = PlayerPrefs.GetInt("eldara_chunk_distance", 4);
         chunkLabel = MakeText("ChunkLabel", box.transform,
             FormatChunkLabel(chunkDist), 26, Color.white, FontStyle.Normal);
-        Center(chunkLabel.rectTransform, new Vector2(720, 34), new Vector2(0, 122));
+        Center(chunkLabel.rectTransform, new Vector2(720, 34), new Vector2(0, 194));
 
         float normChunk = Mathf.InverseLerp(2f, 10f, chunkDist);
-        var chunkSlider = MakeSlider(box.transform, new Vector2(0, 84), normChunk);
+        var chunkSlider = MakeSlider(box.transform, new Vector2(0, 158), normChunk);
         chunkSlider.onValueChanged.AddListener(v =>
         {
             int actualChunks = Mathf.RoundToInt(Mathf.Lerp(2f, 10f, v));
@@ -292,10 +294,10 @@ public class EldaraMainMenu : MonoBehaviour
         // Mode Kamera
         int camMode = PlayerPrefs.GetInt("eldara_cam_mode", 1);
         var camTitle = MakeText("CamTitle", box.transform, "Mode Kamera", 25, Color.white, FontStyle.Normal);
-        Center(camTitle.rectTransform, new Vector2(280, 30), new Vector2(-175, 22));
+        Center(camTitle.rectTransform, new Vector2(280, 30), new Vector2(-175, 102));
 
         var camBtn = MakeButton("CamModeButton", box.transform, FormatCameraModeName(camMode),
-                                new Vector2(-175, -20), new Vector2(290, 50), 21);
+                                new Vector2(-175, 60), new Vector2(290, 50), 21);
         camBtn.onClick.AddListener(() =>
         {
             int cur = PlayerPrefs.GetInt("eldara_cam_mode", 1);
@@ -308,10 +310,10 @@ public class EldaraMainMenu : MonoBehaviour
 
         // Kualitas Grafis (4 Tingkat PC: Rendah, Sedang, Tinggi, Ultra)
         var qLabel = MakeText("QualityLabel", box.transform, "Kualitas Grafis", 25, Color.white, FontStyle.Normal);
-        Center(qLabel.rectTransform, new Vector2(280, 30), new Vector2(175, 22));
+        Center(qLabel.rectTransform, new Vector2(280, 30), new Vector2(175, 102));
 
         var qBtn = MakeButton("QualityButton", box.transform, GraphicsQualityManager.GetCurrentDisplayName(),
-                              new Vector2(175, -20), new Vector2(290, 50), 22);
+                              new Vector2(175, 60), new Vector2(290, 50), 22);
         qBtn.onClick.AddListener(() =>
         {
             GraphicsQualityManager.CycleNextTier();
@@ -323,7 +325,7 @@ public class EldaraMainMenu : MonoBehaviour
         var natureToggle = MakeToggle(
             box.transform,
             "Shader & Gerak Alam (Pohon, Rumput, Bunga, Sungai)",
-            new Vector2(0, -96),
+            new Vector2(0, -10),
             initialNatureMotion,
             fontSize: 24,
             width: 740f
@@ -333,9 +335,41 @@ public class EldaraMainMenu : MonoBehaviour
         var natureHint = MakeText("NatureHint", box.transform,
             "✦ Jika dimatikan: seluruh pohon, rumput, bunga & air sungai akan diam sepenuhnya (bebas lag)",
             16, new Color(0.65f, 0.95f, 0.72f, 0.88f), FontStyle.Italic);
-        Center(natureHint.rectTransform, new Vector2(780, 24), new Vector2(0, -134));
+        Center(natureHint.rectTransform, new Vector2(780, 24), new Vector2(0, -44));
 
-        // ── 6. TOGGLE LAYAR PENUH ──
+        // ── 6. TOGGLE TAMPILKAN KOORDINAT (SEPERTI MINECRAFT) ──
+        coordinatesToggle = MakeToggle(
+            box.transform,
+            "Tampilkan Koordinat Posisi (X, Y, Z)",
+            new Vector2(0, -92),
+            CoordinatesHUD.IsEnabled,
+            fontSize: 24,
+            width: 580f
+        );
+        coordinatesToggle.onValueChanged.AddListener(on => CoordinatesHUD.SetEnabled(on));
+
+        var coordHint = MakeText("CoordHint", box.transform,
+            "✦ Menampilkan posisi X, Y, Z & arah mata angin di bawah bar hati (bisa juga tekan F3)",
+            16, new Color(0.68f, 0.88f, 1.0f, 0.88f), FontStyle.Italic);
+        Center(coordHint.rectTransform, new Vector2(780, 24), new Vector2(0, -126));
+
+        // ── 7. TOGGLE TAMPILKAN JUMLAH HARI BERMAIN ──
+        daysPlayedToggle = MakeToggle(
+            box.transform,
+            "Tampilkan Jumlah Hari Bermain",
+            new Vector2(0, -174),
+            CoordinatesHUD.IsDaysPlayedEnabled,
+            fontSize: 24,
+            width: 580f
+        );
+        daysPlayedToggle.onValueChanged.AddListener(on => CoordinatesHUD.SetDaysPlayedEnabled(on));
+
+        var daysHint = MakeText("DaysHint", box.transform,
+            "✦ Menampilkan penghitung 'Jumlah hari bermain' di sudut kiri atas layar",
+            16, new Color(1.0f, 0.90f, 0.58f, 0.88f), FontStyle.Italic);
+        Center(daysHint.rectTransform, new Vector2(780, 24), new Vector2(0, -208));
+
+        // ── 8. TOGGLE LAYAR PENUH ──
         bool initialFs = PlayerPrefs.GetInt("eldara_fullscreen", Screen.fullScreen ? 1 : 0) == 1;
 #if UNITY_EDITOR
         try
@@ -349,7 +383,7 @@ public class EldaraMainMenu : MonoBehaviour
         }
         catch { }
 #endif
-        var toggle = MakeToggle(box.transform, "Layar Penuh", new Vector2(0, -186), initialFs, fontSize: 28, width: 320f);
+        var toggle = MakeToggle(box.transform, "Layar Penuh", new Vector2(0, -258), initialFs, fontSize: 26, width: 320f);
         toggle.onValueChanged.AddListener(on => SetFullscreen(on));
 
         var fsHint = MakeText("FSHint", box.transform,
@@ -359,11 +393,11 @@ public class EldaraMainMenu : MonoBehaviour
             "✦ Mode layar penuh monitor tanpa batas (Borderless Fullscreen)",
 #endif
             16, new Color(1f, 0.85f, 0.5f, 0.85f), FontStyle.Italic);
-        Center(fsHint.rectTransform, new Vector2(720, 24), new Vector2(0, -224));
+        Center(fsHint.rectTransform, new Vector2(740, 24), new Vector2(0, -292));
 
-        // ── 7. TOMBOL KEMBALI ──
+        // ── 9. TOMBOL KEMBALI ──
         var back = MakeButton("BackButton", box.transform, "← KEMBALI",
-                              new Vector2(0, -340), new Vector2(340, 64), 30);
+                              new Vector2(0, -400), new Vector2(340, 64), 30);
         back.onClick.AddListener(() =>
         {
             PlayerPrefs.Save();
@@ -1193,6 +1227,8 @@ public class EldaraMainMenu : MonoBehaviour
         string target = string.IsNullOrEmpty(gameSceneName) ? "SampleScene" : gameSceneName;
         Debug.Log($"[EldaraMainMenu] Memulai Petualangan -> Membuka scene '{target}' secara Asynchronous...");
         PlayerPrefs.SetInt("LoadSave", 0);
+        HotbarHUD.ResetExperience();
+        PlayerHunger.RequestResetOnNewGame();
 
         StartCoroutine(LoadGameAsyncRoutine(target));
     }
@@ -1256,6 +1292,10 @@ public class EldaraMainMenu : MonoBehaviour
     void ShowSettings(bool show)
     {
         if (isStarting) return;
+        if (show && coordinatesToggle != null)
+            coordinatesToggle.SetIsOnWithoutNotify(CoordinatesHUD.IsEnabled);
+        if (show && daysPlayedToggle != null)
+            daysPlayedToggle.SetIsOnWithoutNotify(CoordinatesHUD.IsDaysPlayedEnabled);
         settingsPanel.SetActive(show);
         mainPanel.SetActive(!show);
     }

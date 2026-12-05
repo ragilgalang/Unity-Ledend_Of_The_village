@@ -35,11 +35,26 @@ public static class ProceduralNpcBuilder
     private static readonly Dictionary<string, Mesh> meshCache = new Dictionary<string, Mesh>();
     private static readonly Dictionary<string, Material> matCache = new Dictionary<string, Material>();
 
+#if UNITY_EDITOR
+    /// <summary>
+    /// Hook Editor agar seluruh pemanggilan BuildNpc() otomatis memakai model Villager Humanoid
+    /// realistis seragam (berbeda profesi & kostum, tidak kotak-kotak) dari UnifiedVillagerSetupTool.
+    /// </summary>
+    public static System.Func<NpcStyle, Vector3, Quaternion, Transform, string, GameObject> EditorCustomNpcBuilder;
+#endif
+
     // ─────────────────────────────────────────────────────────────────────
     //  ENTRY POINT UTAMA
     // ─────────────────────────────────────────────────────────────────────
     public static GameObject BuildNpc(NpcStyle style, Vector3 worldPos, Quaternion worldRot, Transform parent, string npcName = null)
     {
+#if UNITY_EDITOR
+        if (EditorCustomNpcBuilder != null)
+        {
+            GameObject unified = EditorCustomNpcBuilder(style, worldPos, worldRot, parent, npcName);
+            if (unified != null) return unified;
+        }
+#endif
         string defaultName = $"NPC_{style}";
         var root = new GameObject(npcName ?? defaultName);
         if (parent) root.transform.SetParent(parent);

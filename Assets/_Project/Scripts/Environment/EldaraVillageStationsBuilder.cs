@@ -147,8 +147,8 @@ namespace Eldara
             var g = Group(parent, "Station_Woodcutter_LogYard", pos, yaw);
 
             Part(PrimitiveType.Cylinder, "ChoppingBlock", g, wood, new Vector3(0f, 0.35f, 0f), new Vector3(0.75f, 0.35f, 0.75f), true);
-            Part(PrimitiveType.Cube, "EmbeddedAxeBlade", g, steel, new Vector3(0f, 0.76f, 0f), new Vector3(0.04f, 0.22f, 0.24f), false, new Vector3(15f, 0f, 0f));
-            Part(PrimitiveType.Cylinder, "EmbeddedAxeHandle", g, deck, new Vector3(0f, 0.98f, -0.22f), new Vector3(0.04f, 0.35f, 0.04f), false, new Vector3(-42f, 0f, 0f));
+            // Potongan kayu gelondongan siap belah di atas talenan (pas dengan ayunan kapak Tukang Kayu!)
+            Part(PrimitiveType.Cylinder, "SplitLogBillet", g, deck, new Vector3(0f, 0.84f, 0f), new Vector3(0.24f, 0.16f, 0.24f), false, new Vector3(0f, 20f, 4f));
 
             var logPile = new GameObject("StackedFirewood");
             logPile.transform.SetParent(g, false);

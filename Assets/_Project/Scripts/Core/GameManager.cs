@@ -53,8 +53,16 @@ public class GameManager : MonoBehaviour
         if (PauseMenuUI.Instance == null)
         {
             var kb = Keyboard.current;
-            bool esc = (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.qKey.wasPressedThisFrame));
-            try { esc |= Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q); } catch { }
+            bool esc = false;
+            if (kb != null)
+            {
+                bool mod = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed
+                        || kb.leftAltKey.isPressed  || kb.rightAltKey.isPressed;
+                esc = kb.escapeKey.wasPressedThisFrame || (!mod && kb.qKey.wasPressedThisFrame);
+            }
+#if !ENABLE_INPUT_SYSTEM
+            esc |= Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q);
+#endif
             if (esc) SetPaused(!paused);
         }
     }

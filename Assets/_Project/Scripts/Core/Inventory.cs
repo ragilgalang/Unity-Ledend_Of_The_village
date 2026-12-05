@@ -18,6 +18,7 @@ public class Inventory : MonoBehaviour
     public event Action<string, int> OnItemDropped;
 
     readonly Dictionary<string, int> items = new();
+    readonly Dictionary<string, float> durabilities = new();
 
     void Awake()
     {
@@ -31,14 +32,24 @@ public class Inventory : MonoBehaviour
 
     void Start()
     {
-        // Berikan perlengkapan petualang pemula jika tas masih kosong
-        if (items.Count == 0)
-        {
-            items["bread"] = 2;
-            items["fish"] = 1;
-            items["wood"] = 5;
-            OnChanged?.Invoke();
-        }
+        // Permainan baru dimulai dengan tas & hotbar kosong (item didapat dari eksplorasi/panen)
+        OnChanged?.Invoke();
+    }
+
+    public float GetDurability(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return 1f;
+        if (durabilities.TryGetValue(id, out var v)) return Mathf.Clamp01(v);
+        var def = ItemDatabase.Get(id);
+        return def != null ? Mathf.Clamp01(def.defaultDurability) : 1f;
+    }
+
+    public void DamageDurability(string id, float amount)
+    {
+        if (string.IsNullOrEmpty(id)) return;
+        float next = Mathf.Clamp(GetDurability(id) - amount, 0.08f, 1f);
+        durabilities[id] = next;
+        OnChanged?.Invoke();
     }
 
     public int Count(string id) => items.TryGetValue(id, out var n) ? n : 0;
@@ -77,23 +88,51 @@ public class Inventory : MonoBehaviour
             return false;
         }
 
-        var playerHealth = FindFirstObjectByType<Health>();
-        if (playerHealth != null)
+        var pc = FindFirstObjectByType<PlayerController>();
+        Health playerHealth = pc != null ? pc.GetComponent<Health>() : null;
+        if (playerHealth == null)
         {
-            if (playerHealth.Current >= playerHealth.max)
-            {
-                InventoryUI.ShowToast("Darah pemain sudah penuh!");
-                return false;
-            }
+            var pObj = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
+            if (pObj != null) playerHealth = pObj.GetComponent<Health>();
+        }
+        if (playerHealth == null) playerHealth = FindFirstObjectByType<Health>();
 
-            playerHealth.Heal(def.healAmount);
-            Remove(id, 1);
-            OnItemUsed?.Invoke(id, 1);
-            InventoryUI.ShowToast($"<color=#00FF88>+{def.healAmount:F0} HP!</color> Mengonsumsi {def.name}.");
-            return true;
+        var playerHunger = PlayerHunger.EnsureOnPlayer();
+
+        bool needsHp     = def.healAmount > 0f && playerHealth != null && playerHealth.Current < playerHealth.max - 0.01f;
+        bool needsHunger = def.hungerAmount > 0f && playerHunger != null && !playerHunger.IsFull;
+
+        if (!needsHp && !needsHunger)
+        {
+            string fullMsg = (def.hungerAmount > 0f && def.healAmount > 0f)
+                ? "Darah dan perut pemain sudah penuh!"
+                : (def.hungerAmount > 0f ? "Perut pemain sudah kenyang!" : "Darah pemain sudah penuh!");
+            InventoryUI.ShowToast(fullMsg);
+            return false;
         }
 
-        return false;
+        if (def.healAmount > 0f && playerHealth != null) playerHealth.Heal(def.healAmount);
+        if (def.hungerAmount > 0f && playerHunger != null) playerHunger.Restore(def.hungerAmount);
+
+        if (pc != null)
+        {
+            var ki = pc.GetComponent<KiWiraIdle>();
+            if (ki != null) ki.TriggerActionSwing(PlayerActionStyle.EatFood);
+            var vis = pc.GetComponent<PlayerHeldToolVisual>();
+            if (vis != null) vis.TriggerSwing(PlayerActionStyle.EatFood);
+        }
+
+        Remove(id, 1);
+        OnItemUsed?.Invoke(id, 1);
+
+        if (def.healAmount > 0f && def.hungerAmount > 0f)
+            InventoryUI.ShowToast($"<color=#58F287>+{def.healAmount:F0} HP</color> • <color=#FFBE55>+{def.hungerAmount:F0} Kenyang</color> ({def.name})");
+        else if (def.hungerAmount > 0f)
+            InventoryUI.ShowToast($"<color=#FFBE55>+{def.hungerAmount:F0} Kenyang!</color> Mengonsumsi {def.name}.");
+        else
+            InventoryUI.ShowToast($"<color=#58F287>+{def.healAmount:F0} HP!</color> Mengonsumsi {def.name}.");
+
+        return true;
     }
 
     public bool DropItem(string id, int count = 1)

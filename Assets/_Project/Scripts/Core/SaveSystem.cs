@@ -15,6 +15,10 @@ public class SaveData
     public string questId;
     public List<int> questProgress = new();
     public bool bossDefeated;
+    public int playerLevel;
+    public float playerXp;
+    public float playerHunger = 100f;
+    public bool hasHungerData;
 }
 
 public class SaveSystem : MonoBehaviour
@@ -50,7 +54,11 @@ public class SaveSystem : MonoBehaviour
             hour = DayNightCycle.Instance.Hour,
             playerPos = player.transform.position,
             playerHealth = playerHealth.Current,
-            bossDefeated = GameManager.Instance.BossDefeated
+            bossDefeated = GameManager.Instance.BossDefeated,
+            playerLevel = HotbarHUD.PlayerLevel,
+            playerXp = HotbarHUD.PlayerXp,
+            playerHunger = PlayerHunger.EnsureOnPlayer() != null ? PlayerHunger.EnsureOnPlayer().Current : 100f,
+            hasHungerData = true
         };
 
         foreach (var kv in Inventory.Instance.Snapshot())
@@ -84,6 +92,10 @@ public class SaveSystem : MonoBehaviour
         playerHealth.Heal(d.playerHealth - playerHealth.Current);
         DayNightCycle.Instance.SetTime(d.hour, d.day);
         GameManager.Instance.BossDefeated = d.bossDefeated;
+        HotbarHUD.SetExperience(d.playerLevel, d.playerXp);
+        var hunger = PlayerHunger.EnsureOnPlayer();
+        if (hunger != null)
+            hunger.SetHunger(d.hasHungerData ? d.playerHunger : hunger.max);
 
         var inv = new Dictionary<string, int>();
         for (int i = 0; i < d.itemIds.Count; i++) inv[d.itemIds[i]] = d.itemCounts[i];

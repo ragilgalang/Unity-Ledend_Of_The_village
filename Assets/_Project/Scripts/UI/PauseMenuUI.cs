@@ -36,8 +36,14 @@ public class PauseMenuUI : MonoBehaviour
     Button camModeBtn;
     Button qualityBtn;
     Button natureMotionBtn;
+    Button coordinatesBtn;
+    Button daysPlayedBtn;
+    Button quitBtn;
     Slider volumeSlider;
     Slider sensSlider;
+
+    float pausedAtUnscaledTime = -10f;
+    float quitConfirmExpireTime = -10f;
 
     Font uiFont;
     Color goldColor   = new Color(0.96f, 0.80f, 0.40f, 1f);
@@ -47,30 +53,33 @@ public class PauseMenuUI : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void RegisterSceneLoaded()
     {
-        SceneManager.sceneLoaded += (scene, mode) =>
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
+        SceneManager.sceneLoaded += HandleSceneLoaded;
+    }
+
+    static void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (scene.name == "MainMenu")
         {
-            if (scene.name == "MainMenu")
+            if (Instance != null)
             {
-                if (Instance != null)
+                Instance.SetPaused(false);
+                if (Instance.canvasGo != null)
                 {
-                    Instance.SetPaused(false);
-                    if (Instance.canvasGo != null)
-                    {
-                        var cv = Instance.canvasGo.GetComponent<Canvas>();
-                        if (cv) cv.enabled = false;
-                        Instance.canvasGo.SetActive(false);
-                    }
+                    var cv = Instance.canvasGo.GetComponent<Canvas>();
+                    if (cv) cv.enabled = false;
+                    Instance.canvasGo.SetActive(false);
                 }
             }
-            else
+        }
+        else
+        {
+            var ui = EnsureExists();
+            if (ui != null)
             {
-                var ui = EnsureExists();
-                if (ui != null)
-                {
-                    ui.OnGameplaySceneLoaded();
-                }
+                ui.OnGameplaySceneLoaded();
             }
-        };
+        }
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -166,21 +175,32 @@ public class PauseMenuUI : MonoBehaviour
             return;
         }
 
+        // Reset teks konfirmasi tombol keluar jika sudah lewat 3.5 detik
+        if (quitConfirmExpireTime > 0f && Time.unscaledTime > quitConfirmExpireTime)
+        {
+            ResetQuitConfirm();
+        }
+
         bool toggle = false;
         var kb = Keyboard.current;
         if (kb != null)
         {
-            toggle |= kb.escapeKey.wasPressedThisFrame || kb.qKey.wasPressedThisFrame;
+            bool modifierHeld = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed
+                             || kb.leftAltKey.isPressed  || kb.rightAltKey.isPressed;
+            toggle |= kb.escapeKey.wasPressedThisFrame || (!modifierHeld && kb.qKey.wasPressedThisFrame);
         }
-        try
-        {
-            toggle |= Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q);
-        }
-        catch { }
+#if !ENABLE_INPUT_SYSTEM
+        toggle |= Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Q);
+#endif
 
         if (toggle)
         {
-            // Jika tas / inventory sedang terbuka, tombol ESC / Q menutup inventory terlebih dahulu
+            // Jika tas / kerajinan sedang terbuka, tombol ESC / Q menutupnya terlebih dahulu
+            if (!isPaused && EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen)
+            {
+                EldaraCraftingUI.Instance.Close();
+                return;
+            }
             if (!isPaused && InventoryUI.Instance != null && InventoryUI.Instance.IsOpen)
             {
                 InventoryUI.Instance.Close();
@@ -225,8 +245,16 @@ public class PauseMenuUI : MonoBehaviour
 
         if (isPaused)
         {
+            pausedAtUnscaledTime = Time.unscaledTime;
+            ResetQuitConfirm();
             OpenSettings(false); // Selalu mulai dari menu pause utama
             UpdateSettingsValues();
+            if (EventSystem.current != null)
+                EventSystem.current.SetSelectedGameObject(null);
+        }
+        else
+        {
+            ResetQuitConfirm();
         }
 
         // Kunci / buka kursor mouse
@@ -250,6 +278,7 @@ public class PauseMenuUI : MonoBehaviour
 
     public void Retry()
     {
+        if (Time.unscaledTime - pausedAtUnscaledTime < 0.40f) return;
         SetPaused(false);
         Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
@@ -257,6 +286,7 @@ public class PauseMenuUI : MonoBehaviour
 
     public void ReturnToMainMenu()
     {
+        if (Time.unscaledTime - pausedAtUnscaledTime < 0.40f) return;
         SetPaused(false);
         if (canvasGo != null)
         {
@@ -270,8 +300,39 @@ public class PauseMenuUI : MonoBehaviour
         SceneManager.LoadScene("MainMenu");
     }
 
+    void ResetQuitConfirm()
+    {
+        quitConfirmExpireTime = -10f;
+        if (quitBtn != null)
+        {
+            var txt = quitBtn.GetComponentInChildren<Text>();
+            if (txt != null) txt.text = "✕   KELUAR KE DESKTOP";
+        }
+    }
+
+    public void OnQuitButtonClicked()
+    {
+        // Cegah klik/input tak sengaja di frame yang sama saat menu pause baru dibuka
+        if (Time.unscaledTime - pausedAtUnscaledTime < 0.45f) return;
+
+        // Konfirmasi 2 klik agar tombol Keluar tidak pernah menghentikan game secara tak sengaja
+        if (Time.unscaledTime > quitConfirmExpireTime)
+        {
+            quitConfirmExpireTime = Time.unscaledTime + 3.5f;
+            if (quitBtn != null)
+            {
+                var txt = quitBtn.GetComponentInChildren<Text>();
+                if (txt != null) txt.text = "⚠  YAKIN KELUAR? KLIK LAGI";
+            }
+            return;
+        }
+
+        QuitGame();
+    }
+
     public void QuitGame()
     {
+        Debug.Log("[PauseMenuUI] Keluar dari permainan (QuitGame dikonfirmasi oleh pemain).");
         SetPaused(false);
         Time.timeScale = 1f;
 #if UNITY_EDITOR
@@ -285,6 +346,9 @@ public class PauseMenuUI : MonoBehaviour
     {
         if (settingsCard != null) settingsCard.SetActive(open);
         if (mainCard != null)     mainCard.SetActive(!open);
+        ResetQuitConfirm();
+        if (EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(null);
         if (open) UpdateSettingsValues();
     }
 
@@ -380,7 +444,8 @@ public class PauseMenuUI : MonoBehaviour
         MakeButton("RetryBtn",    mainCard.transform, "⟳   ULANGI SCENE",         new Vector2(0, startY - gap * 1), new Vector2(460, 60), 24).onClick.AddListener(Retry);
         MakeButton("SettingsBtn", mainCard.transform, "⚙   PENGATURAN",           new Vector2(0, startY - gap * 2), new Vector2(460, 60), 24).onClick.AddListener(() => OpenSettings(true));
         MakeButton("MenuBtn",     mainCard.transform, "⌂   KEMBALI KE MENU UTAMA", new Vector2(0, startY - gap * 3), new Vector2(460, 60), 24).onClick.AddListener(ReturnToMainMenu);
-        MakeButton("QuitBtn",     mainCard.transform, "✕   KELUAR KE DESKTOP",     new Vector2(0, startY - gap * 4), new Vector2(460, 60), 24).onClick.AddListener(QuitGame);
+        quitBtn = MakeButton("QuitBtn", mainCard.transform, "✕   KELUAR KE DESKTOP", new Vector2(0, startY - gap * 4), new Vector2(460, 60), 24);
+        quitBtn.onClick.AddListener(OnQuitButtonClicked);
 
         var hint = MakeText("Hint", mainCard.transform, "Tekan ESC atau Q untuk melanjutkan", 16, new Color(0.85f, 0.85f, 0.85f, 0.6f), FontStyle.Italic);
         Center(hint.rectTransform, new Vector2(400, 30), new Vector2(0, -265));
@@ -389,7 +454,7 @@ public class PauseMenuUI : MonoBehaviour
     void BuildSettingsCard(Transform parent)
     {
         settingsCard = MakePanel("SettingsCard", parent);
-        Center(settingsCard.GetComponent<RectTransform>(), new Vector2(680, 740), Vector2.zero);
+        Center(settingsCard.GetComponent<RectTransform>(), new Vector2(680, 844), Vector2.zero);
 
         var box = MakeImage("Box", settingsCard.transform, cardColor);
         Stretch(box.rectTransform);
@@ -402,17 +467,17 @@ public class PauseMenuUI : MonoBehaviour
 
         // Header Title
         var title = MakeText("Title", settingsCard.transform, "⚙  PENGATURAN", 36, goldColor, FontStyle.Bold);
-        Center(title.rectTransform, new Vector2(500, 50), new Vector2(0, 290));
+        Center(title.rectTransform, new Vector2(500, 50), new Vector2(0, 352));
 
         var line = MakeText("Divider", settingsCard.transform, "───────────  ❖  ───────────", 16, new Color(1f, 0.85f, 0.5f, 0.6f), FontStyle.Normal);
-        Center(line.rectTransform, new Vector2(400, 24), new Vector2(0, 255));
+        Center(line.rectTransform, new Vector2(400, 24), new Vector2(0, 318));
 
         // 1. Slider Volume
         float curVol = PlayerPrefs.GetFloat("eldara_volume", 1f);
         volumeLabel = MakeText("VolLabel", settingsCard.transform, $"Volume Suara: {Mathf.RoundToInt(curVol * 100)}%", 22, Color.white, FontStyle.Normal);
-        Center(volumeLabel.rectTransform, new Vector2(520, 30), new Vector2(0, 210));
+        Center(volumeLabel.rectTransform, new Vector2(520, 30), new Vector2(0, 276));
 
-        volumeSlider = MakeSlider("VolSlider", settingsCard.transform, new Vector2(0, 176), new Vector2(480, 28), 0f, 1f, curVol);
+        volumeSlider = MakeSlider("VolSlider", settingsCard.transform, new Vector2(0, 242), new Vector2(480, 28), 0f, 1f, curVol);
         volumeSlider.onValueChanged.AddListener(v =>
         {
             AudioListener.volume = v;
@@ -423,9 +488,9 @@ public class PauseMenuUI : MonoBehaviour
         // 2. Slider Sensitivitas Kamera
         float curSens = PlayerPrefs.GetFloat("eldara_cam_sensitivity", 0.12f);
         sensLabel = MakeText("SensLabel", settingsCard.transform, $"Sensitivitas Mouse: {Mathf.RoundToInt((curSens / 0.12f) * 100)}%", 22, Color.white, FontStyle.Normal);
-        Center(sensLabel.rectTransform, new Vector2(520, 30), new Vector2(0, 126));
+        Center(sensLabel.rectTransform, new Vector2(520, 30), new Vector2(0, 192));
 
-        sensSlider = MakeSlider("SensSlider", settingsCard.transform, new Vector2(0, 92), new Vector2(480, 28), 0.03f, 0.36f, curSens);
+        sensSlider = MakeSlider("SensSlider", settingsCard.transform, new Vector2(0, 158), new Vector2(480, 28), 0.03f, 0.36f, curSens);
         sensSlider.onValueChanged.AddListener(s =>
         {
             PlayerPrefs.SetFloat("eldara_cam_sensitivity", s);
@@ -436,9 +501,9 @@ public class PauseMenuUI : MonoBehaviour
         // 3. Baris Sudut Pandang Kamera & Kualitas Grafis PC
         int curCamMode = PlayerPrefs.GetInt("eldara_cam_mode", 1);
         var camLabel = MakeText("CamLabel", settingsCard.transform, "Mode Kamera", 20, Color.white, FontStyle.Normal);
-        Center(camLabel.rectTransform, new Vector2(240, 28), new Vector2(-132, 42));
+        Center(camLabel.rectTransform, new Vector2(240, 28), new Vector2(-132, 108));
 
-        camModeBtn = MakeButton("CamModeBtn", settingsCard.transform, FormatCameraMode(curCamMode), new Vector2(-132, 4), new Vector2(242, 46), 17);
+        camModeBtn = MakeButton("CamModeBtn", settingsCard.transform, FormatCameraMode(curCamMode), new Vector2(-132, 70), new Vector2(242, 46), 17);
         camModeBtn.onClick.AddListener(() =>
         {
             int mode = PlayerPrefs.GetInt("eldara_cam_mode", 1);
@@ -449,9 +514,9 @@ public class PauseMenuUI : MonoBehaviour
         });
 
         var qualLabel = MakeText("QualLabel", settingsCard.transform, "Kualitas Grafis", 20, Color.white, FontStyle.Normal);
-        Center(qualLabel.rectTransform, new Vector2(240, 28), new Vector2(132, 42));
+        Center(qualLabel.rectTransform, new Vector2(240, 28), new Vector2(132, 108));
 
-        qualityBtn = MakeButton("QualityBtn", settingsCard.transform, GraphicsQualityManager.GetCurrentDisplayName(), new Vector2(132, 4), new Vector2(242, 46), 18);
+        qualityBtn = MakeButton("QualityBtn", settingsCard.transform, GraphicsQualityManager.GetCurrentDisplayName(), new Vector2(132, 70), new Vector2(242, 46), 18);
         qualityBtn.onClick.AddListener(() =>
         {
             GraphicsQualityManager.CycleNextTier();
@@ -461,9 +526,9 @@ public class PauseMenuUI : MonoBehaviour
         // 4. Tombol Jarak Render Chunk
         int curChunk = PlayerPrefs.GetInt("eldara_chunk_distance", 4);
         chunkLabel = MakeText("ChunkLabel", settingsCard.transform, FormatChunk(curChunk), 21, Color.white, FontStyle.Normal);
-        Center(chunkLabel.rectTransform, new Vector2(540, 30), new Vector2(0, -48));
+        Center(chunkLabel.rectTransform, new Vector2(540, 30), new Vector2(0, 18));
 
-        var chunkBtn = MakeButton("ChunkBtn", settingsCard.transform, "GANTI JARAK RENDER", new Vector2(0, -86), new Vector2(500, 44), 18);
+        var chunkBtn = MakeButton("ChunkBtn", settingsCard.transform, "GANTI JARAK RENDER", new Vector2(0, -20), new Vector2(500, 44), 18);
         chunkBtn.onClick.AddListener(() =>
         {
             int c = PlayerPrefs.GetInt("eldara_chunk_distance", 4);
@@ -475,7 +540,7 @@ public class PauseMenuUI : MonoBehaviour
 
         // 5. Shader & Gerak Alam (Pohon, Rumput, Bunga, Sungai)
         bool curNature = NatureShaderSettings.IsMotionEnabled;
-        natureMotionBtn = MakeButton("NatureMotionBtn", settingsCard.transform, FormatNatureMotion(curNature), new Vector2(0, -142), new Vector2(500, 44), 17);
+        natureMotionBtn = MakeButton("NatureMotionBtn", settingsCard.transform, FormatNatureMotion(curNature), new Vector2(0, -74), new Vector2(500, 44), 17);
         natureMotionBtn.onClick.AddListener(() =>
         {
             bool next = !NatureShaderSettings.IsMotionEnabled;
@@ -483,9 +548,29 @@ public class PauseMenuUI : MonoBehaviour
             natureMotionBtn.GetComponentInChildren<Text>().text = FormatNatureMotion(next);
         });
 
-        // 6. Layar Penuh
+        // 6. Tampilkan Koordinat (Seperti Minecraft)
+        bool curCoord = CoordinatesHUD.IsEnabled;
+        coordinatesBtn = MakeButton("CoordinatesBtn", settingsCard.transform, FormatCoordinates(curCoord), new Vector2(0, -128), new Vector2(500, 44), 17);
+        coordinatesBtn.onClick.AddListener(() =>
+        {
+            bool next = !CoordinatesHUD.IsEnabled;
+            CoordinatesHUD.SetEnabled(next);
+            coordinatesBtn.GetComponentInChildren<Text>().text = FormatCoordinates(next);
+        });
+
+        // 7. Tampilkan Jumlah Hari Bermain
+        bool curDays = CoordinatesHUD.IsDaysPlayedEnabled;
+        daysPlayedBtn = MakeButton("DaysPlayedBtn", settingsCard.transform, FormatDaysPlayed(curDays), new Vector2(0, -182), new Vector2(500, 44), 17);
+        daysPlayedBtn.onClick.AddListener(() =>
+        {
+            bool next = !CoordinatesHUD.IsDaysPlayedEnabled;
+            CoordinatesHUD.SetDaysPlayedEnabled(next);
+            daysPlayedBtn.GetComponentInChildren<Text>().text = FormatDaysPlayed(next);
+        });
+
+        // 8. Layar Penuh
         bool curFs = PlayerPrefs.GetInt("eldara_fullscreen", Screen.fullScreen ? 1 : 0) == 1;
-        var fsBtn = MakeButton("FSBtn", settingsCard.transform, curFs ? "🖥  MODE LAYAR: PENUH" : "🗖  MODE LAYAR: JENDELA", new Vector2(0, -198), new Vector2(500, 44), 18);
+        var fsBtn = MakeButton("FSBtn", settingsCard.transform, curFs ? "🖥  MODE LAYAR: PENUH" : "🗖  MODE LAYAR: JENDELA", new Vector2(0, -236), new Vector2(500, 44), 18);
         fsBtn.onClick.AddListener(() =>
         {
             bool nextFs = PlayerPrefs.GetInt("eldara_fullscreen", Screen.fullScreen ? 1 : 0) != 1;
@@ -494,7 +579,7 @@ public class PauseMenuUI : MonoBehaviour
         });
 
         // Tombol Kembali
-        MakeButton("BackBtn", settingsCard.transform, "←  KEMBALI", new Vector2(0, -285), new Vector2(360, 52), 22).onClick.AddListener(() =>
+        MakeButton("BackBtn", settingsCard.transform, "←  KEMBALI", new Vector2(0, -334), new Vector2(360, 52), 22).onClick.AddListener(() =>
         {
             PlayerPrefs.Save();
             OpenSettings(false);
@@ -506,11 +591,11 @@ public class PauseMenuUI : MonoBehaviour
     void UpdateSettingsValues()
     {
         float vol = PlayerPrefs.GetFloat("eldara_volume", AudioListener.volume);
-        if (volumeSlider) volumeSlider.value = vol;
+        if (volumeSlider) volumeSlider.SetValueWithoutNotify(vol);
         if (volumeLabel)  volumeLabel.text  = $"Volume Suara: {Mathf.RoundToInt(vol * 100)}%";
 
         float sens = PlayerPrefs.GetFloat("eldara_cam_sensitivity", 0.12f);
-        if (sensSlider) sensSlider.value = sens;
+        if (sensSlider) sensSlider.SetValueWithoutNotify(sens);
         if (sensLabel)  sensLabel.text  = $"Sensitivitas Mouse: {Mathf.RoundToInt((sens / 0.12f) * 100)}%";
 
         int camMode = PlayerPrefs.GetInt("eldara_cam_mode", 1);
@@ -521,10 +606,18 @@ public class PauseMenuUI : MonoBehaviour
 
         if (qualityBtn) qualityBtn.GetComponentInChildren<Text>().text = GraphicsQualityManager.GetCurrentDisplayName();
         if (natureMotionBtn) natureMotionBtn.GetComponentInChildren<Text>().text = FormatNatureMotion(NatureShaderSettings.IsMotionEnabled);
+        if (coordinatesBtn) coordinatesBtn.GetComponentInChildren<Text>().text = FormatCoordinates(CoordinatesHUD.IsEnabled);
+        if (daysPlayedBtn) daysPlayedBtn.GetComponentInChildren<Text>().text = FormatDaysPlayed(CoordinatesHUD.IsDaysPlayedEnabled);
     }
 
     static string FormatNatureMotion(bool on) =>
         on ? "🌿  SHADER ALAM BERGERAK: AKTIF" : "🌿  SHADER ALAM: MATI (SEMUA DIAM)";
+
+    static string FormatCoordinates(bool on) =>
+        on ? "🧭  TAMPILKAN KOORDINAT: AKTIF (F3)" : "🧭  TAMPILKAN KOORDINAT: MATI (F3)";
+
+    static string FormatDaysPlayed(bool on) =>
+        on ? "☀  TAMPILKAN HARI BERMAIN: AKTIF" : "☀  TAMPILKAN HARI BERMAIN: MATI";
 
     static string FormatCameraMode(int mode) => mode switch
     {
@@ -592,6 +685,9 @@ public class PauseMenuUI : MonoBehaviour
 
         var btn = img.gameObject.AddComponent<Button>();
         btn.targetGraphic = img;
+        var nav = btn.navigation;
+        nav.mode = Navigation.Mode.None; // Cegah navigasi keyboard tak sengaja memilih/menekan tombol Keluar
+        btn.navigation = nav;
 
         var cb = btn.colors;
         cb.normalColor      = Color.white;
@@ -614,6 +710,9 @@ public class PauseMenuUI : MonoBehaviour
         sliderGo.transform.SetParent(parent, false);
         Center(sliderGo.GetComponent<RectTransform>(), size, pos);
         var slider = sliderGo.GetComponent<Slider>();
+        var sNav = slider.navigation;
+        sNav.mode = Navigation.Mode.None;
+        slider.navigation = sNav;
 
         // Background slider
         var bg = MakeImage("Background", sliderGo.transform, new Color(0.06f, 0.08f, 0.14f, 0.95f));

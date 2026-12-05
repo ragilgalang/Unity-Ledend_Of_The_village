@@ -76,15 +76,10 @@ public static class WatchtowerBuilder
         PartCube("Brace_R1", tr, mPlank, new Vector3( 1.38f, 2.78f, 0f), new Vector3(0.14f, 3.65f, 0.16f), false, Quaternion.Euler( 43f, 0f, 0f));
         PartCube("Brace_R2", tr, mPlank, new Vector3( 1.38f, 2.78f, 0f), new Vector3(0.14f, 3.65f, 0.16f), false, Quaternion.Euler(-43f, 0f, 0f));
 
-        // Tangga kayu di sisi belakang (-Z) dari tanah sampai dek atas
-        PartCube("LadderRail_L", tr, mTimber, new Vector3(-0.36f, 2.15f, -1.78f), new Vector3(0.10f, 4.30f, 0.12f), false, Quaternion.Euler(6f, 0f, 0f));
-        PartCube("LadderRail_R", tr, mTimber, new Vector3( 0.36f, 2.15f, -1.78f), new Vector3(0.10f, 4.30f, 0.12f), false, Quaternion.Euler(6f, 0f, 0f));
-        for (int r = 0; r < 11; r++)
-        {
-            float ry = 0.38f + r * 0.36f;
-            float rz = -1.96f + r * 0.036f;
-            PartCube("LadderRung", tr, mPlank, new Vector3(0f, ry, rz), new Vector3(0.76f, 0.08f, 0.10f), false);
-        }
+        // ── 2b. TANGGA KAYU EKSTERIOR YANG DAPAT DINAIKI (SISI BELAKANG -Z, MENGHADAP DALAM DESA) ──
+        // Dibangun menempel presisi ke bibir dek belakang (Z = -2.44m) dengan pegangan pengaman naik di atas dek
+        // sehingga pemain bebas memanjat mulus langsung menembus bukaan parapet menuju lantai dek atas!
+        BuildClimbableTowerLadder(tr, mTimber, mPlank, mStoneTrim);
 
         // ── 3. DEK PENJAGA ATAS & DINDING PELINDUNG BERGIGI (Y = 4.18 .. 5.32m) ──
         // Siku penyangga dek (corbel struts)
@@ -96,18 +91,31 @@ public static class WatchtowerBuilder
             PartCube("Corbel_R", tr, mTimber, new Vector3( 1.72f, 3.88f, s * 1.38f), new Vector3(0.20f, 0.78f, 0.20f), false, Quaternion.Euler(0f, 0f, -38f));
         }
 
-        // Lantai dek atas (top = Y 4.30m)
-        PartCube("GuardDeck", tr, mPlank, new Vector3(0f, 4.18f, 0f), new Vector3(4.30f, 0.24f, 4.30f), true);
-        PartCube("DeckTrim",  tr, mTimber, new Vector3(0f, 4.14f, 0f), new Vector3(4.44f, 0.14f, 4.44f), false);
+        // Lantai dek atas (top = Y 4.30m) + pijakan masuk tangga (LadderLanding) rata dengan dek
+        PartCube("GuardDeck",     tr, mPlank,  new Vector3(0f, 4.18f,  0f),    new Vector3(4.30f, 0.24f, 4.30f), true);
+        PartCube("DeckTrim",      tr, mTimber, new Vector3(0f, 4.14f,  0f),    new Vector3(4.44f, 0.14f, 4.44f), false);
+        PartCube("LadderLanding", tr, mPlank,  new Vector3(0f, 4.18f, -2.26f), new Vector3(1.36f, 0.24f, 0.36f), true);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            PartCube(s < 0 ? "LandingStrut_L" : "LandingStrut_R", tr, mTimber,
+                new Vector3(s * 0.54f, 3.88f, -2.06f), new Vector3(0.14f, 0.66f, 0.14f), false, Quaternion.Euler(-38f, 0f, 0f));
+        }
 
         // Dinding pelindung setinggi pinggang (Y = 4.30..4.98m) + gigi benteng (merlon Y = 4.98..5.30m)
         // Tinggi dibuat pas pinggang pemanah agar tubuh & busur pemanah terlihat jelas dari segala sisi!
         PartCube("Parapet_F",  tr, mPlank,  new Vector3(0f, 4.64f,  2.02f), new Vector3(4.24f, 0.68f, 0.22f), true);
         PartCube("Parapet_L",  tr, mPlank,  new Vector3(-2.02f, 4.64f, 0f), new Vector3(0.22f, 0.68f, 4.24f), true);
         PartCube("Parapet_R",  tr, mPlank,  new Vector3( 2.02f, 4.64f, 0f), new Vector3(0.22f, 0.68f, 4.24f), true);
-        // Sisi belakang dibuka di tengah untuk jalan naik tangga
-        PartCube("Parapet_BL", tr, mPlank,  new Vector3(-1.32f, 4.64f, -2.02f), new Vector3(1.56f, 0.68f, 0.22f), true);
-        PartCube("Parapet_BR", tr, mPlank,  new Vector3( 1.32f, 4.64f, -2.02f), new Vector3(1.56f, 0.68f, 0.22f), true);
+        // Sisi belakang dibuka lega 1.28m (X = -0.64 .. +0.64) tepat di mulut tangga + tiang pegangan masuk
+        PartCube("Parapet_BL", tr, mPlank,  new Vector3(-1.38f, 4.64f, -2.02f), new Vector3(1.48f, 0.68f, 0.22f), true);
+        PartCube("Parapet_BR", tr, mPlank,  new Vector3( 1.38f, 4.64f, -2.02f), new Vector3(1.48f, 0.68f, 0.22f), true);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            PartCube(s < 0 ? "LadderEntryPost_L" : "LadderEntryPost_R", tr, mTimber,
+                new Vector3(s * 0.62f, 4.80f, -2.08f), new Vector3(0.14f, 1.00f, 0.14f), false);
+            PartCube(s < 0 ? "LadderEntryCap_L" : "LadderEntryCap_R", tr, mGold,
+                new Vector3(s * 0.62f, 5.33f, -2.08f), new Vector3(0.18f, 0.08f, 0.18f), false);
+        }
 
         // Gigi benteng sudut (merlons) & bibir kayu atas
         for (int sx = -1; sx <= 1; sx += 2)
@@ -160,9 +168,9 @@ public static class WatchtowerBuilder
         PartCylinder("RoofFinialPost", tr, mGold, new Vector3(0f, 8.86f, 0f), new Vector3(0.12f, 0.28f, 0.12f));
         PartSphere("RoofFinialOrb",    tr, mGold, new Vector3(0f, 9.14f, 0f), new Vector3(0.24f, 0.24f, 0.24f));
 
-        // ── 5. VILLAGER PENJAGA PEMANAH DI ATAS DEK (Y = 4.30m) ─────────────
+        // ── 5. VILLAGER PENJAGA PEMANAH DI ATAS DEK (Y = 4.30m, Maju +0.65 agar ruang dek belakang lega untuk pemain!) ──
         Transform archerHead, bowArmPivot, firePoint;
-        BuildTowerArcherVillager(tr, new Vector3(0f, 4.30f, 0.15f), out archerHead, out bowArmPivot, out firePoint);
+        BuildTowerArcherVillager(tr, new Vector3(0f, 4.30f, 0.65f), out archerHead, out bowArmPivot, out firePoint);
 
         // Hubungkan ke komponen Tower agar pemanah berputar membidik & menembak anak panah sungguhan
         var towerComp = towerObj.GetComponent<Tower>() ?? towerObj.AddComponent<Tower>();
@@ -176,6 +184,78 @@ public static class WatchtowerBuilder
         towerComp.arrowSpeed = 34f;
 
         return towerObj;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    //  TANGGA EKSTERIOR MENARA PENJAGA (RAPI, JELAS, KOKOH, & BISA DINAIKI!)
+    // ─────────────────────────────────────────────────────────────────────────
+    private static void BuildClimbableTowerLadder(Transform towerParent, Material mTimber, Material mPlank, Material mStoneTrim)
+    {
+        // Anchor tangga berada di tepi luar pijakan dek belakang (tower local Z = -2.44m, menghadap +Z ke dalam menara)
+        var ladderGo = new GameObject("Watchtower_Ladder");
+        ladderGo.transform.SetParent(towerParent, false);
+        ladderGo.transform.localPosition = new Vector3(0f, 0f, -2.44f);
+        ladderGo.transform.localRotation = Quaternion.identity;
+        Transform lt = ladderGo.transform;
+
+        // Kaki tangga bertumpu di tanah di luar pondasi batu (Z = -0.46m -> tower Z = -2.90m, bebas pondasi 95cm!)
+        // Puncak rel naik melewati bibir dek (Y = 4.30m, Z = -0.02m) sampai Y = 5.06m sebagai pegangan tangan pengaman
+        Vector3 botCenter = new Vector3(0f, 0.00f, -0.46f);
+        Vector3 topCenter = new Vector3(0f, 5.06f,  0.06f);
+        Vector3 railVec   = topCenter - botCenter;
+        float railLen     = railVec.magnitude;
+        Quaternion railRot = Quaternion.FromToRotation(Vector3.up, railVec / railLen);
+        Vector3 railMid   = (botCenter + topCenter) * 0.5f;
+
+        // Dua rel samping kokoh berjarak 0.92m (X = +-0.46m)
+        PartCube("LadderRail_L", lt, mTimber, railMid + new Vector3(-0.46f, 0f, 0f), new Vector3(0.11f, railLen, 0.13f), false, railRot);
+        PartCube("LadderRail_R", lt, mTimber, railMid + new Vector3( 0.46f, 0f, 0f), new Vector3(0.11f, railLen, 0.13f), false, railRot);
+
+        // 13 anak tangga rata dari Y = 0.30m sampai Y = 4.14m (spasi 0.32m) mengikuti kemiringan rel
+        for (int r = 0; r < 13; r++)
+        {
+            float ry = 0.30f + r * 0.32f;
+            float frac = ry / 5.06f;
+            Vector3 p = Vector3.Lerp(botCenter, topCenter, frac);
+            PartCube("LadderRung_" + r, lt, mPlank, p, new Vector3(0.94f, 0.08f, 0.10f), false);
+        }
+
+        // Pengikat balok belakang (tie braces) yang menautkan tangga ke pondasi & balok tengah menara agar kokoh
+        float[] tieHeights = { 1.28f, 2.75f };
+        float[] tieTargetZ = { 0.80f, 1.06f }; // menyentuh Stone_Base (-1.64m) & MidBeam_B (-1.38m)
+        for (int t = 0; t < tieHeights.Length; t++)
+        {
+            float ty = tieHeights[t];
+            float railZ = Mathf.Lerp(botCenter.z, topCenter.z, ty / 5.06f);
+            float spanZ = tieTargetZ[t] - railZ;
+            float midZ  = (railZ + tieTargetZ[t]) * 0.5f;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                PartCube(s < 0 ? $"LadderTie_L_{t}" : $"LadderTie_R_{t}", lt, mTimber,
+                    new Vector3(s * 0.46f, ty, midZ), new Vector3(0.10f, 0.10f, spanZ), false);
+            }
+        }
+
+        // Landasan batu di kaki tangga sebagai penanda pijakan masuk
+        PartCube("LadderBasePad", lt, mStoneTrim, new Vector3(0f, 0.04f, -0.52f), new Vector3(1.28f, 0.08f, 0.58f), false);
+
+        // Zona Trigger interaksi & auto-panjat mencakup kaki tangga (tanah) hingga mulut dek atas
+        var trig = ladderGo.AddComponent<BoxCollider>();
+        trig.isTrigger = true;
+        trig.center = new Vector3(0f, 2.65f, -0.10f);
+        trig.size   = new Vector3(1.55f, 5.50f, 1.95f);
+
+        // Komponen panjat tangga ClimbableLadder (kompatibel [E] dari bawah/atas + auto-naik saat berjalan maju)
+        var climb = ladderGo.AddComponent<ClimbableLadder>();
+        climb.prompt = "Tekan E untuk naik tangga";
+        climb.localBottomClimbPos = new Vector3(0f, 0.08f, -0.78f); // kaki menempel nyaman di depan rel bawah
+        climb.localTopClimbPos    = new Vector3(0f, 3.88f, -0.36f); // puncak panjat sebelum melangkah ke dek
+        climb.localBottomExitPos  = new Vector3(0f, 0.05f, -1.25f); // titik turun di atas tanah depan tangga
+        climb.localTopExitPos     = new Vector3(0f, 4.35f,  1.15f); // titik berdiri lega di atas GuardDeck (tower Z = -1.29m)
+        climb.localClimbFacingDir = Vector3.forward;
+        climb.climbSpeed = 3.2f;
+        climb.sprintClimbSpeed = 4.6f;
+        climb.allowWalkAutoMount = true;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -554,6 +634,74 @@ public static partial class SceneSetupTool
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
         EditorSceneManager.SaveOpenScenes();
         Debug.Log($"[Eldara] {count} objek pagar jejer-jejer berhasil dihapus dari scene.");
+    }
+
+    [MenuItem("Eldara/Benteng/Perbarui Semua Menara Penjaga (Bisa Dinaiki)", priority = 35)]
+    public static void UpgradeAllWatchtowersToClimbableMenu()
+    {
+        if (Application.isPlaying)
+        {
+            EditorUtility.DisplayDialog("Hentikan Play Mode", "Keluar dari Play Mode terlebih dahulu sebelum memperbarui Menara Penjaga.", "OK");
+            return;
+        }
+
+        var scene = EditorSceneManager.GetActiveScene();
+        if (!scene.isLoaded)
+        {
+            EditorUtility.DisplayDialog("Scene Tidak Terbuka", "Silakan buka SampleScene terlebih dahulu.", "OK");
+            return;
+        }
+
+        // Perbarui setiap Menara Penjaga (Tower) yang ada di scene secara in-place (posisi, rotasi, dan nama tetap persis!)
+        Tower[] existingTowers = Object.FindObjectsByType<Tower>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        int rebuilt = 0;
+
+        if (existingTowers != null && existingTowers.Length > 0)
+        {
+            var specs = new List<(string name, Vector3 pos, Quaternion rot, Transform parent, int siblingIndex)>();
+            for (int i = 0; i < existingTowers.Length; i++)
+            {
+                if (existingTowers[i] == null) continue;
+                Transform t = existingTowers[i].transform;
+                specs.Add((t.name, t.position, t.rotation, t.parent, t.GetSiblingIndex()));
+            }
+            for (int i = 0; i < existingTowers.Length; i++)
+            {
+                if (existingTowers[i] != null)
+                    Object.DestroyImmediate(existingTowers[i].gameObject);
+            }
+            for (int i = 0; i < specs.Count; i++)
+            {
+                var sp = specs[i];
+                GameObject built = WatchtowerBuilder.BuildWatchtower(sp.pos, sp.rot, sp.parent, sp.name);
+                if (built != null)
+                {
+                    built.transform.SetSiblingIndex(sp.siblingIndex);
+                    rebuilt++;
+                }
+            }
+        }
+        else
+        {
+            SetupFortifications(null);
+            rebuilt = 8;
+        }
+
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        AssetDatabase.SaveAssets();
+
+        Debug.Log($"<color=#00FF88>✓ {rebuilt} Menara Penjaga berhasil diperbarui dengan tata letak tangga baru yang bisa dinaiki & dituruni!</color>");
+        if (!Application.isBatchMode)
+        {
+            EditorUtility.DisplayDialog(
+                "Menara Penjaga Siap Dinaiki!",
+                $"{rebuilt} Menara Penjaga berhasil diperbarui:\n" +
+                "- Tata letak tangga dipindahkan ke sisi luar tepi dek dengan bukaan masuk 1.28m, pijakan dek atas, & pegangan pengaman.\n" +
+                "- Fitur panjat tangga aktif: jalan maju ke tangga atau tekan [E] untuk naik, gunakan W/S untuk naik-turun, dan Spasi/E untuk melepas.",
+                "OK"
+            );
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────────

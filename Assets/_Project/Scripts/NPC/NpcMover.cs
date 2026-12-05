@@ -23,7 +23,7 @@ public class NpcMover : MonoBehaviour
     public float playerDetectRadius = 3.5f;
     public bool pauseWhenPlayerNear = true;
 
-    [Header("Hierarki Sendi Animasi Prosedural")]
+    [Header("Hierarki Sendi Animasi Prosedural (Legacy)")]
     public Transform visualRoot;
     public Transform torsoTransform;
     public Transform headTransform;
@@ -32,23 +32,66 @@ public class NpcMover : MonoBehaviour
     public Transform leftArm;
     public Transform rightArm;
 
+    [Header("Rig Humanoid Terpadu (Otomatis Terdeteksi)")]
+    public Transform walkingStaff;
+
     private int currentWaypointIndex = 0;
     private float waitTimer = 0f;
     private bool isWaiting = false;
     private bool isPlayerNear = false;
+    private bool isMovingThisFrame = false;
     private Transform playerTransform;
 
     private Vector3 baseTorsoLocalPos;
     private float walkCycle = 0f;
     private float idleCycle = 0f;
+    private float walkBlend = 0f;
+    private float currentHeadYaw = 0f;
+    private float currentHeadPitch = 0f;
+
+    // Cache tulang rig Humanoid Kevin Iglesias (B-hips .. B-shin)
+    private bool useHumanoidRig = false;
+    private Transform bHips;
+    private Transform bSpine;
+    private Transform bChest;
+    private Transform bHead;
+    private Transform bUpArmL;
+    private Transform bUpArmR;
+    private Transform bForeL;
+    private Transform bForeR;
+    private Transform bHandR;
+    private Transform bThighL;
+    private Transform bThighR;
+    private Transform bShinL;
+    private Transform bShinR;
+    private Vector3 staffBaseLocalPos;
+    private bool hasStaffBasePos = false;
 
     void Start()
     {
         var playerObj = GameObject.FindWithTag("Player");
         if (playerObj) playerTransform = playerObj.transform;
 
+        DetectHumanoidRig();
+
         if (torsoTransform)
             baseTorsoLocalPos = torsoTransform.localPosition;
+
+        if (walkingStaff == null)
+        {
+            Transform foundStaff = transform.Find("Wizard_MysticStaff");
+            if (foundStaff == null) foundStaff = transform.Find("Leader_CeremonialStaff");
+            walkingStaff = foundStaff;
+        }
+        if (walkingStaff != null)
+        {
+            staffBaseLocalPos = walkingStaff.localPosition;
+            hasStaffBasePos = true;
+        }
+
+        // Acak fase awal agar warga tidak berjalan serempak seperti robot
+        idleCycle = Random.Range(0f, Mathf.PI * 2f);
+        walkCycle = Random.Range(0f, Mathf.PI * 2f);
 
         // Jika tidak ada waypoints, buat waypoint di sekitar posisi awal
         if (waypoints == null || waypoints.Count == 0)
@@ -65,27 +108,62 @@ public class NpcMover : MonoBehaviour
         ClampToGround();
     }
 
+    void DetectHumanoidRig()
+    {
+        bHips   = FindChildBone(transform, "B-hips");
+        bSpine  = FindChildBone(transform, "B-spine");
+        bChest  = FindChildBone(transform, "B-chest");
+        bHead   = FindChildBone(transform, "B-head");
+        bUpArmL = FindChildBone(transform, "B-upperArm.L");
+        bUpArmR = FindChildBone(transform, "B-upperArm.R");
+        bForeL  = FindChildBone(transform, "B-forearm.L");
+        bForeR  = FindChildBone(transform, "B-forearm.R");
+        bHandR  = FindChildBone(transform, "B-hand.R");
+        bThighL = FindChildBone(transform, "B-thigh.L");
+        bThighR = FindChildBone(transform, "B-thigh.R");
+        bShinL  = FindChildBone(transform, "B-shin.L");
+        bShinR  = FindChildBone(transform, "B-shin.R");
+
+        useHumanoidRig = (bHips != null && bThighL != null && bThighR != null);
+    }
+
+    static Transform FindChildBone(Transform root, string targetName)
+    {
+        if (root == null) return null;
+        if (root.name == targetName) return root;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform found = FindChildBone(root.GetChild(i), targetName);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
     void Update()
     {
+        isMovingThisFrame = false;
         CheckPlayerProximity();
 
         if (isPlayerNear && pauseWhenPlayerNear)
         {
             FacePlayer();
-            AnimateIdle(true);
+            if (!useHumanoidRig) AnimateIdle(true);
+            else UpdateHumanoidCycles(false);
             return;
         }
 
         if (waypoints.Count == 0)
         {
-            AnimateIdle(false);
+            if (!useHumanoidRig) AnimateIdle(false);
+            else UpdateHumanoidCycles(false);
             return;
         }
 
         if (isWaiting)
         {
             waitTimer -= Time.deltaTime;
-            AnimateIdle(false);
+            if (!useHumanoidRig) AnimateIdle(false);
+            else UpdateHumanoidCycles(false);
 
             if (waitTimer <= 0f)
             {
@@ -105,7 +183,8 @@ public class NpcMover : MonoBehaviour
         {
             isWaiting = true;
             waitTimer = waitTimeAtWaypoint + Random.Range(-1f, 1.5f);
-            AnimateIdle(false);
+            if (!useHumanoidRig) AnimateIdle(false);
+            else UpdateHumanoidCycles(false);
             return;
         }
 
@@ -118,7 +197,130 @@ public class NpcMover : MonoBehaviour
         transform.position += moveDir * (moveSpeed * Time.deltaTime);
 
         ClampToGround();
-        AnimateWalk();
+        isMovingThisFrame = true;
+
+        if (!useHumanoidRig) AnimateWalk();
+        else UpdateHumanoidCycles(true);
+    }
+
+    void UpdateHumanoidCycles(bool moving)
+    {
+        float dt = Time.deltaTime;
+        idleCycle += dt * 1.9f;
+        float targetBlend = moving ? 1f : 0f;
+        walkBlend = Mathf.MoveTowards(walkBlend, targetBlend, dt * 5.5f);
+        if (walkBlend > 0.001f)
+        {
+            walkCycle += dt * (moveSpeed * 4.6f);
+        }
+    }
+
+    void LateUpdate()
+    {
+        if (!useHumanoidRig) return;
+
+        // Dijalankan SETELAH Animator mengevaluasi pose Idle01 setiap frame:
+        // menambahkan ayunan langkah realistis di sumbu dunia karakter (kebal perbedaan roll tulang FBX).
+        Vector3 rightAxis = transform.right;
+        Vector3 upAxis    = transform.up;
+        float dt = Time.deltaTime;
+
+        if (walkBlend > 0.001f)
+        {
+            float p = walkCycle;
+            float sinP = Mathf.Sin(p);
+            float cosP = Mathf.Cos(p);
+
+            // 1. Panggul & tubuh naik-turun halus + condong maju ringan + rotasi bahu berlawanan langkah
+            if (bHips != null)
+            {
+                float bob = Mathf.Abs(sinP) * 0.024f * walkBlend;
+                bHips.position += upAxis * bob;
+            }
+            if (bSpine != null)
+            {
+                RotateBoneAroundWorldAxis(bSpine, 3.2f * walkBlend, rightAxis);
+                RotateBoneAroundWorldAxis(bSpine, sinP * 4.5f * walkBlend, upAxis);
+            }
+            if (bChest != null)
+            {
+                RotateBoneAroundWorldAxis(bChest, sinP * 3.5f * walkBlend, upAxis);
+            }
+
+            // 2. Paha & lutut realistis (sudut negatif = ayun maju +Z, sudut positif = ayun/tekuk belakang -Z)
+            float leftThighDeg  = -sinP * 24f * walkBlend;
+            float rightThighDeg =  sinP * 24f * walkBlend;
+            // Lutut manusia HANYA menekuk ke belakang (+deg) terutama saat kaki mengayun maju melewati tanah
+            float leftKneeDeg   = (4f + Mathf.Max(0f,  cosP) * 30f) * walkBlend;
+            float rightKneeDeg  = (4f + Mathf.Max(0f, -cosP) * 30f) * walkBlend;
+
+            if (bThighL != null) RotateBoneAroundWorldAxis(bThighL, leftThighDeg, rightAxis);
+            if (bShinL  != null) RotateBoneAroundWorldAxis(bShinL,  leftKneeDeg,  rightAxis);
+            if (bThighR != null) RotateBoneAroundWorldAxis(bThighR, rightThighDeg, rightAxis);
+            if (bShinR  != null) RotateBoneAroundWorldAxis(bShinR,  rightKneeDeg,  rightAxis);
+
+            // 3. Ayunan lengan alami berlawanan kaki + tekukan siku ke depan (-deg)
+            float rightArmScale = walkingStaff != null ? 0.35f : 1.0f;
+            float leftArmDeg    =  sinP * 18f * walkBlend;
+            float rightArmDeg   = -sinP * 18f * walkBlend * rightArmScale;
+            float leftElbowDeg  = -(6f + Mathf.Max(0f, -sinP) * 15f) * walkBlend;
+            float rightElbowDeg = walkingStaff != null
+                ? -14f * walkBlend
+                : -(6f + Mathf.Max(0f, sinP) * 15f) * walkBlend;
+
+            if (bUpArmL != null) RotateBoneAroundWorldAxis(bUpArmL, leftArmDeg,    rightAxis);
+            if (bForeL  != null) RotateBoneAroundWorldAxis(bForeL,  leftElbowDeg,  rightAxis);
+            if (bUpArmR != null) RotateBoneAroundWorldAxis(bUpArmR, rightArmDeg,   rightAxis);
+            if (bForeR  != null) RotateBoneAroundWorldAxis(bForeR,  rightElbowDeg, rightAxis);
+        }
+
+        // 4. Tatapan kepala alami (menatap pemain saat dekat, menoleh santai saat beristirahat)
+        float targetYaw = 0f;
+        float targetPitch = 0f;
+        if (isPlayerNear && playerTransform != null)
+        {
+            Vector3 toPlayer = playerTransform.position - transform.position;
+            Vector3 localDir = transform.InverseTransformDirection(toPlayer.normalized);
+            targetYaw = Mathf.Clamp(Mathf.Atan2(localDir.x, Mathf.Max(0.25f, localDir.z)) * Mathf.Rad2Deg, -35f, 35f);
+            targetPitch = 2f;
+        }
+        else if (!isMovingThisFrame)
+        {
+            targetYaw = Mathf.Sin(idleCycle * 0.42f) * 11f;
+            targetPitch = Mathf.Sin(idleCycle * 0.28f) * 2.5f;
+        }
+        currentHeadYaw   = Mathf.Lerp(currentHeadYaw,   targetYaw,   dt * 5f);
+        currentHeadPitch = Mathf.Lerp(currentHeadPitch, targetPitch, dt * 5f);
+        if (bHead != null && (Mathf.Abs(currentHeadYaw) > 0.05f || Mathf.Abs(currentHeadPitch) > 0.05f))
+        {
+            RotateBoneAroundWorldAxis(bHead, currentHeadYaw, upAxis);
+            RotateBoneAroundWorldAxis(bHead, currentHeadPitch, rightAxis);
+        }
+
+        // 5. Tongkat jalan / mistis tetap tegak alami mengikuti genggaman tangan kanan
+        if (walkingStaff != null)
+        {
+            if (bHandR != null)
+            {
+                Vector3 handLocal = transform.InverseTransformPoint(bHandR.position);
+                float liftY = walkBlend > 0.01f ? Mathf.Max(0f, Mathf.Sin(walkCycle)) * 0.07f * walkBlend : 0f;
+                walkingStaff.localPosition = new Vector3(
+                    handLocal.x + 0.04f,
+                    liftY,
+                    handLocal.z + 0.05f);
+            }
+            else if (hasStaffBasePos)
+            {
+                walkingStaff.localPosition = staffBaseLocalPos;
+            }
+            walkingStaff.localRotation = Quaternion.Euler(walkBlend > 0.01f ? -Mathf.Sin(walkCycle) * 5f * walkBlend : 0f, 0f, 0f);
+        }
+    }
+
+    static void RotateBoneAroundWorldAxis(Transform bone, float angleDeg, Vector3 worldAxis)
+    {
+        if (bone == null || Mathf.Abs(angleDeg) < 0.001f) return;
+        bone.rotation = Quaternion.AngleAxis(angleDeg, worldAxis) * bone.rotation;
     }
 
     void CheckPlayerProximity()
@@ -212,13 +414,15 @@ public class NpcMover : MonoBehaviour
     void ClampToGround()
     {
         // Pastikan NPC tidak pernah melayang dan berdiri kokoh di atas tanah.
-        // Abaikan collider milik NPC itu sendiri agar tidak terangkat/melayang.
-        RaycastHit[] hits = Physics.RaycastAll(transform.position + Vector3.up * 2f, Vector3.down, 6f);
+        // Abaikan collider milik NPC sendiri, NPC lain, Player, maupun trigger collider.
+        RaycastHit[] hits = Physics.RaycastAll(transform.position + Vector3.up * 2f, Vector3.down, 6f, ~0, QueryTriggerInteraction.Ignore);
         System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
         foreach (var hit in hits)
         {
             if (hit.transform.IsChildOf(transform) || hit.transform == transform)
+                continue;
+            if (hit.collider != null && (hit.collider.CompareTag("NPC") || hit.collider.CompareTag("Player")))
                 continue;
 
             Vector3 p = transform.position;

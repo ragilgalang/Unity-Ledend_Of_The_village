@@ -10,6 +10,8 @@ public static partial class SceneSetupTool
     // ─────────────────────────────────────────────────────────────────────
     static void SetupNPCs()
     {
+        Eldara.EditorTools.UnifiedVillagerSetupTool.EnsureRegistered();
+
         GameObject npcRoot = GameObject.Find("--- NPCs ---");
         if (npcRoot) Object.DestroyImmediate(npcRoot);
         npcRoot = new GameObject("--- NPCs ---");

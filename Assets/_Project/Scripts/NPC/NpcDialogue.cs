@@ -10,10 +10,14 @@ public class NpcDialogue : Interactable
 
     public override void Interact(PlayerController player)
     {
+        if (DialogueManager.Instance == null) return;
         DialogueManager.Instance.Play(dialogue, () =>
         {
-            QuestManager.Instance.Report(QuestObjective.Type.Talk, npcId);
-            if (questOnFinish) QuestManager.Instance.StartQuest(questOnFinish);
+            if (QuestManager.Instance != null)
+            {
+                QuestManager.Instance.Report(QuestObjective.Type.Talk, npcId);
+                if (questOnFinish) QuestManager.Instance.StartQuest(questOnFinish);
+            }
         });
     }
 }

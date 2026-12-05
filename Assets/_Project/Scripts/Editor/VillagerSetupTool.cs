@@ -138,18 +138,106 @@ namespace Eldara.EditorTools
         }
 
         /// <summary>
-        /// Dipanggil dari SceneSetupTool agar 4 Warga Desa Peasant Nolant selalu ikut dipasang saat Setup Prototype Scene.
+        /// Dipanggil dari SceneSetupTool agar 4 Warga Desa patroli selalu hadir menggunakan model Villager Realistis terpadu.
         /// </summary>
         public static void SpawnPeasantVillagersInActiveScene(bool saveScene = false)
         {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
-            var mat = AssetDatabase.LoadAssetAtPath<Material>(PeasantTextureGenerator.MaterialPath);
-            if (prefab == null)
+            UnifiedVillagerSetupTool.EnsureRegistered();
+            SpawnUnifiedTownsfolkInScene(saveScene);
+        }
+
+        private static void SpawnUnifiedTownsfolkInScene(bool saveScene)
+        {
+            var scene = EditorSceneManager.GetActiveScene();
+            if (!scene.isLoaded || scene.name == "MainMenu") return;
+
+            var npcRoot = GameObject.Find("--- NPCs ---");
+            if (!npcRoot) npcRoot = new GameObject("--- NPCs ---");
+
+            var villagerData = new (string name, ProceduralNpcBuilder.NpcStyle style, Vector3 pos, float yaw, string dialog, Vector3[] waypoints)[]
             {
-                IntegrateVillagers();
-                return;
+                (
+                    "NPC_Warga_Nolant_Ladang",
+                    ProceduralNpcBuilder.NpcStyle.Farmer,
+                    new Vector3(-13.5f, 0.14f, 2.5f),
+                    110f,
+                    "Panen gandum tahun ini cukup melimpah berkat tanah subur Eldara! Tapi kami harus bergegas memasukkan karung ke lumbung sebelum malam tiba.",
+                    new Vector3[] {
+                        new Vector3(-13.5f, 0.14f,  2.5f),
+                        new Vector3(-18.0f, 0.14f,  6.0f),
+                        new Vector3(-11.0f, 0.14f,  9.5f),
+                        new Vector3(-13.5f, 0.14f,  2.5f)
+                    }
+                ),
+                (
+                    "NPC_Warga_Nolant_Plaza",
+                    ProceduralNpcBuilder.NpcStyle.Woman,
+                    new Vector3(4.5f, 0.05f, 5.5f),
+                    220f,
+                    "Alun-alun desa terasa begitu damai di siang hari. Konon sumur batu di tengah plaza ini dibangun oleh pendiri pertama Eldara ratusan tahun lalu.",
+                    new Vector3[] {
+                        new Vector3( 4.5f, 0.05f,  5.5f),
+                        new Vector3( 6.5f, 0.05f, -3.0f),
+                        new Vector3(-3.5f, 0.05f, -4.5f),
+                        new Vector3(-5.5f, 0.05f,  3.5f),
+                        new Vector3( 4.5f, 0.05f,  5.5f)
+                    }
+                ),
+                (
+                    "NPC_Warga_Nolant_GerbangSelatan",
+                    ProceduralNpcBuilder.NpcStyle.Guard,
+                    new Vector3(-4.0f, 0.05f, -32.0f),
+                    15f,
+                    "Aku sedang memeriksa pasak pagar kayu di batas selatan. Penjaga gerbang bilang gerbang portal goblin di seberang jurang mulai bergejolak!",
+                    new Vector3[] {
+                        new Vector3(-4.0f, 0.05f, -32.0f),
+                        new Vector3( 4.0f, 0.05f, -32.0f),
+                        new Vector3( 0.0f, 0.05f, -24.0f),
+                        new Vector3(-4.0f, 0.05f, -32.0f)
+                    }
+                ),
+                (
+                    "NPC_Warga_Nolant_PenebangRimba",
+                    ProceduralNpcBuilder.NpcStyle.Woodcutter,
+                    new Vector3(18.0f, 0.05f, 16.5f),
+                    200f,
+                    "Salam kawan! Jika kamu perlu balok kayu untuk memperkuat barikade menara, jangan ragu mengambil sisa tebangan kami.",
+                    new Vector3[] {
+                        new Vector3( 18.0f, 0.05f, 16.5f),
+                        new Vector3( 24.0f, 0.05f,  8.0f),
+                        new Vector3( 15.0f, 0.05f,  4.5f),
+                        new Vector3( 18.0f, 0.05f, 16.5f)
+                    }
+                )
+            };
+
+            foreach (var (vName, style, pos, yaw, dialog, waypoints) in villagerData)
+            {
+                var existing = npcRoot.transform.Find(vName);
+                if (existing != null) Object.DestroyImmediate(existing.gameObject);
+
+                var go = ProceduralNpcBuilder.BuildNpc(style, pos, Quaternion.Euler(0f, yaw, 0f), npcRoot.transform, vName);
+                if (go == null) continue;
+
+                var mover = go.GetComponent<NpcMover>();
+                if (mover != null)
+                {
+                    mover.waypoints = new List<Vector3>(waypoints);
+                    mover.moveSpeed = 1.25f;
+                    mover.waitTimeAtWaypoint = Random.Range(3f, 5f);
+                }
+
+                var dlg = go.GetComponent<NpcDialogue>();
+                if (dlg != null)
+                {
+                    dlg.prompt = "Tekan E untuk berbicara";
+                    dlg.dialogue = CreateDialogueAsset(vName, dialog);
+                }
             }
-            SpawnVillagersInScene(prefab, mat, saveScene);
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            if (saveScene) EditorSceneManager.SaveScene(scene);
+            Debug.Log($"<color=#00FF88>✓ 4 Warga Desa patroli (Model Realistis Terpadu) berhasil ditempatkan di {scene.name}!</color>");
         }
 
         private static void CleanUpStrayVillagers()

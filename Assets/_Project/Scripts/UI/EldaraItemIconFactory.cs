@@ -1,0 +1,1269 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+
+/// <summary>
+/// Generator ikon item 128x128 & sprite UI membulat (anti-aliased SDF, 100% halus tidak kotak-kotak)
+/// untuk Hotbar RPG, XP Bar, dan Tas Petualang Desa Eldara.
+/// Seluruh sprite di-cache otomatis di memori tanpa memerlukan asset gambar eksternal.
+/// </summary>
+public static class EldaraItemIconFactory
+{
+    private static readonly Dictionary<string, Sprite> iconCache = new Dictionary<string, Sprite>();
+    private static readonly Dictionary<string, Sprite> uiSpriteCache = new Dictionary<string, Sprite>();
+
+    private static TMP_FontAsset cachedTmpFont;
+    private static Material cachedShadowMat;
+    private static Material cachedOutlineMat;
+
+    /// <summary>Font SDF TextMeshPro tajam (vector anti-aliased di segala resolusi & skala Game View).</summary>
+    public static TMP_FontAsset GetCrispFont()
+    {
+        if (cachedTmpFont != null) return cachedTmpFont;
+        cachedTmpFont = TMP_Settings.defaultFontAsset;
+        if (cachedTmpFont == null)
+            cachedTmpFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+        return cachedTmpFont;
+    }
+
+    /// <summary>Material preset SDF Drop Shadow bawaan TMP agar bayangan huruf tetap tajam tanpa buram.</summary>
+    public static Material GetCrispShadowMaterial()
+    {
+        if (cachedShadowMat != null) return cachedShadowMat;
+        cachedShadowMat = Resources.Load<Material>("Fonts & Materials/LiberationSans SDF - Drop Shadow");
+        return cachedShadowMat;
+    }
+
+    /// <summary>Material preset SDF Outline bawaan TMP untuk angka Level & jumlah stack Hotbar/Tas.</summary>
+    public static Material GetCrispOutlineMaterial()
+    {
+        if (cachedOutlineMat != null) return cachedOutlineMat;
+        cachedOutlineMat = Resources.Load<Material>("Fonts & Materials/LiberationSans SDF - Outline");
+        return cachedOutlineMat;
+    }
+
+    /// <summary>Helper cepat menerapkan font SDF tajam + material shadow/outline ke TextMeshProUGUI.</summary>
+    public static void ApplyCrispStyle(TextMeshProUGUI tmp, bool useShadow = true, bool useOutline = false)
+    {
+        if (tmp == null) return;
+        var font = GetCrispFont();
+        if (font != null) tmp.font = font;
+        if (useOutline)
+        {
+            var mat = GetCrispOutlineMaterial();
+            if (mat != null) tmp.fontSharedMaterial = mat;
+        }
+        else if (useShadow)
+        {
+            var mat = GetCrispShadowMaterial();
+            if (mat != null) tmp.fontSharedMaterial = mat;
+        }
+        tmp.extraPadding = true;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    //  1. SPRITE UI MEMBULAT (9-SLICE ROUNDED GLASS / CAPSULE / FRAME)
+    // ─────────────────────────────────────────────────────────────────────────
+    public static Sprite GetRoundedPanelSprite(int radiusPx = 18, bool withTopGloss = true, bool withBorder = true, Color? borderCol = null)
+    {
+        Color bCol = borderCol ?? new Color(0.92f, 0.78f, 0.44f, 0.75f);
+        string key = $"Panel_{radiusPx}_{withTopGloss}_{withBorder}_{ColorUtility.ToHtmlStringRGBA(bCol)}";
+        if (uiSpriteCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int size = 96;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] px = new Color[size * size];
+
+        float half = size * 0.5f;
+        float r = Mathf.Clamp(radiusPx, 4f, half - 4f);
+        float borderW = withBorder ? 2.4f : 0f;
+
+        for (int y = 0; y < size; y++)
+        {
+            float fy = (y + 0.5f) / size; // 0 bawah .. 1 atas
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2(x + 0.5f - half, y + 0.5f - half);
+                float d = SdRoundBox(p, new Vector2(half - 1.5f, half - 1.5f), r);
+                float alpha = SmoothStep(1.0f, -1.0f, d);
+                if (alpha <= 0.001f)
+                {
+                    px[y * size + x] = Color.clear;
+                    continue;
+                }
+
+                // Gradien halus kaca gelap elegan (terang lembut di atas, pekat di bawah)
+                float vGrad = Mathf.Lerp(0.84f, 1.08f, fy);
+                Color col = new Color(vGrad, vGrad, vGrad, alpha);
+
+                if (withTopGloss && fy > 0.56f)
+                {
+                    float g = Mathf.Clamp01((fy - 0.56f) / 0.44f);
+                    col.r = Mathf.Clamp01(col.r + g * 0.14f);
+                    col.g = Mathf.Clamp01(col.g + g * 0.14f);
+                    col.b = Mathf.Clamp01(col.b + g * 0.16f);
+                }
+
+                if (withBorder)
+                {
+                    float bMask = SmoothStep(-borderW - 0.8f, -borderW + 0.8f, d);
+                    col = Color.Lerp(col, new Color(bCol.r, bCol.g, bCol.b, bCol.a * alpha), bMask * bCol.a);
+                    col.a = alpha;
+                }
+
+                px[y * size + x] = col;
+            }
+        }
+
+        tex.SetPixels(px);
+        tex.Apply();
+        int b = Mathf.Clamp(radiusPx + 4, 8, size / 2 - 4);
+        var sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+        uiSpriteCache[key] = sp;
+        return sp;
+    }
+
+    public static Sprite GetSelectionFrameSprite(int radiusPx = 15)
+    {
+        string key = $"SelFrame_{radiusPx}";
+        if (uiSpriteCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int size = 96;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] px = new Color[size * size];
+
+        float half = size * 0.5f;
+        float r = Mathf.Clamp(radiusPx, 6f, half - 4f);
+        Color outerGold = new Color(1.00f, 0.91f, 0.62f, 1f);
+        Color innerIvory = new Color(1.00f, 0.99f, 0.92f, 1f);
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2(x + 0.5f - half, y + 0.5f - half);
+                float d = SdRoundBox(p, new Vector2(half - 3.5f, half - 3.5f), r);
+
+                // Cahaya halo lembut di tepi luar + bingkai ganda mengkilap
+                float halo = SmoothStep(4.5f, -0.5f, d) * SmoothStep(-6.0f, 0.0f, d) * 0.42f;
+                float ringOuter = SmoothStep(1.2f, -0.5f, Mathf.Abs(d + 1.8f) - 1.8f);
+                float ringInner = SmoothStep(0.9f, -0.4f, Mathf.Abs(d + 4.4f) - 0.75f);
+
+                Color c = new Color(outerGold.r, outerGold.g, outerGold.b, halo);
+                if (ringOuter > 0.001f)
+                    c = BlendOver(c, new Color(outerGold.r, outerGold.g, outerGold.b, ringOuter));
+                if (ringInner > 0.001f)
+                    c = BlendOver(c, new Color(innerIvory.r, innerIvory.g, innerIvory.b, ringInner * 0.92f));
+
+                px[y * size + x] = c;
+            }
+        }
+
+        tex.SetPixels(px);
+        tex.Apply();
+        int b = Mathf.Clamp(radiusPx + 6, 12, size / 2 - 4);
+        var sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+        uiSpriteCache[key] = sp;
+        return sp;
+    }
+
+    public static Sprite GetCapsuleSprite()
+    {
+        const string key = "CapsuleSmooth";
+        if (uiSpriteCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int w = 96;
+        const int h = 32;
+        var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] px = new Color[w * h];
+
+        float hw = w * 0.5f;
+        float hh = h * 0.5f;
+        float r = hh - 1.5f;
+
+        for (int y = 0; y < h; y++)
+        {
+            float fy = (y + 0.5f) / h;
+            for (int x = 0; x < w; x++)
+            {
+                Vector2 p = new Vector2(x + 0.5f - hw, y + 0.5f - hh);
+                float d = SdRoundBox(p, new Vector2(hw - 1.5f, hh - 1.5f), r);
+                float a = SmoothStep(1.0f, -1.0f, d);
+                if (a <= 0.001f)
+                {
+                    px[y * w + x] = Color.clear;
+                    continue;
+                }
+                float sheen = Mathf.Lerp(0.82f, 1.15f, fy) + (fy > 0.58f ? (fy - 0.58f) * 0.42f : 0f);
+                sheen = Mathf.Clamp01(sheen);
+                px[y * w + x] = new Color(sheen, sheen, sheen, a);
+            }
+        }
+
+        tex.SetPixels(px);
+        tex.Apply();
+        var sp = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(15, 10, 15, 10));
+        uiSpriteCache[key] = sp;
+        return sp;
+    }
+
+    public static Sprite GetCircleSprite()
+    {
+        const string key = "SoftCircle";
+        if (uiSpriteCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int s = 48;
+        var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] px = new Color[s * s];
+        float h = s * 0.5f;
+        for (int y = 0; y < s; y++)
+        {
+            for (int x = 0; x < s; x++)
+            {
+                float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(h, h)) - (h - 2f);
+                float a = SmoothStep(1.2f, -1.0f, d);
+                px[y * s + x] = new Color(1f, 1f, 1f, a);
+            }
+        }
+        tex.SetPixels(px);
+        tex.Apply();
+        var sp = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
+        uiSpriteCache[key] = sp;
+        return sp;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    //  1B. IKON STATUS HUD REALISTIS (128x128 HATI RUBI & PAHA PANGGANG HUNGER)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Ikon Hati HP 128x128 anti-aliased berkilau (state: 0 = Kosong, 1 = Setengah, 2 = Penuh).
+    /// </summary>
+    public static Sprite GetHeartIcon(int state)
+    {
+        int clamped = Mathf.Clamp(state, 0, 2);
+        string key = "HudHeart_" + clamped;
+        if (uiSpriteCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int s = 128;
+        var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] buf = new Color[s * s];
+
+        float aa = 2.6f / s;
+        const float outlineW = 0.088f;
+
+        Color rimCol      = new Color(0.12f, 0.03f, 0.05f, 0.96f);
+        Color emptyTop    = new Color(0.20f, 0.14f, 0.17f, 0.80f);
+        Color emptyBot    = new Color(0.09f, 0.06f, 0.08f, 0.84f);
+        Color rubyLight   = new Color(1.00f, 0.30f, 0.36f, 1.00f);
+        Color rubyMid     = new Color(0.86f, 0.10f, 0.18f, 1.00f);
+        Color rubyDark    = new Color(0.50f, 0.04f, 0.09f, 1.00f);
+        Color specCol     = new Color(1.00f, 0.86f, 0.90f, 0.86f);
+
+        for (int y = 0; y < s; y++)
+        {
+            float ny = ((y + 0.5f) / s) * 2f - 1f;
+            for (int x = 0; x < s; x++)
+            {
+                float nx = ((x + 0.5f) / s) * 2f - 1f;
+
+                // Bayangan lembut di bawah hati
+                float dShadow = SdHeartNormalized(new Vector2(nx, ny + 0.08f));
+                Color c = Color.clear;
+                if (dShadow < outlineW + 0.10f)
+                {
+                    float shA = SmoothStep(outlineW + 0.10f, -0.02f, dShadow) * 0.42f;
+                    c = new Color(0.02f, 0.01f, 0.02f, shA);
+                }
+
+                float d = SdHeartNormalized(new Vector2(nx, ny));
+                float outerMask = SmoothStep(outlineW + aa, outlineW - aa, d);
+                if (outerMask > 0.001f)
+                {
+                    c = BlendOver(c, new Color(rimCol.r, rimCol.g, rimCol.b, rimCol.a * outerMask));
+                }
+
+                float innerMask = SmoothStep(aa, -aa, d);
+                if (innerMask > 0.001f)
+                {
+                    // Kiri ke kanan: penuh jika state==2, separuh kiri jika state==1
+                    float fillRatio = clamped == 2 ? 1f : (clamped == 0 ? 0f : SmoothStep(0.018f, -0.018f, nx));
+
+                    // Isi kosong (kaca gelap lembut)
+                    float eGrad = Mathf.Clamp01((ny + 0.72f) / 1.44f);
+                    Color emptyFill = Color.Lerp(emptyBot, emptyTop, eGrad);
+                    float eRim = SmoothStep(-0.09f, -0.01f, d) * 0.20f;
+                    emptyFill = new Color(emptyFill.r + eRim, emptyFill.g + eRim * 0.7f, emptyFill.b + eRim * 0.8f, emptyFill.a);
+
+                    // Isi rubi penuh berkilau
+                    float gLight = Mathf.Clamp01(0.55f + (-nx * 0.36f + ny * 0.62f));
+                    Color fullFill = gLight > 0.55f
+                        ? Color.Lerp(rubyMid, rubyLight, (gLight - 0.55f) / 0.45f)
+                        : Color.Lerp(rubyDark, rubyMid, gLight / 0.55f);
+
+                    // Kilau pinggir dalam halus (velvet bevel)
+                    float innerBevel = SmoothStep(-0.10f, -0.015f, d) * Mathf.Clamp01(ny * 0.8f + 0.5f) * 0.26f;
+                    fullFill = new Color(
+                        Mathf.Clamp01(fullFill.r + innerBevel),
+                        Mathf.Clamp01(fullFill.g + innerBevel * 0.42f),
+                        Mathf.Clamp01(fullFill.b + innerBevel * 0.48f),
+                        1f);
+
+                    // Sorotan kaca glossy pada cuping kiri atas
+                    float sp1 = SdRotatedEllipse(new Vector2(nx, ny) - new Vector2(-0.34f, 0.30f), new Vector2(0.18f, 0.10f), 0.52f);
+                    float sp1A = SmoothStep(0.04f, -0.03f, sp1) * 0.82f;
+                    float sp2 = Vector2.Distance(new Vector2(nx, ny), new Vector2(-0.46f, 0.11f)) - 0.055f;
+                    float sp2A = SmoothStep(0.03f, -0.02f, sp2) * 0.55f;
+                    float specA = Mathf.Clamp01(sp1A + sp2A);
+                    if (specA > 0.001f)
+                        fullFill = BlendOver(fullFill, new Color(specCol.r, specCol.g, specCol.b, specCol.a * specA));
+
+                    Color fill = Color.Lerp(emptyFill, fullFill, fillRatio);
+                    fill.a *= innerMask;
+                    c = BlendOver(c, fill);
+                }
+
+                buf[y * s + x] = c;
+            }
+        }
+
+        tex.SetPixels(buf);
+        tex.Apply();
+        var sp = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
+        uiSpriteCache[key] = sp;
+        return sp;
+    }
+
+    /// <summary>
+    /// Ikon Kelaparan (Paha Panggang / Hunger Drumstick) 128x128 anti-aliased realistis
+    /// (state: 0 = Kosong, 1 = Setengah kanan terisi, 2 = Penuh).
+    /// </summary>
+    public static Sprite GetHungerIcon(int state)
+    {
+        int clamped = Mathf.Clamp(state, 0, 2);
+        string key = "HudHunger_" + clamped;
+        if (uiSpriteCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int s = 128;
+        var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] buf = new Color[s * s];
+
+        float aa = 2.6f / s;
+        const float outlineW = 0.088f;
+
+        Color rimCol      = new Color(0.11f, 0.05f, 0.03f, 0.96f);
+        Color emptyMeat   = new Color(0.17f, 0.13f, 0.11f, 0.80f);
+        Color emptyBone   = new Color(0.24f, 0.21f, 0.19f, 0.82f);
+        Color meatLight   = new Color(0.95f, 0.58f, 0.24f, 1.00f);
+        Color meatMid     = new Color(0.75f, 0.33f, 0.12f, 1.00f);
+        Color meatDark    = new Color(0.42f, 0.15f, 0.05f, 1.00f);
+        Color boneLight   = new Color(0.97f, 0.94f, 0.88f, 1.00f);
+        Color boneDark    = new Color(0.76f, 0.70f, 0.62f, 1.00f);
+        Color glazeSpec   = new Color(1.00f, 0.88f, 0.68f, 0.80f);
+
+        for (int y = 0; y < s; y++)
+        {
+            float ny = ((y + 0.5f) / s) * 2f - 1f;
+            for (int x = 0; x < s; x++)
+            {
+                float nx = ((x + 0.5f) / s) * 2f - 1f;
+                Vector2 p = new Vector2(nx, ny);
+
+                // Bayangan lembut di bawah ikon
+                EvaluateDrumstickSdf(p + new Vector2(0f, 0.08f), out float shMeat, out float shBone);
+                float dShadow = Mathf.Min(shMeat, shBone);
+                Color c = Color.clear;
+                if (dShadow < outlineW + 0.10f)
+                {
+                    float shA = SmoothStep(outlineW + 0.10f, -0.02f, dShadow) * 0.42f;
+                    c = new Color(0.02f, 0.01f, 0.01f, shA);
+                }
+
+                EvaluateDrumstickSdf(p, out float dMeat, out float dBone);
+                float dUnion = Mathf.Min(dMeat, dBone);
+
+                // Garis tepi espresso gelap mengitari daging & tulang
+                float outerMask = SmoothStep(outlineW + aa, outlineW - aa, dUnion);
+                if (outerMask > 0.001f)
+                {
+                    c = BlendOver(c, new Color(rimCol.r, rimCol.g, rimCol.b, rimCol.a * outerMask));
+                }
+
+                // Bar kelaparan kanan atas mengosong dari kiri ke kanan -> setengah terisi di sisi kanan (nx >= 0)
+                float fillRatio = clamped == 2 ? 1f : (clamped == 0 ? 0f : SmoothStep(-0.018f, 0.018f, nx));
+
+                // 1. Tulang gading di kanan bawah
+                float boneMask = SmoothStep(aa, -aa, dBone);
+                if (boneMask > 0.001f)
+                {
+                    float bShade = Mathf.Clamp01(0.55f + (-nx * 0.4f + ny * 0.5f));
+                    Color fullB = Color.Lerp(boneDark, boneLight, bShade);
+                    Color bCol = Color.Lerp(emptyBone, fullB, fillRatio);
+                    bCol.a *= boneMask;
+                    c = BlendOver(c, bCol);
+                }
+
+                // 2. Daging panggang bulat mengilap di kiri atas (menindih pangkal tulang)
+                float meatRim = SmoothStep(0.032f + aa, 0.032f - aa, dMeat);
+                if (meatRim > 0.001f && dBone < 0.03f)
+                {
+                    // Garis tipis pemisah pangkal tulang dan daging
+                    c = BlendOver(c, new Color(rimCol.r, rimCol.g, rimCol.b, 0.55f * meatRim));
+                }
+
+                float meatMask = SmoothStep(aa, -aa, dMeat);
+                if (meatMask > 0.001f)
+                {
+                    float mShade = Mathf.Clamp01(0.52f + (-nx * 0.48f + ny * 0.58f));
+                    Color fullM = mShade > 0.55f
+                        ? Color.Lerp(meatMid, meatLight, (mShade - 0.55f) / 0.45f)
+                        : Color.Lerp(meatDark, meatMid, mShade / 0.55f);
+
+                    // Sorotan saus panggang glossy pada lengkung atas daging
+                    float gl = SdRotatedEllipse(p - new Vector2(-0.34f, 0.36f), new Vector2(0.20f, 0.075f), -0.78f);
+                    float glA = SmoothStep(0.04f, -0.03f, gl) * 0.72f;
+                    if (glA > 0.001f)
+                        fullM = BlendOver(fullM, new Color(glazeSpec.r, glazeSpec.g, glazeSpec.b, glazeSpec.a * glA));
+
+                    Color mCol = Color.Lerp(emptyMeat, fullM, fillRatio);
+                    mCol.a *= meatMask;
+                    c = BlendOver(c, mCol);
+                }
+
+                buf[y * s + x] = c;
+            }
+        }
+
+        tex.SetPixels(buf);
+        tex.Apply();
+        var sp = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
+        uiSpriteCache[key] = sp;
+        return sp;
+    }
+
+    /// <summary>
+    /// Ikon fase waktu 128x128 anti-aliased realistis untuk jam RPG (Day = Matahari, Dawn = Fajar, Dusk = Senja, Night = Bulan Sabit & Bintang).
+    /// </summary>
+    public static Sprite GetTimePhaseIcon(TimePhase phase)
+    {
+        string key = "HudPhase_" + phase;
+        if (uiSpriteCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int s = 128;
+        var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] buf = new Color[s * s];
+
+        float aa = 2.8f / s;
+
+        if (phase == TimePhase.Day)
+        {
+            // Matahari keemasan bercahaya dengan 8 sinar elegan meruncing halus
+            Color glowCol = new Color(1.00f, 0.86f, 0.36f, 0.52f);
+            Color rayCol  = new Color(1.00f, 0.88f, 0.42f, 0.96f);
+            Color sunTop  = new Color(1.00f, 0.97f, 0.72f, 1.00f);
+            Color sunMid  = new Color(1.00f, 0.80f, 0.24f, 1.00f);
+            Color sunBot  = new Color(0.94f, 0.56f, 0.12f, 1.00f);
+
+            for (int y = 0; y < s; y++)
+            {
+                float ny = ((y + 0.5f) / s) * 2f - 1f;
+                for (int x = 0; x < s; x++)
+                {
+                    float nx = ((x + 0.5f) / s) * 2f - 1f;
+                    Vector2 p = new Vector2(nx, ny);
+                    float r = p.magnitude;
+
+                    Color c = Color.clear;
+
+                    // Halo cahaya lembut matahari
+                    float halo = SmoothStep(0.95f, 0.25f, r);
+                    if (halo > 0.001f)
+                        c = new Color(glowCol.r, glowCol.g, glowCol.b, glowCol.a * halo * halo);
+
+                    // 8 sinar halus mengelilingi cakram matahari
+                    float ang = Mathf.Atan2(ny, nx);
+                    float sector = Mathf.Repeat(ang + Mathf.PI / 8f, Mathf.PI / 4f) - Mathf.PI / 8f;
+                    float rayLen = 0.86f;
+                    float rayHalfAng = Mathf.Lerp(0.16f, 0.015f, Mathf.Clamp01((r - 0.46f) / (rayLen - 0.46f)));
+                    if (r > 0.44f && r < rayLen + 0.05f)
+                    {
+                        float dAng = (Mathf.Abs(sector) - rayHalfAng) * r;
+                        float dTip = r - rayLen;
+                        float dRay = Mathf.Max(dAng, dTip);
+                        float rayMask = SmoothStep(aa * 1.4f, -aa * 1.4f, dRay) * SmoothStep(0.44f, 0.54f, r);
+                        if (rayMask > 0.001f)
+                        {
+                            float tipFade = Mathf.Lerp(1.0f, 0.78f, Mathf.Clamp01((r - 0.50f) / 0.36f));
+                            c = BlendOver(c, new Color(rayCol.r, rayCol.g, rayCol.b, rayCol.a * rayMask * tipFade));
+                        }
+                    }
+
+                    // Cakram inti matahari berkilau
+                    float dCore = r - 0.43f;
+                    float coreMask = SmoothStep(aa, -aa, dCore);
+                    if (coreMask > 0.001f)
+                    {
+                        float grad = Mathf.Clamp01(0.55f + (-nx * 0.35f + ny * 0.65f));
+                        Color core = grad > 0.55f
+                            ? Color.Lerp(sunMid, sunTop, (grad - 0.55f) / 0.45f)
+                            : Color.Lerp(sunBot, sunMid, grad / 0.55f);
+                        core.a = coreMask;
+                        c = BlendOver(c, core);
+                    }
+
+                    buf[y * s + x] = c;
+                }
+            }
+        }
+        else if (phase == TimePhase.Night)
+        {
+            // Bulan sabit perak-gading bercahaya + 3 bintang kilau 4 sudut
+            Color moonGlow = new Color(0.58f, 0.80f, 1.00f, 0.42f);
+            Color moonHi   = new Color(0.98f, 0.99f, 1.00f, 1.00f);
+            Color moonMid  = new Color(0.84f, 0.90f, 0.98f, 1.00f);
+            Color moonLow  = new Color(0.58f, 0.70f, 0.88f, 1.00f);
+            Color starCol  = new Color(1.00f, 0.96f, 0.78f, 1.00f);
+
+            Vector2 moonCenter = new Vector2(-0.08f, -0.02f);
+            Vector2 cutCenter  = new Vector2(0.24f, 0.16f);
+
+            for (int y = 0; y < s; y++)
+            {
+                float ny = ((y + 0.5f) / s) * 2f - 1f;
+                for (int x = 0; x < s; x++)
+                {
+                    float nx = ((x + 0.5f) / s) * 2f - 1f;
+                    Vector2 p = new Vector2(nx, ny);
+
+                    Color c = Color.clear;
+
+                    float dOuter = Vector2.Distance(p, moonCenter) - 0.62f;
+                    float dCut   = Vector2.Distance(p, cutCenter) - 0.52f;
+                    float dCrescent = Mathf.Max(dOuter, -dCut);
+
+                    // Halo cahaya bulan dingin
+                    float halo = SmoothStep(0.36f, -0.08f, dCrescent);
+                    if (halo > 0.001f)
+                        c = new Color(moonGlow.r, moonGlow.g, moonGlow.b, moonGlow.a * halo * halo);
+
+                    float mMask = SmoothStep(aa, -aa, dCrescent);
+                    if (mMask > 0.001f)
+                    {
+                        float shade = Mathf.Clamp01(0.52f + (-nx * 0.45f + ny * 0.45f));
+                        Color mc = shade > 0.55f
+                            ? Color.Lerp(moonMid, moonHi, (shade - 0.55f) / 0.45f)
+                            : Color.Lerp(moonLow, moonMid, shade / 0.55f);
+                        mc.a = mMask;
+                        c = BlendOver(c, mc);
+                    }
+
+                    // 3 bintang kilau lembut di rongga kanan atas bulan
+                    c = BlendOver(c, EvalStarSparkle(p, new Vector2(0.42f, 0.44f), 0.20f, starCol));
+                    c = BlendOver(c, EvalStarSparkle(p, new Vector2(0.60f, 0.10f), 0.13f, starCol));
+                    c = BlendOver(c, EvalStarSparkle(p, new Vector2(0.16f, 0.62f), 0.11f, starCol));
+
+                    buf[y * s + x] = c;
+                }
+            }
+        }
+        else
+        {
+            // Fajar (Dawn) atau Senja (Dusk): Matahari terbit/terbenam di atas garis cakrawala berkilau
+            bool isDawn = phase == TimePhase.Dawn;
+            Color glowCol    = isDawn ? new Color(1.00f, 0.78f, 0.48f, 0.55f) : new Color(1.00f, 0.45f, 0.24f, 0.58f);
+            Color sunTop     = isDawn ? new Color(1.00f, 0.95f, 0.76f, 1.00f) : new Color(1.00f, 0.76f, 0.36f, 1.00f);
+            Color sunBot     = isDawn ? new Color(1.00f, 0.60f, 0.34f, 1.00f) : new Color(0.88f, 0.24f, 0.16f, 1.00f);
+            Color horizonCol = isDawn ? new Color(0.98f, 0.80f, 0.56f, 0.95f) : new Color(0.95f, 0.52f, 0.34f, 0.95f);
+
+            const float horizonY = -0.22f;
+            Vector2 sunPos = new Vector2(0f, isDawn ? -0.14f : -0.20f);
+
+            for (int y = 0; y < s; y++)
+            {
+                float ny = ((y + 0.5f) / s) * 2f - 1f;
+                for (int x = 0; x < s; x++)
+                {
+                    float nx = ((x + 0.5f) / s) * 2f - 1f;
+                    Vector2 p = new Vector2(nx, ny);
+                    Color c = Color.clear;
+
+                    // Hanya bagian atas cakrawala yang memancarkan sinar matahari
+                    float aboveHorizon = SmoothStep(horizonY - aa, horizonY + aa, ny);
+                    if (aboveHorizon > 0.001f)
+                    {
+                        float r = Vector2.Distance(p, sunPos);
+                        float halo = SmoothStep(0.96f, 0.24f, r) * aboveHorizon;
+                        if (halo > 0.001f)
+                            c = new Color(glowCol.r, glowCol.g, glowCol.b, glowCol.a * halo * halo);
+
+                        // Sinar kipas lembut ke atas
+                        float ang = Mathf.Atan2(ny - sunPos.y, nx - sunPos.x);
+                        if (ang > 0.10f && ang < Mathf.PI - 0.10f && r > 0.44f && r < 0.88f)
+                        {
+                            float sector = Mathf.Repeat(ang, Mathf.PI / 5f) - Mathf.PI / 10f;
+                            float dAng = (Mathf.Abs(sector) - 0.06f) * r;
+                            float rayM = SmoothStep(aa * 1.5f, -aa * 1.5f, dAng) * SmoothStep(0.88f, 0.58f, r) * aboveHorizon;
+                            if (rayM > 0.001f)
+                                c = BlendOver(c, new Color(sunTop.r, sunTop.g, sunTop.b, 0.72f * rayM));
+                        }
+
+                        // Setengah cakram matahari di cakrawala
+                        float dSun = r - 0.46f;
+                        float sMask = SmoothStep(aa, -aa, dSun) * aboveHorizon;
+                        if (sMask > 0.001f)
+                        {
+                            float u = Mathf.Clamp01((ny - horizonY) / 0.50f);
+                            Color sc = Color.Lerp(sunBot, sunTop, u);
+                            sc.a = sMask;
+                            c = BlendOver(c, sc);
+                        }
+                    }
+
+                    // Garis cakrawala berkilau + pantulan lembut di bawah
+                    float dBar = SdRoundBox(p - new Vector2(0f, horizonY - 0.04f), new Vector2(0.76f, 0.045f), 0.04f);
+                    float barM = SmoothStep(aa, -aa, dBar);
+                    if (barM > 0.001f)
+                        c = BlendOver(c, new Color(horizonCol.r, horizonCol.g, horizonCol.b, horizonCol.a * barM));
+
+                    float dSub = SdRoundBox(p - new Vector2(0f, horizonY - 0.20f), new Vector2(0.46f, 0.032f), 0.03f);
+                    float subM = SmoothStep(aa, -aa, dSub);
+                    if (subM > 0.001f)
+                        c = BlendOver(c, new Color(horizonCol.r, horizonCol.g, horizonCol.b, 0.58f * subM));
+
+                    buf[y * s + x] = c;
+                }
+            }
+        }
+
+        tex.SetPixels(buf);
+        tex.Apply();
+        var sp = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
+        uiSpriteCache[key] = sp;
+        return sp;
+    }
+
+    private static Color EvalStarSparkle(Vector2 p, Vector2 center, float size, Color col)
+    {
+        Vector2 d = new Vector2(Mathf.Abs(p.x - center.x), Mathf.Abs(p.y - center.y));
+        float cross = Mathf.Min(
+            Mathf.Max(d.x / (size * 0.24f), d.y / size),
+            Mathf.Max(d.x / size, d.y / (size * 0.24f)));
+        float radial = d.magnitude / (size * 0.42f);
+        float shape = Mathf.Min(cross, radial);
+        float a = SmoothStep(1.05f, 0.25f, shape);
+        return a > 0.001f ? new Color(col.r, col.g, col.b, col.a * a) : Color.clear;
+    }
+
+    private static float SdHeartNormalized(Vector2 p)
+    {
+        Vector2 q = new Vector2(Mathf.Abs(p.x) * 0.78f, (p.y + 0.70f) * 0.78f);
+        float d;
+        if (q.y + q.x > 1.0f)
+        {
+            Vector2 c = q - new Vector2(0.25f, 0.75f);
+            d = Mathf.Sqrt(c.x * c.x + c.y * c.y) - 0.35355339f;
+        }
+        else
+        {
+            Vector2 a = q - new Vector2(0f, 1.0f);
+            Vector2 b = q - 0.5f * Mathf.Max(q.x + q.y, 0f) * Vector2.one;
+            d = Mathf.Sqrt(Mathf.Min(a.x * a.x + a.y * a.y, b.x * b.x + b.y * b.y)) * Mathf.Sign(q.x - q.y);
+        }
+        return d / 0.78f;
+    }
+
+    private static void EvaluateDrumstickSdf(Vector2 p, out float dMeat, out float dBone)
+    {
+        // Batang tulang + dua bonggol tulang bulat di ujung kanan bawah
+        float shaft = SdSegment(p, new Vector2(-0.02f, 0.02f), new Vector2(0.49f, -0.49f)) - 0.105f;
+        float knob1 = Vector2.Distance(p, new Vector2(0.57f, -0.39f)) - 0.145f;
+        float knob2 = Vector2.Distance(p, new Vector2(0.39f, -0.57f)) - 0.145f;
+        dBone = SmoothMin(shaft, Mathf.Min(knob1, knob2), 0.055f);
+
+        // Badan paha daging panggang montok di kiri atas meruncing halus ke arah tulang
+        float bulb = SdRotatedEllipse(p - new Vector2(-0.25f, 0.25f), new Vector2(0.47f, 0.35f), -0.785398f);
+        float neck = Vector2.Distance(p, new Vector2(0.05f, -0.05f)) - 0.20f;
+        dMeat = SmoothMin(bulb, neck, 0.15f);
+    }
+
+    private static float SdSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 pa = p - a, ba = b - a;
+        float h = Mathf.Clamp01(Vector2.Dot(pa, ba) / Mathf.Max(0.0001f, Vector2.Dot(ba, ba)));
+        return (pa - ba * h).magnitude;
+    }
+
+    private static float SdRotatedEllipse(Vector2 p, Vector2 radii, float angleRad)
+    {
+        float c = Mathf.Cos(-angleRad), s = Mathf.Sin(-angleRad);
+        Vector2 r = new Vector2(p.x * c - p.y * s, p.x * s + p.y * c);
+        Vector2 q = new Vector2(r.x / Mathf.Max(0.001f, radii.x), r.y / Mathf.Max(0.001f, radii.y));
+        float len = q.magnitude;
+        if (len <= 0.0001f) return -Mathf.Min(radii.x, radii.y);
+        return (len - 1f) * Mathf.Min(radii.x, radii.y);
+    }
+
+    private static float SmoothMin(float a, float b, float k)
+    {
+        float h = Mathf.Clamp(0.5f + 0.5f * (b - a) / Mathf.Max(0.0001f, k), 0f, 1f);
+        return Mathf.Lerp(b, a, h) - k * h * (1f - h);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    //  2. IKON ITEM 128x128 ANTI-ALIASED REALISTIS (TIDAK KOTAK-KOTAK!)
+    // ─────────────────────────────────────────────────────────────────────────
+    public static Sprite GetItemIcon(string id, Color fallbackColor)
+    {
+        string key = string.IsNullOrEmpty(id) ? "generic_" + ColorUtility.ToHtmlStringRGB(fallbackColor) : id.ToLowerInvariant();
+        if (iconCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int size = 128;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] buf = new Color[size * size];
+
+        // Render ilustrasi vektor halus berdasarkan ID item
+        switch (key)
+        {
+            case "torch":            DrawTorch(buf, size); break;
+            case "sword_iron":       DrawSword(buf, size, new Color(0.84f, 0.89f, 0.96f), new Color(0.92f, 0.72f, 0.24f)); break;
+            case "pickaxe_iron":     DrawPickaxe(buf, size, new Color(0.82f, 0.87f, 0.93f), new Color(0.46f, 0.52f, 0.60f)); break;
+            case "pickaxe_crystal":  DrawPickaxe(buf, size, new Color(0.32f, 0.94f, 0.92f), new Color(0.12f, 0.58f, 0.68f)); break;
+            case "axe_iron":         DrawAxe(buf, size); break;
+            case "hoe_iron":         DrawHoe(buf, size); break;
+            case "bow_hunter":       DrawBow(buf, size); break;
+            case "arrow":            DrawArrow(buf, size); break;
+            case "wheat_seeds":      DrawWheatSeeds(buf, size); break;
+            case "apple":            DrawApple(buf, size); break;
+            case "gold_ingot":       DrawGoldIngot(buf, size); break;
+            case "wood":             DrawWoodLogs(buf, size); break;
+            case "stone":            DrawStoneCluster(buf, size, false); break;
+            case "iron_ore":         DrawStoneCluster(buf, size, true); break;
+            case "wheat":            DrawWheatSheaf(buf, size); break;
+            case "bread":            DrawBreadLoaf(buf, size); break;
+            case "fish":             DrawRiverFish(buf, size); break;
+            case "rare_herb":        DrawHerbLeaves(buf, size); break;
+            case "health_potion":    DrawPotionFlask(buf, size); break;
+            case "water_bucket":     DrawWaterBucket(buf, size); break;
+            case "goblin_tooth":     DrawGoblinTooth(buf, size); break;
+            case "relic_shard":
+            case "crystal":
+            case "crystal_ore":      DrawCrystalShard(buf, size, key == "relic_shard" ? new Color(0.82f, 0.36f, 0.98f) : new Color(0.28f, 0.78f, 1.0f)); break;
+            default:                 DrawGenericEmblem(buf, size, fallbackColor); break;
+        }
+
+        tex.SetPixels(buf);
+        tex.Apply();
+        var sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        iconCache[key] = sp;
+        return sp;
+    }
+
+    // ── GAMBAR IKON SATU PER SATU (KOORDINAT NORMALISASI -1 .. +1) ──
+    private static void DrawTorch(Color[] buf, int s)
+    {
+        // Halo hangat api
+        PaintRadialGlow(buf, s, new Vector2(0.08f, 0.42f), 0.68f, new Color(1f, 0.58f, 0.14f, 0.45f));
+        // Gagang kayu miring halus
+        PaintShadedCapsule(buf, s, new Vector2(-0.34f, -0.74f), new Vector2(0.06f, 0.18f), 0.105f,
+            new Color(0.58f, 0.35f, 0.17f), new Color(0.28f, 0.16f, 0.08f));
+        // Cincin besi pengikat obor
+        PaintShadedCapsule(buf, s, new Vector2(-0.04f, 0.10f), new Vector2(0.14f, 0.16f), 0.125f,
+            new Color(0.60f, 0.62f, 0.68f), new Color(0.24f, 0.26f, 0.32f));
+        // Lidah api luar (oranye) -> tengah (emas) -> inti (putih hangat)
+        PaintTeardrop(buf, s, new Vector2(0.08f, 0.32f), 0.28f, 0.48f, new Color(1.0f, 0.36f, 0.05f), new Color(1.0f, 0.68f, 0.12f));
+        PaintTeardrop(buf, s, new Vector2(0.08f, 0.30f), 0.18f, 0.34f, new Color(1.0f, 0.78f, 0.18f), new Color(1.0f, 0.96f, 0.62f));
+        PaintShadedCircle(buf, s, new Vector2(0.08f, 0.32f), 0.10f, new Color(1f, 1f, 0.92f), new Color(1f, 0.90f, 0.45f));
+    }
+
+    private static void DrawSword(Color[] buf, int s, Color bladeLight, Color guardGold)
+    {
+        // Bilah baja panjang melengkung runcing diagonal
+        PaintShadedCapsule(buf, s, new Vector2(-0.24f, -0.24f), new Vector2(0.68f, 0.68f), 0.115f, bladeLight, new Color(0.42f, 0.48f, 0.58f));
+        // Kilau garis tengah bilah (fuller highlight)
+        PaintShadedCapsule(buf, s, new Vector2(-0.14f, -0.14f), new Vector2(0.62f, 0.62f), 0.032f, Color.white, bladeLight);
+        // Gagang kulit
+        PaintShadedCapsule(buf, s, new Vector2(-0.62f, -0.62f), new Vector2(-0.28f, -0.28f), 0.078f,
+            new Color(0.48f, 0.28f, 0.14f), new Color(0.24f, 0.13f, 0.06f));
+        // Pelindung tangan emas melengkung (crossguard)
+        PaintShadedCapsule(buf, s, new Vector2(-0.46f, -0.02f), new Vector2(-0.02f, -0.46f), 0.075f,
+            guardGold, new Color(0.55f, 0.38f, 0.10f));
+        // Pommel emas + permata delima
+        PaintShadedCircle(buf, s, new Vector2(-0.66f, -0.66f), 0.11f, guardGold, new Color(0.52f, 0.35f, 0.08f));
+        PaintShadedCircle(buf, s, new Vector2(-0.66f, -0.66f), 0.055f, new Color(1f, 0.28f, 0.32f), new Color(0.55f, 0.08f, 0.12f));
+    }
+
+    private static void DrawPickaxe(Color[] buf, int s, Color headLight, Color headDark)
+    {
+        // Gagang kayu diagonal
+        PaintShadedCapsule(buf, s, new Vector2(-0.66f, -0.66f), new Vector2(0.36f, 0.36f), 0.075f,
+            new Color(0.64f, 0.41f, 0.20f), new Color(0.32f, 0.18f, 0.08f));
+        // Kepala beliung melengkung organik (2 bilah lengkung + kerah tengah)
+        PaintCurvedArc(buf, s, new Vector2(-0.18f, 0.56f), new Vector2(0.34f, 0.38f), new Vector2(0.62f, -0.16f), 0.095f, headLight, headDark);
+        // Cincin pengikat tengah
+        PaintShadedCircle(buf, s, new Vector2(0.32f, 0.34f), 0.135f, headLight, headDark);
+        PaintShadedCircle(buf, s, new Vector2(0.32f, 0.34f), 0.06f, new Color(0.42f, 0.25f, 0.12f), new Color(0.22f, 0.12f, 0.05f));
+    }
+
+    private static void DrawAxe(Color[] buf, int s)
+    {
+        PaintShadedCapsule(buf, s, new Vector2(-0.62f, -0.68f), new Vector2(0.34f, 0.44f), 0.078f,
+            new Color(0.62f, 0.38f, 0.18f), new Color(0.30f, 0.16f, 0.07f));
+        // Kepala kapak melengkung tajam (organik)
+        PaintShadedEllipse(buf, s, new Vector2(0.42f, 0.18f), new Vector2(0.28f, 0.36f), -0.45f,
+            new Color(0.86f, 0.90f, 0.96f), new Color(0.40f, 0.46f, 0.54f));
+        // Mata kilau tajam tepi kapak
+        PaintCurvedArc(buf, s, new Vector2(0.58f, 0.44f), new Vector2(0.68f, 0.14f), new Vector2(0.40f, -0.16f), 0.036f,
+            Color.white, new Color(0.75f, 0.85f, 0.95f));
+        PaintShadedCircle(buf, s, new Vector2(0.26f, 0.32f), 0.125f, new Color(0.55f, 0.58f, 0.64f), new Color(0.26f, 0.28f, 0.34f));
+    }
+
+    private static void DrawHoe(Color[] buf, int s)
+    {
+        // Gagang kayu panjang diagonal
+        PaintShadedCapsule(buf, s, new Vector2(-0.66f, -0.66f), new Vector2(0.38f, 0.42f), 0.072f,
+            new Color(0.64f, 0.41f, 0.20f), new Color(0.32f, 0.18f, 0.08f));
+        // Bilah cangkul besi melengkung tajam menghadap bawah-kanan
+        PaintCurvedArc(buf, s, new Vector2(0.32f, 0.44f), new Vector2(0.58f, 0.26f), new Vector2(0.54f, -0.22f), 0.10f,
+            new Color(0.84f, 0.89f, 0.95f), new Color(0.40f, 0.46f, 0.54f));
+        PaintShadedCircle(buf, s, new Vector2(0.34f, 0.38f), 0.12f,
+            new Color(0.60f, 0.64f, 0.70f), new Color(0.26f, 0.28f, 0.34f));
+    }
+
+    private static void DrawBow(Color[] buf, int s)
+    {
+        // Tali busur tegang tipis gading
+        PaintShadedCapsule(buf, s, new Vector2(-0.46f, 0.62f), new Vector2(0.56f, -0.52f), 0.024f,
+            new Color(0.95f, 0.92f, 0.84f), new Color(0.68f, 0.64f, 0.56f));
+        // Busur kayu lengkung recurve elegan
+        PaintCurvedArc(buf, s, new Vector2(-0.46f, 0.62f), new Vector2(-0.34f, -0.34f), new Vector2(0.56f, -0.52f), 0.095f,
+            new Color(0.76f, 0.48f, 0.22f), new Color(0.38f, 0.20f, 0.08f));
+        // Balutan pegangan kulit & cincin emas tengah
+        PaintShadedCircle(buf, s, new Vector2(-0.18f, -0.14f), 0.115f,
+            new Color(0.96f, 0.78f, 0.30f), new Color(0.54f, 0.36f, 0.10f));
+        // Ujung nock emas
+        PaintShadedCircle(buf, s, new Vector2(-0.46f, 0.62f), 0.065f,
+            new Color(0.96f, 0.82f, 0.40f), new Color(0.55f, 0.38f, 0.12f));
+        PaintShadedCircle(buf, s, new Vector2(0.56f, -0.52f), 0.065f,
+            new Color(0.96f, 0.82f, 0.40f), new Color(0.55f, 0.38f, 0.12f));
+    }
+
+    private static void DrawArrow(Color[] buf, int s)
+    {
+        // Bulu penstabil merah-putih di ekor kiri bawah
+        PaintShadedEllipse(buf, s, new Vector2(-0.56f, -0.44f), new Vector2(0.22f, 0.10f), 0.35f,
+            new Color(0.96f, 0.28f, 0.28f), new Color(0.56f, 0.10f, 0.12f));
+        PaintShadedEllipse(buf, s, new Vector2(-0.44f, -0.56f), new Vector2(0.22f, 0.10f), 1.22f,
+            new Color(0.96f, 0.94f, 0.88f), new Color(0.68f, 0.64f, 0.56f));
+        // Batang panah kayu ramping
+        PaintShadedCapsule(buf, s, new Vector2(-0.58f, -0.58f), new Vector2(0.52f, 0.52f), 0.052f,
+            new Color(0.76f, 0.54f, 0.28f), new Color(0.42f, 0.26f, 0.11f));
+        // Mata anak panah baja runcing di ujung kanan atas
+        PaintShadedCapsule(buf, s, new Vector2(0.42f, 0.42f), new Vector2(0.74f, 0.74f), 0.095f,
+            new Color(0.92f, 0.95f, 1.00f), new Color(0.44f, 0.50f, 0.60f));
+        PaintShadedCapsule(buf, s, new Vector2(0.32f, 0.56f), new Vector2(0.74f, 0.74f), 0.058f,
+            new Color(0.86f, 0.90f, 0.96f), new Color(0.40f, 0.46f, 0.56f));
+        PaintShadedCapsule(buf, s, new Vector2(0.56f, 0.32f), new Vector2(0.74f, 0.74f), 0.058f,
+            new Color(0.86f, 0.90f, 0.96f), new Color(0.40f, 0.46f, 0.56f));
+    }
+
+    private static void DrawWheatSeeds(Color[] buf, int s)
+    {
+        // Sekelompok 5 biji gandum montok hijau-keemasan + tunas mungil segar
+        Vector2[] pts =
+        {
+            new Vector2(-0.34f, -0.18f),
+            new Vector2( 0.04f, -0.32f),
+            new Vector2( 0.36f, -0.06f),
+            new Vector2(-0.12f,  0.18f),
+            new Vector2( 0.20f,  0.26f)
+        };
+        float[] rots = { 0.45f, -0.30f, 0.75f, -0.55f, 0.25f };
+        for (int i = 0; i < pts.Length; i++)
+        {
+            PaintShadedEllipse(buf, s, pts[i], new Vector2(0.22f, 0.13f), rots[i],
+                new Color(0.88f, 0.92f, 0.42f), new Color(0.42f, 0.56f, 0.16f));
+            PaintShadedEllipse(buf, s, pts[i] + new Vector2(-0.04f, 0.04f), new Vector2(0.10f, 0.04f), rots[i],
+                new Color(1.00f, 0.98f, 0.72f), new Color(0.86f, 0.90f, 0.46f));
+        }
+    }
+
+    private static void DrawApple(Color[] buf, int s)
+    {
+        // Tangkai & daun hijau segar di atas apel
+        PaintShadedCapsule(buf, s, new Vector2(0.0f, 0.42f), new Vector2(0.08f, 0.74f), 0.05f,
+            new Color(0.54f, 0.34f, 0.16f), new Color(0.28f, 0.16f, 0.06f));
+        PaintShadedEllipse(buf, s, new Vector2(0.28f, 0.62f), new Vector2(0.24f, 0.12f), 0.42f,
+            new Color(0.36f, 0.88f, 0.34f), new Color(0.14f, 0.48f, 0.16f));
+        // Badan buah apel rubi montok berkilau (2 cuping halus)
+        PaintShadedEllipse(buf, s, new Vector2(-0.18f, -0.06f), new Vector2(0.42f, 0.48f), 0.12f,
+            new Color(0.98f, 0.24f, 0.24f), new Color(0.56f, 0.06f, 0.09f));
+        PaintShadedEllipse(buf, s, new Vector2(0.18f, -0.06f), new Vector2(0.42f, 0.48f), -0.12f,
+            new Color(0.95f, 0.20f, 0.22f), new Color(0.52f, 0.05f, 0.08f));
+        // Sorotan kilau buah apel
+        PaintShadedEllipse(buf, s, new Vector2(-0.26f, 0.16f), new Vector2(0.14f, 0.08f), 0.60f,
+            new Color(1f, 0.84f, 0.84f), new Color(1f, 0.56f, 0.56f));
+    }
+
+    private static void DrawGoldIngot(Color[] buf, int s)
+    {
+        PaintRadialGlow(buf, s, new Vector2(0f, 0.04f), 0.82f, new Color(1f, 0.82f, 0.22f, 0.30f));
+        // Batang emas 3D membulat (bevel emas berkilau)
+        PaintShadedRoundBox(buf, s, new Vector2(0f, -0.06f), new Vector2(0.66f, 0.34f), 0.14f, -0.22f,
+            new Color(0.95f, 0.70f, 0.12f), new Color(0.58f, 0.36f, 0.04f));
+        PaintShadedRoundBox(buf, s, new Vector2(-0.02f, 0.04f), new Vector2(0.54f, 0.22f), 0.11f, -0.22f,
+            new Color(1.00f, 0.94f, 0.50f), new Color(0.92f, 0.68f, 0.14f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.28f, 0.16f), new Vector2(0.18f, 0.04f), 0.045f, Color.white, new Color(1f, 0.94f, 0.55f));
+    }
+
+    private static void DrawWoodLogs(Color[] buf, int s)
+    {
+        // 3 batang kayu bulat tersusun piramida dengan penampang serat kayu halus
+        Vector2[] centers = { new Vector2(-0.28f, -0.22f), new Vector2(0.26f, -0.22f), new Vector2(-0.01f, 0.20f) };
+        for (int i = 0; i < centers.Length; i++)
+        {
+            Vector2 c = centers[i];
+            PaintShadedCapsule(buf, s, c + new Vector2(-0.24f, -0.10f), c + new Vector2(0.24f, 0.10f), 0.23f,
+                new Color(0.56f, 0.35f, 0.18f), new Color(0.28f, 0.16f, 0.07f));
+            // Penampang potong kayu (lingkaran pucat + cincin dalam)
+            PaintShadedCircle(buf, s, c + new Vector2(0.22f, 0.09f), 0.21f, new Color(0.88f, 0.72f, 0.48f), new Color(0.62f, 0.44f, 0.24f));
+            PaintShadedCircle(buf, s, c + new Vector2(0.22f, 0.09f), 0.10f, new Color(0.72f, 0.52f, 0.30f), new Color(0.54f, 0.36f, 0.18f));
+        }
+    }
+
+    private static void DrawStoneCluster(Color[] buf, int s, bool hasIronVeins)
+    {
+        Color light = hasIronVeins ? new Color(0.58f, 0.60f, 0.65f) : new Color(0.72f, 0.74f, 0.78f);
+        Color dark  = hasIronVeins ? new Color(0.25f, 0.27f, 0.32f) : new Color(0.36f, 0.38f, 0.43f);
+        PaintShadedEllipse(buf, s, new Vector2(-0.18f, -0.12f), new Vector2(0.46f, 0.42f), 0.25f, light, dark);
+        PaintShadedEllipse(buf, s, new Vector2(0.24f, -0.18f), new Vector2(0.38f, 0.34f), -0.30f, light * 0.92f, dark);
+        PaintShadedEllipse(buf, s, new Vector2(0.06f, 0.22f), new Vector2(0.42f, 0.36f), 0.12f, light * 1.05f, dark);
+
+        if (hasIronVeins)
+        {
+            // Urat bijih besi tembaga berkilau tertanam alami pada batu
+            Vector2[] nuggets = { new Vector2(-0.22f, -0.02f), new Vector2(0.18f, 0.24f), new Vector2(0.24f, -0.18f), new Vector2(-0.04f, -0.28f) };
+            for (int i = 0; i < nuggets.Length; i++)
+            {
+                PaintShadedEllipse(buf, s, nuggets[i], new Vector2(0.13f, 0.09f), i * 0.7f,
+                    new Color(0.95f, 0.74f, 0.50f), new Color(0.58f, 0.36f, 0.20f));
+            }
+        }
+    }
+
+    private static void DrawWheatSheaf(Color[] buf, int s)
+    {
+        for (int i = -2; i <= 2; i++)
+        {
+            float spread = i * 0.16f;
+            PaintShadedCapsule(buf, s, new Vector2(spread * 0.55f, -0.68f), new Vector2(spread * 1.15f, 0.52f), 0.042f,
+                new Color(0.95f, 0.80f, 0.28f), new Color(0.64f, 0.48f, 0.12f));
+            // Bulir gandum keemasan di pucuk
+            PaintShadedEllipse(buf, s, new Vector2(spread * 1.25f, 0.48f - Mathf.Abs(i) * 0.04f), new Vector2(0.10f, 0.24f), -spread * 0.5f,
+                new Color(1.0f, 0.90f, 0.38f), new Color(0.76f, 0.56f, 0.14f));
+        }
+        // Pita merah pengikat berkas gandum
+        PaintShadedCapsule(buf, s, new Vector2(-0.26f, -0.18f), new Vector2(0.26f, -0.18f), 0.068f,
+            new Color(0.88f, 0.24f, 0.20f), new Color(0.48f, 0.10f, 0.08f));
+    }
+
+    private static void DrawBreadLoaf(Color[] buf, int s)
+    {
+        PaintShadedEllipse(buf, s, new Vector2(0f, -0.06f), new Vector2(0.68f, 0.44f), -0.18f,
+            new Color(0.94f, 0.68f, 0.30f), new Color(0.54f, 0.30f, 0.10f));
+        // Guratan panggangan roti hangat
+        for (int i = -1; i <= 1; i++)
+        {
+            Vector2 c = new Vector2(i * 0.24f, 0.04f - i * 0.04f);
+            PaintShadedCapsule(buf, s, c + new Vector2(-0.08f, -0.14f), c + new Vector2(0.10f, 0.14f), 0.036f,
+                new Color(1.0f, 0.90f, 0.62f), new Color(0.72f, 0.46f, 0.18f));
+        }
+    }
+
+    private static void DrawRiverFish(Color[] buf, int s)
+    {
+        // Sirip ekor
+        PaintShadedEllipse(buf, s, new Vector2(-0.56f, -0.12f), new Vector2(0.22f, 0.30f), 0.35f,
+            new Color(0.82f, 0.46f, 0.38f), new Color(0.44f, 0.22f, 0.18f));
+        // Sirip punggung
+        PaintShadedEllipse(buf, s, new Vector2(-0.04f, 0.28f), new Vector2(0.22f, 0.14f), -0.3f,
+            new Color(0.78f, 0.42f, 0.34f), new Color(0.42f, 0.20f, 0.16f));
+        // Badan ikan salmon melengkung ramping (perak-kebiruan + garis koral)
+        PaintShadedEllipse(buf, s, new Vector2(0.06f, 0.02f), new Vector2(0.60f, 0.30f), 0.22f,
+            new Color(0.46f, 0.78f, 0.94f), new Color(0.18f, 0.38f, 0.56f));
+        PaintShadedEllipse(buf, s, new Vector2(0.08f, -0.04f), new Vector2(0.46f, 0.14f), 0.22f,
+            new Color(0.95f, 0.66f, 0.56f), new Color(0.72f, 0.44f, 0.38f));
+        // Mata ikan berkilau
+        PaintShadedCircle(buf, s, new Vector2(0.44f, 0.14f), 0.068f, Color.white, new Color(0.8f, 0.85f, 0.9f));
+        PaintShadedCircle(buf, s, new Vector2(0.46f, 0.14f), 0.036f, new Color(0.06f, 0.08f, 0.12f), Color.black);
+    }
+
+    private static void DrawHerbLeaves(Color[] buf, int s)
+    {
+        PaintRadialGlow(buf, s, Vector2.zero, 0.78f, new Color(0.28f, 0.92f, 0.42f, 0.28f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.12f, -0.66f), new Vector2(0.02f, 0.10f), 0.045f,
+            new Color(0.32f, 0.72f, 0.26f), new Color(0.14f, 0.38f, 0.12f));
+        PaintShadedEllipse(buf, s, new Vector2(-0.26f, 0.08f), new Vector2(0.24f, 0.42f), 0.62f,
+            new Color(0.36f, 0.88f, 0.42f), new Color(0.14f, 0.48f, 0.20f));
+        PaintShadedEllipse(buf, s, new Vector2(0.26f, 0.18f), new Vector2(0.26f, 0.46f), -0.52f,
+            new Color(0.44f, 0.94f, 0.46f), new Color(0.16f, 0.52f, 0.22f));
+        PaintShadedEllipse(buf, s, new Vector2(0.02f, 0.42f), new Vector2(0.20f, 0.34f), 0.05f,
+            new Color(0.56f, 0.98f, 0.54f), new Color(0.20f, 0.60f, 0.24f));
+        PaintShadedCircle(buf, s, new Vector2(0.22f, 0.26f), 0.065f, Color.white, new Color(0.75f, 0.98f, 1f));
+    }
+
+    private static void DrawPotionFlask(Color[] buf, int s)
+    {
+        PaintRadialGlow(buf, s, new Vector2(0f, -0.14f), 0.82f, new Color(1f, 0.18f, 0.28f, 0.34f));
+        // Sumbat gabus
+        PaintShadedRoundBox(buf, s, new Vector2(0f, 0.62f), new Vector2(0.15f, 0.14f), 0.04f, 0f,
+            new Color(0.76f, 0.52f, 0.28f), new Color(0.44f, 0.26f, 0.12f));
+        // Leher botol kaca
+        PaintShadedRoundBox(buf, s, new Vector2(0f, 0.38f), new Vector2(0.18f, 0.22f), 0.06f, 0f,
+            new Color(0.84f, 0.94f, 1.0f), new Color(0.46f, 0.58f, 0.70f));
+        // Bibir botol kaca
+        PaintShadedCapsule(buf, s, new Vector2(-0.18f, 0.48f), new Vector2(0.18f, 0.48f), 0.055f,
+            new Color(0.92f, 0.97f, 1.0f), new Color(0.52f, 0.64f, 0.76f));
+        // Tubuh botol bulat kaca + cairan ramuan merah menyala
+        PaintShadedCircle(buf, s, new Vector2(0f, -0.16f), 0.50f, new Color(0.82f, 0.92f, 0.98f), new Color(0.40f, 0.50f, 0.62f));
+        PaintShadedCircle(buf, s, new Vector2(0f, -0.20f), 0.42f, new Color(1.0f, 0.24f, 0.32f), new Color(0.58f, 0.04f, 0.12f));
+        // Kilau kaca putih melengkung
+        PaintShadedEllipse(buf, s, new Vector2(-0.20f, -0.02f), new Vector2(0.08f, 0.22f), 0.32f,
+            new Color(1f, 1f, 1f, 0.85f), new Color(1f, 0.85f, 0.90f, 0.5f));
+    }
+
+    private static void DrawWaterBucket(Color[] buf, int s)
+    {
+        // Gagang kawat lengkung atas
+        PaintCurvedArc(buf, s, new Vector2(-0.46f, 0.28f), new Vector2(0f, 0.78f), new Vector2(0.46f, 0.28f), 0.042f,
+            new Color(0.84f, 0.88f, 0.94f), new Color(0.42f, 0.46f, 0.54f));
+        // Badan ember baja
+        PaintShadedRoundBox(buf, s, new Vector2(0f, -0.16f), new Vector2(0.46f, 0.46f), 0.14f, 0f,
+            new Color(0.82f, 0.86f, 0.92f), new Color(0.38f, 0.42f, 0.48f));
+        // Bibir atas ember & permukaan air biru jernih berkilau
+        PaintShadedEllipse(buf, s, new Vector2(0f, 0.24f), new Vector2(0.50f, 0.18f), 0f,
+            new Color(0.90f, 0.93f, 0.98f), new Color(0.46f, 0.50f, 0.58f));
+        PaintShadedEllipse(buf, s, new Vector2(0f, 0.24f), new Vector2(0.42f, 0.13f), 0f,
+            new Color(0.24f, 0.76f, 1.0f), new Color(0.08f, 0.36f, 0.78f));
+        PaintShadedEllipse(buf, s, new Vector2(-0.12f, 0.26f), new Vector2(0.14f, 0.04f), 0f, Color.white, new Color(0.7f, 0.95f, 1f));
+    }
+
+    private static void DrawGoblinTooth(Color[] buf, int s)
+    {
+        PaintCurvedArc(buf, s, new Vector2(-0.42f, 0.48f), new Vector2(0f, 0.72f), new Vector2(0.42f, 0.48f), 0.040f,
+            new Color(0.56f, 0.36f, 0.18f), new Color(0.28f, 0.16f, 0.07f));
+        PaintCurvedArc(buf, s, new Vector2(-0.12f, 0.48f), new Vector2(0.10f, -0.05f), new Vector2(-0.18f, -0.62f), 0.16f,
+            new Color(0.98f, 0.95f, 0.84f), new Color(0.66f, 0.58f, 0.44f));
+    }
+
+    private static void DrawCrystalShard(Color[] buf, int s, Color tint)
+    {
+        PaintRadialGlow(buf, s, Vector2.zero, 0.85f, new Color(tint.r, tint.g, tint.b, 0.42f));
+        Color bright = Color.Lerp(tint, Color.white, 0.45f);
+        Color deep = tint * 0.42f; deep.a = 1f;
+        PaintShadedEllipse(buf, s, new Vector2(-0.24f, -0.14f), new Vector2(0.18f, 0.42f), 0.36f, tint, deep);
+        PaintShadedEllipse(buf, s, new Vector2(0.26f, -0.16f), new Vector2(0.16f, 0.38f), -0.40f, tint, deep);
+        PaintShadedEllipse(buf, s, new Vector2(0f, 0.06f), new Vector2(0.24f, 0.62f), 0.04f, bright, deep);
+        PaintShadedCapsule(buf, s, new Vector2(-0.04f, 0.38f), new Vector2(-0.02f, -0.12f), 0.045f, Color.white, bright);
+    }
+
+    private static void DrawGenericEmblem(Color[] buf, int s, Color c)
+    {
+        Color bright = Color.Lerp(c, Color.white, 0.32f);
+        Color dark = c * 0.45f; dark.a = 1f;
+        PaintShadedCircle(buf, s, Vector2.zero, 0.62f, new Color(0.95f, 0.80f, 0.40f), new Color(0.54f, 0.38f, 0.10f));
+        PaintShadedCircle(buf, s, Vector2.zero, 0.50f, bright, dark);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    //  PRIMITIF SDF ANTI-ALIASED (HALUS & BERCAHAYA)
+    // ─────────────────────────────────────────────────────────────────────────
+    private static void PaintRadialGlow(Color[] buf, int s, Vector2 center, float radius, Color col)
+    {
+        for (int y = 0; y < s; y++)
+        {
+            float ny = ((y + 0.5f) / s) * 2f - 1f;
+            for (int x = 0; x < s; x++)
+            {
+                float nx = ((x + 0.5f) / s) * 2f - 1f;
+                float d = Vector2.Distance(new Vector2(nx, ny), center) / radius;
+                if (d >= 1f) continue;
+                float f = (1f - d);
+                f = f * f;
+                buf[y * s + x] = BlendOver(buf[y * s + x], new Color(col.r, col.g, col.b, col.a * f));
+            }
+        }
+    }
+
+    private static void PaintShadedCircle(Color[] buf, int s, Vector2 center, float radius, Color lightCol, Color darkCol)
+    {
+        float aa = 2.6f / s;
+        for (int y = 0; y < s; y++)
+        {
+            float ny = ((y + 0.5f) / s) * 2f - 1f;
+            for (int x = 0; x < s; x++)
+            {
+                float nx = ((x + 0.5f) / s) * 2f - 1f;
+                Vector2 p = new Vector2(nx, ny) - center;
+                float d = p.magnitude - radius;
+                if (d > aa) continue;
+                float alpha = SmoothStep(aa, -aa, d);
+                float shade = Mathf.Clamp01(0.55f + (-p.x * 0.45f + p.y * 0.65f) / Mathf.Max(0.01f, radius));
+                Color c = Color.Lerp(darkCol, lightCol, shade);
+                c.a = alpha * lightCol.a;
+                buf[y * s + x] = BlendOver(buf[y * s + x], c);
+            }
+        }
+    }
+
+    private static void PaintShadedEllipse(Color[] buf, int s, Vector2 center, Vector2 radii, float rotRad, Color lightCol, Color darkCol)
+    {
+        float cosR = Mathf.Cos(-rotRad), sinR = Mathf.Sin(-rotRad);
+        float aa = 2.6f / s;
+        for (int y = 0; y < s; y++)
+        {
+            float ny = ((y + 0.5f) / s) * 2f - 1f;
+            for (int x = 0; x < s; x++)
+            {
+                float nx = ((x + 0.5f) / s) * 2f - 1f;
+                Vector2 d0 = new Vector2(nx, ny) - center;
+                Vector2 p = new Vector2(d0.x * cosR - d0.y * sinR, d0.x * sinR + d0.y * cosR);
+                float k = new Vector2(p.x / radii.x, p.y / radii.y).magnitude;
+                float dist = (k - 1f) * Mathf.Min(radii.x, radii.y);
+                if (dist > aa) continue;
+                float alpha = SmoothStep(aa, -aa, dist);
+                float shade = Mathf.Clamp01(0.52f + (-d0.x * 0.45f + d0.y * 0.65f) / Mathf.Max(0.05f, Mathf.Max(radii.x, radii.y)));
+                Color c = Color.Lerp(darkCol, lightCol, shade);
+                c.a = alpha * lightCol.a;
+                buf[y * s + x] = BlendOver(buf[y * s + x], c);
+            }
+        }
+    }
+
+    private static void PaintShadedCapsule(Color[] buf, int s, Vector2 a, Vector2 b, float radius, Color lightCol, Color darkCol)
+    {
+        Vector2 ba = b - a;
+        float baDot = Mathf.Max(0.0001f, Vector2.Dot(ba, ba));
+        Vector2 perp = new Vector2(-ba.y, ba.x).normalized;
+        float aa = 2.6f / s;
+
+        for (int y = 0; y < s; y++)
+        {
+            float ny = ((y + 0.5f) / s) * 2f - 1f;
+            for (int x = 0; x < s; x++)
+            {
+                float nx = ((x + 0.5f) / s) * 2f - 1f;
+                Vector2 pa = new Vector2(nx, ny) - a;
+                float h = Mathf.Clamp01(Vector2.Dot(pa, ba) / baDot);
+                Vector2 diff = pa - ba * h;
+                float d = diff.magnitude - radius;
+                if (d > aa) continue;
+                float alpha = SmoothStep(aa, -aa, d);
+                float side = Vector2.Dot(diff, perp) / Mathf.Max(0.01f, radius);
+                float shade = Mathf.Clamp01(0.55f + side * 0.45f);
+                Color c = Color.Lerp(darkCol, lightCol, shade);
+                c.a = alpha * lightCol.a;
+                buf[y * s + x] = BlendOver(buf[y * s + x], c);
+            }
+        }
+    }
+
+    private static void PaintShadedRoundBox(Color[] buf, int s, Vector2 center, Vector2 halfSize, float radius, float rotRad, Color lightCol, Color darkCol)
+    {
+        float cosR = Mathf.Cos(-rotRad), sinR = Mathf.Sin(-rotRad);
+        float aa = 2.6f / s;
+        for (int y = 0; y < s; y++)
+        {
+            float ny = ((y + 0.5f) / s) * 2f - 1f;
+            for (int x = 0; x < s; x++)
+            {
+                float nx = ((x + 0.5f) / s) * 2f - 1f;
+                Vector2 d0 = new Vector2(nx, ny) - center;
+                Vector2 p = new Vector2(d0.x * cosR - d0.y * sinR, d0.x * sinR + d0.y * cosR);
+                float d = SdRoundBox(p, halfSize, radius);
+                if (d > aa) continue;
+                float alpha = SmoothStep(aa, -aa, d);
+                float shade = Mathf.Clamp01(0.55f + (-d0.x * 0.35f + d0.y * 0.70f) / Mathf.Max(0.1f, halfSize.y * 1.4f));
+                Color c = Color.Lerp(darkCol, lightCol, shade);
+                c.a = alpha * lightCol.a;
+                buf[y * s + x] = BlendOver(buf[y * s + x], c);
+            }
+        }
+    }
+
+    private static void PaintCurvedArc(Color[] buf, int s, Vector2 p0, Vector2 p1, Vector2 p2, float radius, Color lightCol, Color darkCol)
+    {
+        const int segs = 12;
+        Vector2 prev = p0;
+        for (int i = 1; i <= segs; i++)
+        {
+            float t = i / (float)segs;
+            float inv = 1f - t;
+            Vector2 cur = inv * inv * p0 + 2f * inv * t * p1 + t * t * p2;
+            float taper = Mathf.Lerp(0.45f, 1.0f, Mathf.Sin(t * Mathf.PI));
+            PaintShadedCapsule(buf, s, prev, cur, radius * taper, lightCol, darkCol);
+            prev = cur;
+        }
+    }
+
+    private static void PaintTeardrop(Color[] buf, int s, Vector2 baseCenter, float halfW, float height, Color botCol, Color topCol)
+    {
+        float aa = 2.6f / s;
+        for (int y = 0; y < s; y++)
+        {
+            float ny = ((y + 0.5f) / s) * 2f - 1f;
+            for (int x = 0; x < s; x++)
+            {
+                float nx = ((x + 0.5f) / s) * 2f - 1f;
+                Vector2 p = new Vector2(nx, ny) - baseCenter;
+                float u = Mathf.Clamp01((p.y + halfW * 0.7f) / (height + halfW * 0.7f));
+                float wAtY = halfW * Mathf.Sin(u * Mathf.PI) * Mathf.Lerp(1.15f, 0.55f, u);
+                float d = (p.y < -halfW * 0.7f || p.y > height) ? 1f : (Mathf.Abs(p.x) - wAtY);
+                if (d > aa) continue;
+                float alpha = SmoothStep(aa, -aa, d);
+                Color c = Color.Lerp(botCol, topCol, u);
+                c.a = alpha;
+                buf[y * s + x] = BlendOver(buf[y * s + x], c);
+            }
+        }
+    }
+
+    private static float SdRoundBox(Vector2 p, Vector2 b, float r)
+    {
+        Vector2 q = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)) - (b - new Vector2(r, r));
+        return new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - r;
+    }
+
+    private static float SmoothStep(float e0, float e1, float x)
+    {
+        float t = Mathf.Clamp01((x - e0) / (e1 - e0));
+        return t * t * (3f - 2f * t);
+    }
+
+    private static Color BlendOver(Color dst, Color src)
+    {
+        float outA = src.a + dst.a * (1f - src.a);
+        if (outA <= 0.0001f) return Color.clear;
+        return new Color(
+            (src.r * src.a + dst.r * dst.a * (1f - src.a)) / outA,
+            (src.g * src.a + dst.g * dst.a * (1f - src.a)) / outA,
+            (src.b * src.a + dst.b * dst.a * (1f - src.a)) / outA,
+            outA
+        );
+    }
+}

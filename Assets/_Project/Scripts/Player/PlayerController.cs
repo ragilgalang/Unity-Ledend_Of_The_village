@@ -10,12 +10,29 @@ public class PlayerController : MonoBehaviour
     public bool inputLocked;
     public bool IsSprinting { get; private set; }
     public bool isSwimming { get; set; }
+    public bool IsClimbingLadder => activeLadder != null;
+    public ClimbableLadder ActiveLadder => activeLadder;
+    public float LadderClimbInput { get; private set; }
 
     CharacterController cc;
     float vy;
     float lastWTapTime = -10f;
     bool doubleTapSprinting;
     const float DoubleTapWindow = 0.28f;
+
+    // Status memanjat tangga
+    ClimbableLadder activeLadder;
+    float ladderProgress;
+    float ladderCooldownUntil = -10f;
+    bool isTransitioningLadder;
+    float transitionElapsed;
+    float transitionDuration = 0.22f;
+    Vector3 transitionStartPos;
+    Vector3 transitionMidPos;
+    Vector3 transitionEndPos;
+    bool finishTransitionByDismount;
+    Vector3 lastMoveDirWorld;
+    float lastForwardInput;
 
     void Awake()
     {
@@ -44,11 +61,209 @@ public class PlayerController : MonoBehaviour
         }
     }
 
+    public void TryAutoMountLadder(ClimbableLadder ladder)
+    {
+        if (ladder == null || activeLadder != null || inputLocked) return;
+        if (Time.time < ladderCooldownUntil) return;
+        if (lastForwardInput < 0.35f) return;
+
+        // Jangan menyedot otomatis saat pemain sudah berdiri di atas dek (dari atas gunakan [E] untuk turun)
+        if (ladder.IsPlayerAtTop(transform.position)) return;
+
+        // Pastikan pemain benar-benar bergerak ke arah tangga
+        Vector3 climbFace = ladder.WorldClimbFacingDir;
+        if (Vector3.Dot(lastMoveDirWorld, climbFace) < 0.50f) return;
+
+        MountLadder(ladder);
+    }
+
+    public void MountLadder(ClimbableLadder ladder)
+    {
+        if (ladder == null) return;
+
+        activeLadder = ladder;
+        isSwimming = false;
+        vy = 0f;
+        LadderClimbInput = 0f;
+
+        bool fromTop = ladder.IsPlayerAtTop(transform.position);
+        if (fromTop)
+        {
+            // Masuk mulus dari dek atas ke anak tangga teratas agar siap turun dengan S
+            ladderProgress = 0.94f;
+            Vector3 targetPos = ladder.GetWorldPosAtProgress(ladderProgress);
+            Vector3 midPos = Vector3.Lerp(transform.position, targetPos, 0.5f) + Vector3.up * 0.18f;
+            StartLadderTransition(transform.position, midPos, targetPos, 0.24f, dismountAtEnd: false);
+        }
+        else
+        {
+            // Masuk mulus dari bawah / samping ke posisi anak tangga terdekat
+            ladderProgress = Mathf.Clamp(ladder.GetProgressForWorldY(transform.position.y), 0.04f, 0.92f);
+            Vector3 targetPos = ladder.GetWorldPosAtProgress(ladderProgress);
+            Vector3 midPos = Vector3.Lerp(transform.position, targetPos, 0.5f) + Vector3.up * 0.06f;
+            StartLadderTransition(transform.position, midPos, targetPos, 0.14f, dismountAtEnd: false);
+        }
+    }
+
+    public void DismountLadder(bool jumpOff)
+    {
+        if (activeLadder == null) return;
+        ClimbableLadder prev = activeLadder;
+        activeLadder = null;
+        isTransitioningLadder = false;
+        LadderClimbInput = 0f;
+        ladderCooldownUntil = Time.time + 0.45f;
+
+        if (cc != null && !cc.enabled) cc.enabled = true;
+
+        if (jumpOff)
+        {
+            Vector3 backDir = -prev.WorldClimbFacingDir;
+            vy = 4.2f;
+            if (cc != null && cc.enabled)
+                cc.Move(backDir * 0.45f);
+        }
+        else
+        {
+            vy = -1.5f;
+        }
+    }
+
+    void StartLadderTransition(Vector3 start, Vector3 mid, Vector3 end, float duration, bool dismountAtEnd)
+    {
+        isTransitioningLadder = true;
+        transitionElapsed = 0f;
+        transitionDuration = Mathf.Max(0.08f, duration);
+        transitionStartPos = start;
+        transitionMidPos = mid;
+        transitionEndPos = end;
+        finishTransitionByDismount = dismountAtEnd;
+        if (cc != null) cc.enabled = false;
+    }
+
+    void UpdateLadderClimbing(Keyboard kb)
+    {
+        if (activeLadder == null) return;
+
+        // 1. Jalankan transisi melangkah mulus naik ke dek atas atau turun dari dek atas
+        if (isTransitioningLadder)
+        {
+            transitionElapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(transitionElapsed / transitionDuration);
+            float smoothT = t * t * (3f - 2f * t);
+
+            // Kurva Bezier kuadratik lembut melewati tepi dek tanpa tersangkut collider
+            Vector3 p0 = Vector3.Lerp(transitionStartPos, transitionMidPos, smoothT);
+            Vector3 p1 = Vector3.Lerp(transitionMidPos, transitionEndPos, smoothT);
+            transform.position = Vector3.Lerp(p0, p1, smoothT);
+
+            if (CameraRig.Instance == null || !CameraRig.Instance.IsFirstPerson)
+            {
+                Quaternion faceRot = Quaternion.LookRotation(activeLadder.WorldClimbFacingDir, Vector3.up);
+                transform.rotation = Quaternion.Slerp(transform.rotation, faceRot, turnSpeed * Time.deltaTime);
+            }
+
+            if (t >= 1f)
+            {
+                transform.position = transitionEndPos;
+                isTransitioningLadder = false;
+                if (cc != null) cc.enabled = true;
+
+                if (finishTransitionByDismount)
+                {
+                    activeLadder = null;
+                    LadderClimbInput = 0f;
+                    vy = -1.5f;
+                    ladderCooldownUntil = Time.time + 0.45f;
+                }
+            }
+            return;
+        }
+
+        // 2. Baca input naik (W) / turun (S) / lepas (Spasi)
+        float climbAxis = 0f;
+        bool sprint = false;
+        bool jumpOff = false;
+        if (!inputLocked && kb != null)
+        {
+            if (kb.wKey.isPressed) climbAxis += 1f;
+            if (kb.sKey.isPressed) climbAxis -= 1f;
+            sprint = kb.leftShiftKey.isPressed;
+            jumpOff = kb.spaceKey.wasPressedThisFrame;
+        }
+
+        if (jumpOff)
+        {
+            DismountLadder(jumpOff: true);
+            return;
+        }
+
+        LadderClimbInput = climbAxis;
+        IsSprinting = sprint && Mathf.Abs(climbAxis) > 0.01f;
+
+        // Hadapkan tubuh ke tangga di orang ketiga, tetap ikuti mouse di orang pertama
+        if (CameraRig.Instance != null && CameraRig.Instance.IsFirstPerson)
+        {
+            transform.rotation = Quaternion.Euler(0f, CameraRig.Instance.AimYaw, 0f);
+        }
+        else
+        {
+            Quaternion faceRot = Quaternion.LookRotation(activeLadder.WorldClimbFacingDir, Vector3.up);
+            transform.rotation = Quaternion.Slerp(transform.rotation, faceRot, turnSpeed * Time.deltaTime);
+        }
+
+        float spd = sprint ? activeLadder.sprintClimbSpeed : activeLadder.climbSpeed;
+        float deltaProgress = (climbAxis * spd / activeLadder.ClimbLength) * Time.deltaTime;
+        ladderProgress += deltaProgress;
+
+        // Sampai puncak tangga -> langsung melangkah naik mulus ke atas dek menara!
+        if (ladderProgress >= 1.0f && climbAxis > 0f)
+        {
+            Vector3 exitPos = activeLadder.WorldTopExitPos;
+            Vector3 archMid = Vector3.Lerp(transform.position, exitPos, 0.45f) + Vector3.up * 0.42f;
+            StartLadderTransition(transform.position, archMid, exitPos, 0.25f, dismountAtEnd: true);
+            return;
+        }
+
+        // Sampai dasar tangga -> langsung melangkah turun mulus ke tanah!
+        if (ladderProgress <= 0.0f && climbAxis < 0f)
+        {
+            Vector3 exitPos = activeLadder.WorldBottomExitPos;
+            Vector3 midPos  = Vector3.Lerp(transform.position, exitPos, 0.5f) + Vector3.up * 0.06f;
+            StartLadderTransition(transform.position, midPos, exitPos, 0.16f, dismountAtEnd: true);
+            return;
+        }
+
+        ladderProgress = Mathf.Clamp01(ladderProgress);
+        Vector3 desiredPos = activeLadder.GetWorldPosAtProgress(ladderProgress);
+        if (cc != null && cc.enabled)
+        {
+            cc.enabled = false;
+            transform.position = desiredPos;
+            cc.enabled = true;
+        }
+        else
+        {
+            transform.position = desiredPos;
+        }
+
+        if (anim) anim.SetFloat("Speed", Mathf.Abs(climbAxis) * (sprint ? 1f : 0.6f));
+    }
+
     void Update()
     {
+        var kb = Keyboard.current;
+
+        // Jika sedang memanjat tangga, jalankan mode panjat tangga khusus
+        if (activeLadder != null)
+        {
+            UpdateLadderClimbing(kb);
+            return;
+        }
+
+        LadderClimbInput = 0f;
         Vector2 move = Vector2.zero;
         bool run = false;
-        var kb = Keyboard.current;
 
         bool jump = false;
         if (!inputLocked && kb != null)
@@ -81,6 +296,8 @@ public class PlayerController : MonoBehaviour
         Vector3 f = yawRot * Vector3.forward;
         Vector3 r = yawRot * Vector3.right;
         Vector3 dir = Vector3.ClampMagnitude(f * move.y + r * move.x, 1f);
+        lastMoveDirWorld = dir;
+        lastForwardInput = move.y;
 
         if (CameraRig.Instance != null && CameraRig.Instance.IsFirstPerson)
         {

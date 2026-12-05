@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -19,9 +20,11 @@ namespace Eldara.EditorTools
     /// </summary>
     public static class CraftingVillagerSetupTool
     {
-        private const string PrefKey = "Eldara_CraftingVillagers_Setup_V3_Dressed";
+        private const string PrefKey = "Eldara_CraftingVillagers_Setup_V6_AxeStanding";
 
         private const string KevinRoot       = "Assets/Kevin Iglesias/Human Animations";
+        private const string MaleIdleFbxPath = KevinRoot + "/Animations/Male/Idles/HumanM@Idle01.fbx";
+        private const string LeaderCtrlPath  = "Assets/_Project/Art/Characters/AC_VillageLeader_Idle.controller";
         private const string DemoRoot        = KevinRoot + "/Unity Demo Scenes/Human Crafting Animations";
         private const string PrefabMalePath  = DemoRoot + "/Prefabs/Characters/HumanM_CrafterVillager.prefab";
         private const string PrefabFemPath   = DemoRoot + "/Prefabs/Characters/HumanF_CrafterVillager.prefab";
@@ -31,6 +34,7 @@ namespace Eldara.EditorTools
         private const string ToolPlow        = DemoRoot + "/Prefabs/Tools/Human_Plow.prefab";
         private const string ToolPickaxe     = DemoRoot + "/Prefabs/Tools/Human_Pickaxe.prefab";
         private const string ToolHammer      = DemoRoot + "/Prefabs/Tools/Human_Hammer.prefab";
+        private const string ToolAxe         = DemoRoot + "/Prefabs/Tools/Human_Axe.prefab";
 
         private const string PropGoldOre     = DemoRoot + "/Prefabs/Scenario/Human_GoldOre.prefab";
         private const string PropBerryBushes = DemoRoot + "/Prefabs/Scenario/Human_BerryBushes.prefab";
@@ -60,6 +64,8 @@ namespace Eldara.EditorTools
             public float yaw;
             public bool snapToGround;
             public string dialog;
+            public string[] dialogLines;
+            public string customPrompt;
             public string scenarioPropPath;
             public Vector3 propLocalOffset;
             public float propYawOffset;
@@ -113,15 +119,15 @@ namespace Eldara.EditorTools
             new ProfessionPrefabSpec
             {
                 id = "Villager_Blacksmith", isFemale = false,
-                controllerRelPath = "AnimatorControllers/Male/HumanM@Building01.controller",
-                toolPrefabPath = ToolHammer, handBoneName = "B-handProp.L",
+                controllerRelPath = "AnimatorControllers/Male/HumanM@MiningGround01.controller",
+                toolPrefabPath = ToolHammer, handBoneName = "B-handProp.R",
                 paletteOffsetY = 0.750f, defaultSpeaker = "Asisten Pandai Besi"
             },
             new ProfessionPrefabSpec
             {
                 id = "Villager_Builder", isFemale = true,
-                controllerRelPath = "AnimatorControllers/Female/HumanF@Building01.controller",
-                toolPrefabPath = ToolHammer, handBoneName = "B-handProp.L",
+                controllerRelPath = "AnimatorControllers/Female/HumanF@MiningGround01.controller",
+                toolPrefabPath = ToolAxe, handBoneName = "B-handProp.R",
                 paletteOffsetY = 0.8125f, defaultSpeaker = "Tukang Kayu Desa"
             },
             new ProfessionPrefabSpec
@@ -137,6 +143,13 @@ namespace Eldara.EditorTools
                 controllerRelPath = "AnimatorControllers/Male/HumanM@Gathering02.controller",
                 toolPrefabPath = null, handBoneName = null,
                 paletteOffsetY = 0.250f, defaultSpeaker = "Pengumpul Rempah"
+            },
+            new ProfessionPrefabSpec
+            {
+                id = "Villager_VillageLeader", isFemale = false,
+                controllerRelPath = null,
+                toolPrefabPath = null, handBoneName = null,
+                paletteOffsetY = 0.0625f, defaultSpeaker = "Ki Ageng Wiradarma (Pemimpin Desa)"
             }
         };
 
@@ -158,6 +171,53 @@ namespace Eldara.EditorTools
                 AssetDatabase.SaveAssets();
                 EditorPrefs.SetBool(PrefKey, true);
             };
+        }
+
+        [MenuItem("Eldara/NPC/Pasang Pemimpin Desa di Sebelah Sumur", priority = 30)]
+        public static void SpawnVillageLeaderByWellMenu()
+        {
+            if (Application.isPlaying)
+            {
+                EditorUtility.DisplayDialog("Hentikan Play Mode", "Keluar dari Play Mode terlebih dahulu sebelum memasang Pemimpin Desa.", "OK");
+                return;
+            }
+
+            Scene active = EditorSceneManager.GetActiveScene();
+            if (!active.isLoaded || active.name != "SampleScene")
+            {
+                EditorUtility.DisplayDialog("Buka SampleScene", "Silakan buka SampleScene (Desa Eldara) terlebih dahulu.", "OK");
+                return;
+            }
+
+            ConvertKevinIglesiasMaterialsToURP();
+            Dictionary<string, GameObject> prefabs = BuildAllProfessionPrefabs();
+            GameObject leaderPf;
+            if (!prefabs.TryGetValue("Villager_VillageLeader", out leaderPf) || leaderPf == null)
+            {
+                Debug.LogError("[CraftingVillagerSetupTool] Gagal membuat prefab Villager_VillageLeader.");
+                return;
+            }
+
+            GameObject npcRoot = GameObject.Find("--- NPCs ---");
+            if (npcRoot == null) npcRoot = new GameObject("--- NPCs ---");
+            Transform group = npcRoot.transform.Find("Crafting_Villagers");
+            if (group == null)
+            {
+                var groupGo = new GameObject("Crafting_Villagers");
+                groupGo.transform.SetParent(npcRoot.transform, false);
+                group = groupGo.transform;
+            }
+
+            Transform existing = group.Find("Villager_PemimpinDesa_Sumur");
+            if (existing != null) Object.DestroyImmediate(existing.gameObject);
+
+            VillageSpawnSpec leaderSpec = GetVillageLeaderSpawnSpec();
+            SpawnSingleVillagerSpec(leaderSpec, leaderPf, group, null);
+
+            EditorSceneManager.MarkSceneDirty(active);
+            EditorSceneManager.SaveScene(active);
+            AssetDatabase.SaveAssets();
+            Debug.Log("<color=#FFD700>✓ Pemimpin Desa Eldara (Ki Ageng Wiradarma) berhasil ditempatkan berdiri di sebelah Sumur Batu!</color>");
         }
 
         [MenuItem("Eldara/NPC/Pasang Semua Villager Profesi (Fisherman, Farmer, Miner, dll)", priority = 31)]
@@ -391,9 +451,9 @@ namespace Eldara.EditorTools
         }
 
         // ─────────────────────────────────────────────────────────────────────────
-        //  2. BANGUN 10 PREFAB VILLAGER PROFESI SIAP PAKAI
+        //  2. BANGUN PREFAB VILLAGER PROFESI SIAP PAKAI
         // ─────────────────────────────────────────────────────────────────────────
-        private static Dictionary<string, GameObject> BuildAllProfessionPrefabs()
+        public static Dictionary<string, GameObject> BuildAllProfessionPrefabs()
         {
             var result = new Dictionary<string, GameObject>();
 
@@ -423,12 +483,21 @@ namespace Eldara.EditorTools
 
                     // Ganti manekin biru polos dengan tubuh 3D Stylized Eldara lengkap (wajah, topi, pakaian, sepatu bot)
                     StylizedVillagerDresser.DressCharacterRig(tempGo, GetOutfitForProfession(spec.id));
+                    bool isLeader = spec.id == "Villager_VillageLeader";
+                    if (isLeader)
+                    {
+                        tempGo.transform.localScale = Vector3.one * 1.05f;
+                    }
 
-                    // Pasang AnimatorController profesi (Fishing, Farming, Mining, Hammering, Gathering)
+                    // Pasang AnimatorController profesi (atau Idle tenang berwibawa untuk Pemimpin Desa)
                     var anim = tempGo.GetComponentInChildren<Animator>();
                     if (anim != null)
                     {
-                        var ctrl = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(DemoRoot + "/" + spec.controllerRelPath);
+                        RuntimeAnimatorController ctrl = isLeader
+                            ? GetOrCreateVillageLeaderIdleController()
+                            : (!string.IsNullOrEmpty(spec.controllerRelPath)
+                                ? AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(DemoRoot + "/" + spec.controllerRelPath)
+                                : null);
                         if (ctrl != null) anim.runtimeAnimatorController = ctrl;
                         anim.applyRootMotion = false;
                         anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -465,17 +534,28 @@ namespace Eldara.EditorTools
                     // Komponen dialog [E]
                     var dlg = tempGo.GetComponent<NpcDialogue>();
                     if (dlg == null) dlg = tempGo.AddComponent<NpcDialogue>();
-                    dlg.prompt = "Tekan E untuk berbicara";
+                    dlg.npcId = isLeader ? "village_leader" : spec.id;
+                    dlg.prompt = isLeader ? "Tekan E untuk berbicara dengan Pemimpin Desa" : "Tekan E untuk berbicara";
                     dlg.dialogue = CreateOrUpdateDialogue(spec.id + "_Default", spec.defaultSpeaker,
-                        "Halo petualang! Aku sedang sibuk bekerja membantu Desa Eldara.");
+                        isLeader
+                            ? "Selamat datang di Desa Eldara, wahai petualang. Jagalah kedamaian tanah warisan ini."
+                            : "Halo petualang! Aku sedang sibuk bekerja membantu Desa Eldara.");
 
-                    // Komponen animasi kerja alami
+                    // Komponen animasi kerja / berdiri tenang alami
                     var work = tempGo.GetComponent<VillagerWorkBehaviour>();
                     if (work == null) work = tempGo.AddComponent<VillagerWorkBehaviour>();
-                    work.minAnimSpeed = 0.92f;
-                    work.maxAnimSpeed = 1.08f;
-                    work.randomizeStartPhase = true;
+                    work.minAnimSpeed = isLeader ? 0.90f : 0.92f;
+                    work.maxAnimSpeed = isLeader ? 1.00f : 1.08f;
+                    work.randomizeStartPhase = !isLeader;
                     work.snapToGroundOnStart = false;
+                    work.faceNearbyPlayer = isLeader;
+                    work.greetRadius = 4.8f;
+                    work.turnSpeed = 3.2f;
+                    if (isLeader)
+                    {
+                        work.ceremonialStaff = tempGo.transform.Find("Leader_CeremonialStaff");
+                        work.staffHandBone   = FindChildRecursive(tempGo.transform, "B-hand.R");
+                    }
 
                     GameObject saved = PrefabUtility.SaveAsPrefabAsset(tempGo, outPrefabPath);
                     if (saved != null) result[spec.id] = saved;
@@ -512,6 +592,9 @@ namespace Eldara.EditorTools
 
             VillageSpawnSpec[] spawns =
             {
+                // ── PEMIMPIN DESA ELDARA — BERDIRI TEGAK BERWIBAWA DI SEBELAH SUMUR BATU ALUN-ALUN ──
+                GetVillageLeaderSpawnSpec(),
+
                 // ── 3 NELAYAN (FISHERMAN & FISHERWOMAN) DI DANAU ELDARA ──
                 new VillageSpawnSpec
                 {
@@ -579,22 +662,26 @@ namespace Eldara.EditorTools
                     scenarioPropPath = PropGoldOre, propLocalOffset = new Vector3(0.05f, 0f, 0.95f), propYawOffset = 75f
                 },
 
-                // ── 2 PANDAI BESI / TUKANG PALU (BLACKSMITH & BUILDER) ──
+                // ── 2 PANDAI BESI & TUKANG KAYU (BERDIRI TEGAK MENEMPA PARON & MEMBELAH KAYU DENGAN KAPAK) ──
                 new VillageSpawnSpec
                 {
                     instanceName = "Villager_Blacksmith_Bengkel",
                     prefabId = "Villager_Blacksmith",
                     speaker = "Guntur (Asisten Pandai Besi)",
-                    pos = new Vector3(27.2f, 0.05f, 7.8f), yaw = 138f, snapToGround = true,
-                    dialog = "Aku sedang merapikan pasak besi dan perisai untuk menara pengawas desa! Suara palu ini tanda bengkel Eldara tidak pernah padam."
+                    // Berdiri 0.88m tepat di depan Paron Besi (AnvilBody world: 28.05, 0.74, 6.15), menghadap paron (yaw = 0)
+                    pos = new Vector3(28.05f, 0.05f, 5.27f), yaw = 0f, snapToGround = true,
+                    customPrompt = "Tekan E untuk berbicara dengan Pandai Besi",
+                    dialog = "Aku sedang menempa pasak besi dan mata panah di atas paron ini untuk menara pengawas desa! Suara tempaan ini tanda bengkel Eldara tidak pernah padam."
                 },
                 new VillageSpawnSpec
                 {
                     instanceName = "Villager_Builder_KayuBarat",
                     prefabId = "Villager_Builder",
                     speaker = "Rina (Tukang Kayu Desa)",
-                    pos = new Vector3(-27.0f, 0.05f, 10.3f), yaw = 315f, snapToGround = true,
-                    dialog = "Balok-balok kayu dari rimba sedang kupaku ulang untuk memperbaiki pagar palisade utara sebelum malam datang."
+                    // Berdiri tegak 0.92m tepat di depan Talenan Kayu (ChoppingBlock world: -28.5, 0.35, 11.5) membawa KAPAK!
+                    pos = new Vector3(-27.85f, 0.05f, 10.85f), yaw = 315f, snapToGround = true,
+                    customPrompt = "Tekan E untuk berbicara dengan Tukang Kayu",
+                    dialog = "Hup! Aku sedang membelah dan merapikan balok kayu rimba di talenan ini dengan kapak untuk memperbaiki pagar palisade utara sebelum malam datang."
                 },
 
                 // ── 3 PENGUMPUL BUAH & JAMU (GATHERER FEMALE & MALE) ──
@@ -638,57 +725,12 @@ namespace Eldara.EditorTools
                 VillageSpawnSpec sp = spawns[i];
                 GameObject pf;
                 if (!prefabs.TryGetValue(sp.prefabId, out pf) || pf == null) continue;
-
-                Vector3 finalPos = sp.pos;
-                if (sp.snapToGround)
-                {
-                    finalPos.y = SampleGroundHeight(sp.pos.x, sp.pos.z, sp.pos.y);
-                }
-
-                Quaternion rot = Quaternion.Euler(0f, sp.yaw, 0f);
-                var go = (GameObject)PrefabUtility.InstantiatePrefab(pf, groupGo.transform);
-                go.name = sp.instanceName;
-                go.transform.position = finalPos;
-                go.transform.rotation = rot;
-
-                var work = go.GetComponent<VillagerWorkBehaviour>();
-                if (work != null) work.snapToGroundOnStart = sp.snapToGround;
-
-                var dlg = go.GetComponent<NpcDialogue>();
-                if (dlg != null)
-                {
-                    dlg.prompt = "Tekan E untuk berbicara";
-                    dlg.dialogue = CreateOrUpdateDialogue(sp.instanceName, sp.speaker, sp.dialog);
-                }
-
-                // Prop kerja tambahan (Bongkahan Emas untuk Miner, Semak Beri untuk Gatherer)
-                if (!string.IsNullOrEmpty(sp.scenarioPropPath))
-                {
-                    GameObject propAsset = AssetDatabase.LoadAssetAtPath<GameObject>(sp.scenarioPropPath);
-                    if (propAsset != null)
-                    {
-                        var pGo = (GameObject)PrefabUtility.InstantiatePrefab(propAsset, groupGo.transform);
-                        pGo.name = sp.instanceName + "_Prop";
-                        Vector3 pPos = finalPos + rot * sp.propLocalOffset;
-                        pPos.y = SampleGroundHeight(pPos.x, pPos.z, finalPos.y);
-                        pGo.transform.position = pPos;
-                        pGo.transform.rotation = Quaternion.Euler(0f, sp.yaw + sp.propYawOffset, 0f);
-                    }
-                }
-
-                // Keranjang hasil panen/ikan di samping villager
-                if (sp.addBasketBeside && basketAsset != null)
-                {
-                    var bGo = (GameObject)PrefabUtility.InstantiatePrefab(basketAsset, groupGo.transform);
-                    bGo.name = sp.instanceName + "_Basket";
-                    Vector3 bPos = finalPos + rot * new Vector3(0.85f, 0f, 0.25f);
-                    bPos.y = SampleGroundHeight(bPos.x, bPos.z, finalPos.y);
-                    bGo.transform.position = bPos;
-                    bGo.transform.rotation = Quaternion.Euler(0f, sp.yaw + 25f, 0f);
-                }
-
+                SpawnSingleVillagerSpec(sp, pf, groupGo.transform, basketAsset);
                 spawned++;
             }
+
+            // Rapikan talenan kayu Station_Woodcutter_LogYard agar kapak statis tidak menumpuk dengan kapak animasi Tukang Kayu
+            SyncWoodcutterChoppingBlockInScene();
 
             if (saveScene)
             {
@@ -697,7 +739,145 @@ namespace Eldara.EditorTools
                 EditorSceneManager.SaveScene(sc);
             }
 
-            Debug.Log($"<color=#00FF88>✓ {spawned} Villager Profesi (3 Fisherman, 2 Farmer, 2 Miner, 2 Blacksmith/Builder, 3 Gatherer) berhasil dipasang di SampleScene!</color>");
+            Debug.Log($"<color=#00FF88>✓ {spawned} Villager (1 Pemimpin Desa di sebelah sumur + 12 Villager Profesi) berhasil dipasang di SampleScene!</color>");
+        }
+
+        private static void SyncWoodcutterChoppingBlockInScene()
+        {
+            GameObject yard = GameObject.Find("Station_Woodcutter_LogYard");
+            if (yard == null) return;
+
+            Transform oldBlade = yard.transform.Find("EmbeddedAxeBlade");
+            if (oldBlade != null) Object.DestroyImmediate(oldBlade.gameObject);
+            Transform oldHandle = yard.transform.Find("EmbeddedAxeHandle");
+            if (oldHandle != null) Object.DestroyImmediate(oldHandle.gameObject);
+
+            if (yard.transform.Find("SplitLogBillet") == null)
+            {
+                Transform block = yard.transform.Find("ChoppingBlock");
+                Renderer blockRend = block != null ? block.GetComponent<Renderer>() : null;
+                Material logMat = blockRend != null ? blockRend.sharedMaterial : null;
+                var billet = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                billet.name = "SplitLogBillet";
+                billet.transform.SetParent(yard.transform, false);
+                billet.transform.localPosition = new Vector3(0f, 0.84f, 0f);
+                billet.transform.localRotation = Quaternion.Euler(0f, 20f, 4f);
+                billet.transform.localScale = new Vector3(0.24f, 0.16f, 0.24f);
+                if (logMat != null) billet.GetComponent<Renderer>().sharedMaterial = logMat;
+                var c = billet.GetComponent<Collider>();
+                if (c != null) Object.DestroyImmediate(c);
+            }
+        }
+
+        private static VillageSpawnSpec GetVillageLeaderSpawnSpec()
+        {
+            return new VillageSpawnSpec
+            {
+                instanceName = "Villager_PemimpinDesa_Sumur",
+                prefabId = "Villager_VillageLeader",
+                speaker = "Ki Ageng Wiradarma (Pemimpin Desa Eldara)",
+                // Berdiri tepat di sebelah kanan-depan Sumur Batu (radius sumur 1.65m -> jarak 2.66m, bersih & langsung menyambut pemain!)
+                pos = new Vector3(2.35f, 0.05f, -1.25f),
+                yaw = 205f,
+                snapToGround = true,
+                customPrompt = "Tekan E untuk berbicara dengan Pemimpin Desa",
+                dialogLines = new[]
+                {
+                    "Selamat datang di jantung Desa Eldara, wahai petualang. Aku Ki Ageng Wiradarma, Pemimpin Desa yang menjaga tanah warisan ini.",
+                    "Sumur batu kuno di sampingku ini adalah sumber kehidupan warga Eldara sejak generasi pertama. Di sekelilingnya, para petani, nelayan, penambang, dan pandai besi bekerja bahu-membahu setiap hari.",
+                    "Bila kau hendak menjelajahi Dunia Lautan, Rimba Belantara, atau Lembah Goblin, pastikan perbekalanmu cukup — para pemanah di menara pengawas akan selalu menjaga desa selama kau berkelana."
+                }
+            };
+        }
+
+        private static void SpawnSingleVillagerSpec(VillageSpawnSpec sp, GameObject pf, Transform parentGroup, GameObject basketAsset)
+        {
+            Vector3 finalPos = sp.pos;
+            if (sp.snapToGround)
+            {
+                finalPos.y = SampleGroundHeight(sp.pos.x, sp.pos.z, sp.pos.y);
+            }
+
+            Quaternion rot = Quaternion.Euler(0f, sp.yaw, 0f);
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(pf, parentGroup);
+            go.name = sp.instanceName;
+            go.transform.position = finalPos;
+            go.transform.rotation = rot;
+
+            var work = go.GetComponent<VillagerWorkBehaviour>();
+            if (work != null) work.snapToGroundOnStart = sp.snapToGround;
+
+            var dlg = go.GetComponent<NpcDialogue>();
+            if (dlg != null)
+            {
+                dlg.prompt = string.IsNullOrEmpty(sp.customPrompt) ? "Tekan E untuk berbicara" : sp.customPrompt;
+                if (sp.dialogLines != null && sp.dialogLines.Length > 0)
+                    dlg.dialogue = CreateOrUpdateMultiLineDialogue(sp.instanceName, sp.speaker, sp.dialogLines);
+                else
+                    dlg.dialogue = CreateOrUpdateDialogue(sp.instanceName, sp.speaker, sp.dialog);
+            }
+
+            // Prop kerja tambahan (Bongkahan Emas untuk Miner, Semak Beri untuk Gatherer)
+            if (!string.IsNullOrEmpty(sp.scenarioPropPath))
+            {
+                GameObject propAsset = AssetDatabase.LoadAssetAtPath<GameObject>(sp.scenarioPropPath);
+                if (propAsset != null)
+                {
+                    var pGo = (GameObject)PrefabUtility.InstantiatePrefab(propAsset, parentGroup);
+                    pGo.name = sp.instanceName + "_Prop";
+                    Vector3 pPos = finalPos + rot * sp.propLocalOffset;
+                    pPos.y = SampleGroundHeight(pPos.x, pPos.z, finalPos.y);
+                    pGo.transform.position = pPos;
+                    pGo.transform.rotation = Quaternion.Euler(0f, sp.yaw + sp.propYawOffset, 0f);
+                }
+            }
+
+            // Keranjang hasil panen/ikan di samping villager
+            if (sp.addBasketBeside && basketAsset != null)
+            {
+                var bGo = (GameObject)PrefabUtility.InstantiatePrefab(basketAsset, parentGroup);
+                bGo.name = sp.instanceName + "_Basket";
+                Vector3 bPos = finalPos + rot * new Vector3(0.85f, 0f, 0.25f);
+                bPos.y = SampleGroundHeight(bPos.x, bPos.z, finalPos.y);
+                bGo.transform.position = bPos;
+                bGo.transform.rotation = Quaternion.Euler(0f, sp.yaw + 25f, 0f);
+            }
+        }
+
+        private static RuntimeAnimatorController GetOrCreateVillageLeaderIdleController()
+        {
+            EnsureFolder("Assets/_Project/Art/Characters");
+            AnimatorController ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(LeaderCtrlPath);
+
+            AnimationClip idleClip = null;
+            Object[] fbxAssets = AssetDatabase.LoadAllAssetsAtPath(MaleIdleFbxPath);
+            for (int i = 0; i < fbxAssets.Length; i++)
+            {
+                var clip = fbxAssets[i] as AnimationClip;
+                if (clip != null && !clip.name.StartsWith("__preview__"))
+                {
+                    idleClip = clip;
+                    break;
+                }
+            }
+
+            if (ctrl == null)
+            {
+                ctrl = AnimatorController.CreateAnimatorControllerAtPath(LeaderCtrlPath);
+                var sm = ctrl.layers[0].stateMachine;
+                var st = sm.AddState("LeaderIdle");
+                st.motion = idleClip;
+                sm.defaultState = st;
+                EditorUtility.SetDirty(ctrl);
+                return ctrl;
+            }
+
+            if (idleClip != null && ctrl.layers.Length > 0 && ctrl.layers[0].stateMachine.states.Length > 0)
+            {
+                ctrl.layers[0].stateMachine.states[0].state.motion = idleClip;
+                EditorUtility.SetDirty(ctrl);
+            }
+            return ctrl;
         }
 
         // ─────────────────────────────────────────────────────────────────────────
@@ -826,6 +1006,29 @@ namespace Eldara.EditorTools
                         hairStyle = StylizedVillagerDresser.HairStyle.BraidsFemale
                     };
 
+                case "Villager_VillageLeader":
+                    return new StylizedVillagerDresser.OutfitConfig
+                    {
+                        key = "VillageLeader", isFemale = false,
+                        skinColor = Hex(0xc98c60),
+                        hairColor = Hex(0x888d94),       // Rambut & janggut beruban perak berwibawa
+                        shirtColor = Hex(0x1b2e4b),      // Beskap biru nila gelap kebesaran
+                        vestColor = Hex(0x16243d),       // Jubah kebesaran biru tua
+                        beltColor = Hex(0x4a2414),       // Sabuk kulit cokelat tua + gesper emas zamrud
+                        pantsColor = Hex(0x19202e),      // Celana gelap elegan
+                        bootColor = Hex(0x231710),       // Sepatu bot kulit mengkilap berlis emas
+                        hatColor = Hex(0x7c1620),        // Kuluk beludru merah marun kebesaran
+                        hatBandColor = Hex(0xe4b838),    // Lis emas kebesaran
+                        rolledSleeves = false,
+                        hasScarf = true, scarfColor = Hex(0x9a1d26),
+                        hasMustache = true, hasBeard = true,
+                        isVillageLeader = true,
+                        mantleColor = Hex(0x8a1822),     // Mantel bahu & jubah punggung merah kebesaran
+                        accentGoldColor = Hex(0xebc03c), // Emas murni untuk mahkota, medali, kancing, manset, & tongkat
+                        hatStyle = StylizedVillagerDresser.HatStyle.VillageLeaderCrown,
+                        hairStyle = StylizedVillagerDresser.HairStyle.ShortMale
+                    };
+
                 default: // Villager_Gatherer_Male
                     return new StylizedVillagerDresser.OutfitConfig
                     {
@@ -949,18 +1152,27 @@ namespace Eldara.EditorTools
 
         private static DialogueData CreateOrUpdateDialogue(string assetKey, string speaker, string text)
         {
+            return CreateOrUpdateMultiLineDialogue(assetKey, speaker, new[] { text });
+        }
+
+        private static DialogueData CreateOrUpdateMultiLineDialogue(string assetKey, string speaker, string[] texts)
+        {
             EnsureFolder(DialogueDir);
             string path = DialogueDir + "/" + assetKey + "_Dialogue.asset";
+            var builtLines = new DialogueData.Line[texts.Length];
+            for (int i = 0; i < texts.Length; i++)
+                builtLines[i] = new DialogueData.Line { speaker = speaker, text = texts[i] };
+
             DialogueData asset = AssetDatabase.LoadAssetAtPath<DialogueData>(path);
             if (asset != null)
             {
-                asset.lines = new[] { new DialogueData.Line { speaker = speaker, text = text } };
+                asset.lines = builtLines;
                 EditorUtility.SetDirty(asset);
                 return asset;
             }
 
             asset = ScriptableObject.CreateInstance<DialogueData>();
-            asset.lines = new[] { new DialogueData.Line { speaker = speaker, text = text } };
+            asset.lines = builtLines;
             AssetDatabase.CreateAsset(asset, path);
             return asset;
         }

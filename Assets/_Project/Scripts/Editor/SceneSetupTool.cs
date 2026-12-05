@@ -3875,8 +3875,10 @@ public static partial class SceneSetupTool
             var so = new SerializedObject(dm);
             var panelProp = so.FindProperty("panel");
             if (panelProp != null) panelProp.objectReferenceValue = panelGo;
-            var lineProp = so.FindProperty("lineText");
-            if (lineProp != null) lineProp.objectReferenceValue = dlgTxt;
+            var speakerProp = so.FindProperty("speakerText");
+            if (speakerProp != null) speakerProp.objectReferenceValue = nameTxt;
+            var bodyProp = so.FindProperty("bodyText");
+            if (bodyProp != null) bodyProp.objectReferenceValue = dlgTxt;
             so.ApplyModifiedProperties();
         }
     }

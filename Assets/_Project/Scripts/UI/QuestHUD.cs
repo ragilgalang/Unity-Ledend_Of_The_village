@@ -8,6 +8,13 @@ public class QuestHUD : MonoBehaviour
 
     void Start()
     {
+        // Pastikan teks Quest di pojok kanan atas berada tepat di bawah bar kelaparan (Hunger)
+        var rt = GetComponent<RectTransform>();
+        if (rt != null && rt.anchorMin.x > 0.8f && rt.anchorMax.y > 0.8f && rt.anchoredPosition.y > -72f)
+        {
+            rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, -74f);
+        }
+
         if (QuestManager.Instance)
         {
             QuestManager.Instance.OnProgress += Refresh;
