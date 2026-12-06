@@ -11,12 +11,12 @@ namespace Eldara.EditorTools
     /// Mengubah lanskap SampleScene menjadi Dunia Terbuka bergaya Minecraft versi 3D Halus (100% Tanpa Kotak):
     /// - Kontur bukit, lembah, danau alami, gurun pasir halus, rawa, ngarai batu, & pegunungan salju
     /// - Multi-Bioma menyatu mulus (Plains, Birch Forest, Taiga & Snow Peaks, Desert/Savanna, Swamp, Badlands)
-    /// - 3 Jaringan Gua & Tambang Bijih Bawah Tanah 3D yang bisa dimasuki langsung dari permukaan
+    /// - 2 Jaringan Gua Lereng dengan kubah lubang langit, 2 Jurang Ngarai terbuka, & 4 Lubang Atas alami 100% Tanpa Kotak
     /// - Desa Eldara, sungai desa, & jalan utama tetap 100% rata dan utuh di tengah peta
     /// </summary>
     public static class SmoothMinecraftWorldSetupTool
     {
-        private const string PrefKey     = "Eldara_MinecraftSmoothWorld_V22";
+        private const string PrefKey     = "Eldara_MinecraftSmoothWorld_V24";
         private const string AssetDir    = "Assets/_Project/Art/Environment/MinecraftSmooth";
         private const string TerrainMatP = AssetDir + "/M_MinecraftSmoothTerrain.mat";
         private const string CaveMatP    = AssetDir + "/M_MinecraftCaveStone.mat";
@@ -157,9 +157,13 @@ namespace Eldara.EditorTools
             GameObject terrainRoot = SmoothMinecraftWorldGenerator.BuildSmoothWorldTerrain(terrainMat, waterMat);
             PersistSceneMeshesToAsset(terrainRoot, ChunksMeshP, persistMaterials: false);
 
-            // 3. Hapus seluruh goa yang tersisa di scene & asset (semua goa dinonaktifkan)
-            SmoothCaveAndMineBuilder.BuildAllUndergroundCaves(caveMat, waterMat);
-            if (AssetDatabase.LoadMainAssetAtPath(CavesAssetP) != null)
+            // 3. Bangun Gua Organik Realistis + 2 Jurang Ngarai Terbuka + 4 Lubang Langit (SurfaceNets 0.72m)
+            GameObject cavesRoot = SmoothCaveAndMineBuilder.BuildAllUndergroundCaves(caveMat, waterMat);
+            if (cavesRoot != null)
+            {
+                PersistSceneMeshesToAsset(cavesRoot, CavesAssetP, persistMaterials: true);
+            }
+            else if (AssetDatabase.LoadMainAssetAtPath(CavesAssetP) != null)
             {
                 AssetDatabase.DeleteAsset(CavesAssetP);
             }
@@ -195,7 +199,7 @@ namespace Eldara.EditorTools
             }
 
             SceneView.RepaintAll();
-            Debug.Log("<color=#00FF88>✓ Dunia Eldara berhasil diubah menjadi Dunia Minecraft 3D Halus (Bukit & Gunung Multi-Bioma + Danau Alami + 3 Gua Tambang Bawah Tanah, 100% Tanpa Kotak)!</color>");
+            Debug.Log("<color=#00FF88>✓ Dunia Eldara berhasil dibangun ulang: Lanskap 3D Halus + 2 Gua Lereng Organik + 2 Jurang Ngarai Terbuka + 4 Lubang Langit Atas (100% Tanpa Kotak)!</color>");
         }
 
         private static void HideLegacyFlatPlanes()
@@ -694,6 +698,7 @@ namespace Eldara.EditorTools
                     if (Mathf.Abs(rx) < 80f && Mathf.Abs(rz) < 70f) continue;
                     if (SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(rx, rz)) continue;
                     if (SmoothMinecraftWorldGenerator.ComputeWildernessMask(rx, rz) < 0.55f) continue;
+                    if (SmoothMinecraftWorldGenerator.IsInsideCaveEntranceHole(rx, rz, 8.5f)) continue;
                     if (SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(rx, rz, 2.2f)) continue;
 
                     SmoothMinecraftWorldGenerator.SampleMeshSurface(rx, rz, out float ry, out Vector3 rn);

@@ -131,15 +131,16 @@ public class DayNightCycle : MonoBehaviour
             Vector3 origin = followTarget ? followTarget.position
                            : (Camera.main ? Camera.main.transform.position : Vector3.zero);
 
+            bool showSky = EldaraVideoSettings.BeautifulSkies;
             if (sunVisual)
             {
                 sunVisual.position = origin + toSun * celestialDistance;
-                SetVisible(sunVisual, sunHeight > -0.05f);
+                SetVisible(sunVisual, showSky && sunHeight > -0.05f);
             }
             if (moonVisual)
             {
                 moonVisual.position = origin - toSun * celestialDistance;
-                SetVisible(moonVisual, sunHeight < 0.05f);
+                SetVisible(moonVisual, showSky && sunHeight < 0.05f);
             }
         }
     }
@@ -169,12 +170,19 @@ public class DayNightCycle : MonoBehaviour
     {
         if (dayLengthInSeconds <= 0f) return;
 
-        Hour += (24f / dayLengthInSeconds) * Time.deltaTime;
-        while (Hour >= 24f)
+        if (EldaraWorldStore.AlwaysDayActive)
         {
-            Hour -= 24f;
-            DayCount++;
-            OnNewDay?.Invoke(DayCount);
+            Hour = 12f;
+        }
+        else
+        {
+            Hour += (24f / dayLengthInSeconds) * Time.deltaTime;
+            while (Hour >= 24f)
+            {
+                Hour -= 24f;
+                DayCount++;
+                OnNewDay?.Invoke(DayCount);
+            }
         }
 
         UpdateCelestialPositions();

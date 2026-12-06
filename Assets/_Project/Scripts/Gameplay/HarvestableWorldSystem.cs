@@ -76,6 +76,8 @@ public class HarvestableWorldSystem : MonoBehaviour
     {
         harvestedTargets.Clear();
         cachedBushes.Clear();
+        PlantedSapling.ResetTemplates();
+        PlantedSapling.WarmCacheFromScene();
         nextBushScanTime = 0f;
         ResetHarvestProgress();
     }
@@ -142,8 +144,7 @@ public class HarvestableWorldSystem : MonoBehaviour
         CurrentTargetName = GetDisplayName(foundTarget, foundKind);
         CurrentActionHint = GetActionHint(foundKind, heldId);
 
-        var ms = Mouse.current;
-        bool holdingLmb = ms != null && ms.leftButton.isPressed && Cursor.lockState == CursorLockMode.Locked;
+        bool holdingLmb = EldaraInputBindings.IsPressed(ControlAction.AttackDestroy) && Cursor.lockState == CursorLockMode.Locked;
         if (!holdingLmb)
         {
             if (activeTarget != null) ResetHarvestProgress();
@@ -295,7 +296,8 @@ public class HarvestableWorldSystem : MonoBehaviour
 
         // Jangan pernah menebang/menambang bangunan desa, NPC, sumur, menara, gerbang, atau pemain
         if (col.GetComponentInParent<NpcMover>() != null) return false;
-        if (col.GetComponentInParent<Interactable>() != null) return false;
+        var inter = col.GetComponentInParent<Interactable>();
+        if (inter != null && !(inter is ResourcePickup)) return false;
 
         Transform cur = col.transform;
         for (int depth = 0; depth < 4 && cur != null; depth++, cur = cur.parent)
@@ -459,13 +461,13 @@ public class HarvestableWorldSystem : MonoBehaviour
         {
             EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.WoodChop, 0.70f);
             EldaraGameplayFx.SpawnBurst(hitPt, new Color(0.68f, 0.45f, 0.22f), new Color(0.40f, 0.24f, 0.10f), 11, 3.0f, 0.08f, 1.3f);
-            if (target != null) StartCoroutine(ShakeTransformRoutine(target, 0.16f, 2.2f));
+            if (target != null && harvestProgress < 1f) StartCoroutine(ShakeTransformRoutine(target, 0.16f, 2.2f));
         }
         else if (kind == HarvestKind.Rock)
         {
             EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.StoneMine, 0.68f);
             EldaraGameplayFx.SpawnBurst(hitPt, new Color(0.76f, 0.78f, 0.84f), new Color(1.00f, 0.86f, 0.42f), 12, 3.6f, 0.07f, 1.4f);
-            if (target != null) StartCoroutine(ShakeTransformRoutine(target, 0.14f, 1.5f));
+            if (target != null && harvestProgress < 1f) StartCoroutine(ShakeTransformRoutine(target, 0.14f, 1.5f));
         }
         else if (kind == HarvestKind.Bush)
         {
@@ -487,17 +489,22 @@ public class HarvestableWorldSystem : MonoBehaviour
 
         if (kind == HarvestKind.Tree)
         {
-            int woodQty = Random.Range(3, 6);
-            bool gotApple = target.name.ToLowerInvariant().Contains("oak") && Random.value < 0.32f;
+            // Simpan template mesh/material pohon SEBELUM pohon ditebang agar Sapling dapat tumbuh kembali menjadi pohon asli!
+            PlantedSapling.CacheTemplateFromTree(target);
 
-            if (Inventory.Instance != null)
-            {
-                Inventory.Instance.Add("wood", woodQty);
-                if (gotApple) Inventory.Instance.Add("apple", Random.Range(1, 3));
-                if (heldId == "axe_iron") Inventory.Instance.DamageDurability("axe_iron", 0.015f);
-            }
-            if (QuestManager.Instance != null)
-                QuestManager.Instance.Report(QuestObjective.Type.Collect, "wood", woodQty);
+            PlantedSapling.TreeSpecies species = PlantedSapling.ParseSpecies(target.name);
+            string saplingId = PlantedSapling.GetSaplingItemId(species);
+
+            int woodQty    = Random.Range(3, 6);
+            int saplingQty = Random.value < 0.20f ? 2 : 1;
+
+            // Khusus pohon Oak: peluang kecil (~10%) menjatuhkan 1 Apel Segar — tidak terlalu sering seperti Minecraft!
+            bool isOakTree = species == PlantedSapling.TreeSpecies.Oak || species == PlantedSapling.TreeSpecies.AutumnOak;
+            bool gotApple  = isOakTree && Random.value < 0.10f;
+
+            if (heldId == "axe_iron" && Inventory.Instance != null)
+                Inventory.Instance.DamageDurability("axe_iron", 0.015f);
+
             if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.55f);
             HotbarHUD.AddExperience(15f);
 
@@ -505,28 +512,42 @@ public class HarvestableWorldSystem : MonoBehaviour
             EldaraGameplayFx.SpawnBurst(hitPt + Vector3.up * 0.8f,
                 new Color(0.26f, 0.65f, 0.22f), new Color(0.66f, 0.44f, 0.22f), 22, 4.0f, 0.12f, 0.9f);
 
-            StartCoroutine(FallAndRegrowTreeRoutine(target));
+            Vector3 away = player != null ? (target.position - player.transform.position) : target.forward;
+            FallingTreeAnimator.SpawnAndPlay(target, hitPt, away, woodQty, saplingId, saplingQty, gotApple);
         }
         else if (kind == HarvestKind.Rock)
         {
             bool hasPick = heldId == "pickaxe_iron" || heldId == "pickaxe_crystal";
             bool crystalPick = heldId == "pickaxe_crystal";
+            var caveOrePickup = target.GetComponentInParent<ResourcePickup>();
 
             int stoneQty = hasPick ? Random.Range(3, 5) : Random.Range(2, 4);
+            int addedStone = caveOrePickup != null ? Mathf.Max(1, stoneQty - 1) : stoneQty;
             int ironQty  = hasPick && Random.value < (crystalPick ? 0.75f : 0.55f) ? Random.Range(1, 3) : 0;
             int goldQty  = hasPick && Random.value < (crystalPick ? 0.30f : 0.18f) ? 1 : 0;
 
             if (Inventory.Instance != null)
             {
-                Inventory.Instance.Add("stone", stoneQty);
-                if (ironQty > 0) Inventory.Instance.Add("iron_ore", ironQty);
-                if (goldQty > 0) Inventory.Instance.Add("gold_ingot", goldQty);
+                if (caveOrePickup != null && !string.IsNullOrEmpty(caveOrePickup.itemId))
+                {
+                    int veinQty = caveOrePickup.amount + (hasPick ? 1 : 0) + (crystalPick ? 1 : 0);
+                    Inventory.Instance.Add(caveOrePickup.itemId, veinQty);
+                    Inventory.Instance.Add("stone", addedStone);
+                    if (QuestManager.Instance != null)
+                        QuestManager.Instance.Report(QuestObjective.Type.Collect, caveOrePickup.itemId, veinQty);
+                }
+                else
+                {
+                    Inventory.Instance.Add("stone", addedStone);
+                    if (ironQty > 0) Inventory.Instance.Add("iron_ore", ironQty);
+                    if (goldQty > 0) Inventory.Instance.Add("gold_ingot", goldQty);
+                }
                 if (hasPick) Inventory.Instance.DamageDurability(heldId, 0.016f);
             }
             if (QuestManager.Instance != null)
             {
-                QuestManager.Instance.Report(QuestObjective.Type.Collect, "stone", stoneQty);
-                if (ironQty > 0) QuestManager.Instance.Report(QuestObjective.Type.Collect, "iron_ore", ironQty);
+                QuestManager.Instance.Report(QuestObjective.Type.Collect, "stone", addedStone);
+                if (caveOrePickup == null && ironQty > 0) QuestManager.Instance.Report(QuestObjective.Type.Collect, "iron_ore", ironQty);
             }
             if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.60f);
             HotbarHUD.AddExperience(hasPick ? 18f : 10f);
@@ -560,10 +581,10 @@ public class HarvestableWorldSystem : MonoBehaviour
 
     private IEnumerator ShakeTransformRoutine(Transform tr, float duration, float angleAmp)
     {
-        if (tr == null) yield break;
+        if (tr == null || harvestedTargets.Contains(tr)) yield break;
         Quaternion origRot = tr.localRotation;
         float elapsed = 0f;
-        while (elapsed < duration && tr != null)
+        while (elapsed < duration && tr != null && !harvestedTargets.Contains(tr))
         {
             elapsed += Time.deltaTime;
             float decay = 1f - (elapsed / duration);
@@ -571,66 +592,7 @@ public class HarvestableWorldSystem : MonoBehaviour
             tr.localRotation = origRot * Quaternion.Euler(wobble, 0f, wobble * 0.7f);
             yield return null;
         }
-        if (tr != null) tr.localRotation = origRot;
-    }
-
-    private IEnumerator FallAndRegrowTreeRoutine(Transform tree)
-    {
-        if (tree == null) yield break;
-
-        Quaternion origRot = tree.rotation;
-        Vector3 origScale = tree.localScale;
-        var sway = tree.GetComponent<TreeWindSway>();
-        bool hadSway = sway != null && sway.enabled;
-        if (sway != null) sway.enabled = false;
-
-        // Tumbang ke arah menjauh dari pemain
-        Vector3 away = player != null ? (tree.position - player.transform.position) : tree.forward;
-        away.y = 0f;
-        if (away.sqrMagnitude < 0.01f) away = Vector3.forward;
-        Vector3 fallAxis = Vector3.Cross(Vector3.up, away.normalized);
-
-        float t = 0f;
-        const float fallDur = 0.88f;
-        while (t < fallDur && tree != null)
-        {
-            t += Time.deltaTime;
-            float u = Mathf.Clamp01(t / fallDur);
-            float ease = u * u * u; // makin cepat saat jatuh oleh gravitasi
-            tree.rotation = Quaternion.AngleAxis(ease * 84f, fallAxis) * origRot;
-            yield return null;
-        }
-
-        if (tree != null)
-        {
-            EldaraGameplayFx.SpawnBurst(tree.position + away.normalized * 2.2f + Vector3.up * 0.5f,
-                new Color(0.24f, 0.58f, 0.20f), new Color(0.54f, 0.36f, 0.18f), 20, 3.2f, 0.14f, 0.6f);
-            tree.gameObject.SetActive(false);
-            tree.rotation = origRot;
-        }
-
-        // Tumbuh kembali diam-diam setelah 3 menit agar hutan desa tidak habis selamanya
-        yield return new WaitForSeconds(180f);
-
-        if (tree != null)
-        {
-            tree.rotation = origRot;
-            tree.localScale = origScale * 0.2f;
-            tree.gameObject.SetActive(true);
-            float g = 0f;
-            while (g < 1.2f && tree != null)
-            {
-                g += Time.deltaTime;
-                tree.localScale = Vector3.Lerp(origScale * 0.2f, origScale, Mathf.SmoothStep(0f, 1f, g / 1.2f));
-                yield return null;
-            }
-            if (tree != null)
-            {
-                tree.localScale = origScale;
-                if (sway != null && hadSway) sway.enabled = true;
-            }
-        }
-        harvestedTargets.Remove(tree);
+        if (tr != null && !harvestedTargets.Contains(tr)) tr.localRotation = origRot;
     }
 
     private IEnumerator HideAndRegrowPropRoutine(Transform prop, float regrowDelay)

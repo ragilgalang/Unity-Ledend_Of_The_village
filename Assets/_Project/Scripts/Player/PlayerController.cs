@@ -180,16 +180,16 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        // 2. Baca input naik (W) / turun (S) / lepas (Spasi)
+        // 2. Baca input naik / turun / lepas sesuai pemetaan Keyboard & Mouse
         float climbAxis = 0f;
         bool sprint = false;
         bool jumpOff = false;
-        if (!inputLocked && kb != null)
+        if (!inputLocked)
         {
-            if (kb.wKey.isPressed) climbAxis += 1f;
-            if (kb.sKey.isPressed) climbAxis -= 1f;
-            sprint = kb.leftShiftKey.isPressed;
-            jumpOff = kb.spaceKey.wasPressedThisFrame;
+            if (EldaraInputBindings.IsPressed(ControlAction.MoveForward)) climbAxis += 1f;
+            if (EldaraInputBindings.IsPressed(ControlAction.MoveBack))    climbAxis -= 1f;
+            sprint  = EldaraInputBindings.IsPressed(ControlAction.Sprint);
+            jumpOff = EldaraInputBindings.WasPressedThisFrame(ControlAction.Jump);
         }
 
         if (jumpOff)
@@ -266,23 +266,24 @@ public class PlayerController : MonoBehaviour
         bool run = false;
 
         bool jump = false;
-        if (!inputLocked && kb != null)
+        if (!inputLocked)
         {
-            if (kb.wKey.wasPressedThisFrame)
+            bool fwdPressed = EldaraInputBindings.IsPressed(ControlAction.MoveForward);
+            if (EldaraInputBindings.WasPressedThisFrame(ControlAction.MoveForward))
             {
                 if (Time.unscaledTime - lastWTapTime <= DoubleTapWindow)
                     doubleTapSprinting = true;
                 lastWTapTime = Time.unscaledTime;
             }
-            if (!kb.wKey.isPressed)
+            if (!fwdPressed)
                 doubleTapSprinting = false;
 
-            if (kb.wKey.isPressed) move.y += 1;
-            if (kb.sKey.isPressed) move.y -= 1;
-            if (kb.dKey.isPressed) move.x += 1;
-            if (kb.aKey.isPressed) move.x -= 1;
-            run = kb.leftShiftKey.isPressed || (doubleTapSprinting && kb.wKey.isPressed);
-            jump = kb.spaceKey.wasPressedThisFrame;
+            if (fwdPressed) move.y += 1;
+            if (EldaraInputBindings.IsPressed(ControlAction.MoveBack))  move.y -= 1;
+            if (EldaraInputBindings.IsPressed(ControlAction.MoveRight)) move.x += 1;
+            if (EldaraInputBindings.IsPressed(ControlAction.MoveLeft))  move.x -= 1;
+            run  = EldaraInputBindings.IsPressed(ControlAction.Sprint) || (doubleTapSprinting && fwdPressed);
+            jump = EldaraInputBindings.WasPressedThisFrame(ControlAction.Jump);
         }
         else
         {

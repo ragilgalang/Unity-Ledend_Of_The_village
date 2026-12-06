@@ -85,8 +85,11 @@ public class CameraRig : MonoBehaviour
 
     void Update()
     {
-        var kb = Keyboard.current;
-        if (kb != null && kb.vKey.wasPressedThisFrame) CycleMode();
+        if (!EldaraSettingsPanelUI.IsRebindingKey && Time.timeScale > 0.001f &&
+            EldaraInputBindings.WasPressedThisFrame(ControlAction.TogglePerspective))
+        {
+            CycleMode();
+        }
 
         // Kunci kursor saat pemain mengklik layar game jika kursor belum terkunci (hanya jika gameplay aktif, bukan pause/dialog)
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
@@ -204,7 +207,13 @@ public class CameraRig : MonoBehaviour
     }
 
     float TargetHeight()    => IsFirstPerson ? fpHeight : tpHeight;
-    float TargetFov()       => (IsFirstPerson ? fpFov : tpFov) + aimZoomOffset;
+    float TargetFov()
+    {
+        float baseFov = IsFirstPerson ? fpFov : tpFov;
+        if (!EldaraVideoSettings.DynamicFov) return baseFov;
+        float sprintBoost = (target != null && target.TryGetComponent(out PlayerController pc) && pc.IsSprinting) ? 7.5f : 0f;
+        return baseFov + aimZoomOffset + sprintBoost;
+    }
     float TargetDistance()  => Mode switch
     {
         CameraMode.FirstPerson => 0f,

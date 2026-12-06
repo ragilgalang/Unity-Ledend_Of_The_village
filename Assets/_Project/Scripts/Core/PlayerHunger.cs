@@ -132,6 +132,26 @@ public class PlayerHunger : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
 
+        // Mode Kreatif / Damai: bar lapar selalu penuh dan HP pulih otomatis tanpa mengurangi lapar
+        if (EldaraWorldStore.IsCreativeMode || EldaraWorldStore.IsPeacefulMode)
+        {
+            if (Current < max)
+            {
+                Current = max;
+                OnChanged?.Invoke(Current, max);
+            }
+            if (playerHealth != null && !playerHealth.IsDead && playerHealth.Current < playerHealth.max)
+            {
+                regenTimer += dt;
+                if (regenTimer >= 1.5f)
+                {
+                    regenTimer = 0f;
+                    playerHealth.Heal(5f);
+                }
+            }
+            return;
+        }
+
         // Hitung laju pengurangan lapar berdasarkan tingkat aktivitas nyata pemain
         float horizontalSpeed = 0f;
         if (hasLastPos)
@@ -176,10 +196,10 @@ public class PlayerHunger : MonoBehaviour
             }
         }
 
-        // 1. Regenerasi HP alami saat kenyang (>= 80%)
+        // 1. Regenerasi HP alami saat kenyang (>= 80%) jika aturan Regenerasi Alami aktif
         if (playerHealth != null && !playerHealth.IsDead)
         {
-            if (Current >= max * 0.80f && playerHealth.Current < playerHealth.max)
+            if (EldaraWorldStore.AllowNaturalRegen && Current >= max * 0.80f && playerHealth.Current < playerHealth.max)
             {
                 regenTimer += dt;
                 if (regenTimer >= 2.6f)

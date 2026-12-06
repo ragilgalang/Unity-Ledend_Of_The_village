@@ -13,13 +13,14 @@ public class CaveChunk : MonoBehaviour
     Mesh mesh;
 
     /// <returns>false jika chunk kosong (tidak ada permukaan)</returns>
-    public bool Build(CaveDensity density, Vector3Int chunkCoord, int n, Material material, bool addVertexColors = false)
+    public bool Build(CaveDensity density, Vector3Int chunkCoord, int n, Material material, bool addVertexColors = false, float cellSize = 1f, bool castShadows = false)
     {
         coord = chunkCoord;
         V.Clear(); N.Clear(); T.Clear();
 
-        Vector3 origin = new Vector3(coord.x * n, coord.y * n, coord.z * n);
-        SurfaceNets.Build(density, origin, n, V, N, T);
+        float worldSpan = n * cellSize;
+        Vector3 origin = new Vector3(coord.x * worldSpan, coord.y * worldSpan, coord.z * worldSpan);
+        SurfaceNets.Build(density, origin, n, V, N, T, cellSize);
         if (V.Count < 3 || T.Count < 3) return false;
 
         mesh = new Mesh { name = $"CaveChunkMesh_{coord.x}_{coord.y}_{coord.z}" };
@@ -35,14 +36,29 @@ public class CaveChunk : MonoBehaviour
             for (int i = 0; i < V.Count; i++)
             {
                 Vector3 wp = origin + V[i];
-                uvs[i] = new Vector2(wp.x * 0.07f, wp.z * 0.07f);
-                // alpha = 1 untuk batu gua murni pada shader Eldara/MinecraftSmoothTerrainURP
-                // kecuali permukaan atas yang menghadap ke atas di atas Y=0 (bercampur warna bioma)
-                float topBlend = (wp.y > -0.5f && N[i].y > 0.65f) ? 0f : 1f;
+                uvs[i] = new Vector2(wp.x * 0.08f, wp.z * 0.08f);
+
+                // Permukaan atas dekat bibir jurang/lubang membaur ke warna rumput/lumut permukaan,
+                // sedangkan dinding tebing curam & batu gua dalam beralih mulus ke batu berlapis shader.
+                float surfH = Eldara.SmoothMinecraftWorldGenerator.SampleHeight(wp.x, wp.z);
+                float depthBelowSurf = surfH - wp.y;
+                float grassLip = (depthBelowSurf < 1.8f && N[i].y > 0.56f)
+                    ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((N[i].y - 0.56f) / 0.24f) * Mathf.Clamp01((1.8f - depthBelowSurf) / 1.4f))
+                    : 0f;
+
                 Color c = Eldara.SmoothMinecraftWorldGenerator.SampleBiomeVertexColor(wp.x, wp.z, wp.y, out float nonGrass);
-                c.a = Mathf.Max(c.a, topBlend);
+                if (grassLip <= 0.05f)
+                {
+                    float deepDark = Mathf.Clamp01(-wp.y / 22f);
+                    Color dampTint = Color.Lerp(new Color(0.76f, 0.75f, 0.72f, 1f), new Color(0.56f, 0.58f, 0.62f, 1f), deepDark);
+                    c = new Color(dampTint.r, dampTint.g, dampTint.b, 1f);
+                }
+                else
+                {
+                    c.a = Mathf.Max(c.a, 1f - grassLip);
+                }
                 cols[i] = c;
-                uv2s[i] = new Vector2(nonGrass, 0f);
+                uv2s[i] = new Vector2(nonGrass * grassLip, 0f);
             }
             mesh.SetUVs(0, uvs);
             mesh.SetUVs(1, uv2s);
@@ -56,7 +72,9 @@ public class CaveChunk : MonoBehaviour
         mf.sharedMesh = mesh;
         var mr = gameObject.AddComponent<MeshRenderer>();
         mr.sharedMaterial = material;
-        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.shadowCastingMode = castShadows
+            ? UnityEngine.Rendering.ShadowCastingMode.TwoSided
+            : UnityEngine.Rendering.ShadowCastingMode.Off;
         mr.receiveShadows = true;
         var mc = gameObject.AddComponent<MeshCollider>();
         mc.sharedMesh = mesh;
@@ -67,6 +85,9 @@ public class CaveChunk : MonoBehaviour
     {
         if (mesh != null)
         {
+#if UNITY_EDITOR
+            if (UnityEditor.AssetDatabase.Contains(mesh)) return;
+#endif
             if (Application.isPlaying) Destroy(mesh);
             else DestroyImmediate(mesh);
         }

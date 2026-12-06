@@ -233,6 +233,10 @@ public class PortalGate : MonoBehaviour
         // Tunggu 0.2 detik agar animasi pendaran portal terlihat memukau
         yield return new WaitForSecondsRealtime(0.20f);
 
+        // Simpan progres dunia aktif sebelum berpindah biome agar tas, HP, lapar, XP & quest terbawa utuh
+        SaveSystem.TrySaveActiveWorld(showToast: false);
+        EldaraWorldStore.MarkPendingWorldLoad();
+
         // 2. Load scene baru secara Asynchronous di latar belakang (tidak membekukan OS)
         AsyncOperation op = null;
         try

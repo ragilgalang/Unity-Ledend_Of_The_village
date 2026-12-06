@@ -25,7 +25,7 @@ namespace Eldara
         [Header("Respawn")]
         public float jedaRespawn = 1.5f;
         [Tooltip("Jika pemain jatuh di bawah Y ini, dianggap mati.")]
-        public float batasJatuhY = -30f;
+        public float batasJatuhY = -48f;
         public bool pakaiCheckpoint = true;
 
         public event Action<Transform> SaatSpawnAwal;

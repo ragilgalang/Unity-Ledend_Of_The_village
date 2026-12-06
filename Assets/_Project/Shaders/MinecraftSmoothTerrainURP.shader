@@ -146,7 +146,7 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
 
                 float3 nWS = normalize(float3(
                     geomNormal.x + bumpTS.x * 0.65,
-                    max(geomNormal.y, 0.001),
+                    geomNormal.y < 0.0 ? geomNormal.y : max(geomNormal.y, 0.001),
                     geomNormal.z + bumpTS.y * 0.65
                 ));
 

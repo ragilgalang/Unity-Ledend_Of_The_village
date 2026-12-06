@@ -59,12 +59,20 @@ public class WeatherSystem : MonoBehaviour
 
     void Update()
     {
-        weatherTimer += Time.deltaTime;
-        if (weatherTimer >= nextChangeDuration)
+        if (EldaraWorldStore.WeatherCyclePaused)
         {
-            weatherTimer = 0f;
-            nextChangeDuration = Random.Range(minWeatherDuration, maxWeatherDuration);
-            PickNextWeather();
+            if (currentWeather != WeatherType.Clear)
+                currentWeather = WeatherType.Clear;
+        }
+        else
+        {
+            weatherTimer += Time.deltaTime;
+            if (weatherTimer >= nextChangeDuration)
+            {
+                weatherTimer = 0f;
+                nextChangeDuration = Random.Range(minWeatherDuration, maxWeatherDuration);
+                PickNextWeather();
+            }
         }
 
         // Transisi intensity perlahan

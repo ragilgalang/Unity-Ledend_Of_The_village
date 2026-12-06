@@ -17,8 +17,11 @@ public class EldaraFarmingSystem : MonoBehaviour
     public string CurrentFarmLabel { get; private set; }
     public string CurrentFarmHint  { get; private set; }
 
-    private const float FarmReach = 5.2f;
-    private const float GridStep  = 1.45f;
+    private const float FarmReach              = 5.5f;
+    private const float SaplingReach           = 6.4f;
+    private const float GridStep               = 1.45f;
+    private const float MaxHoeSlopeNormalY     = 0.78f; // ~38 deg untuk petak kebun
+    private const float MaxSaplingSlopeNormalY = 0.44f; // ~64 deg agar lereng bukit bisa ditanami pohon
 
     private PlayerController player;
     private GameObject tillPreviewGo;
@@ -91,18 +94,35 @@ public class EldaraFarmingSystem : MonoBehaviour
         if (cam == null) { HidePreview(); return; }
 
         string heldId = HotbarHUD.Instance != null ? HotbarHUD.Instance.SelectedItemId : null;
-        bool holdingHoe   = heldId == "hoe_iron";
-        bool holdingSeeds = heldId == "wheat_seeds";
-        bool holdingWater = heldId == "water_bucket";
+        bool holdingHoe     = heldId == "hoe_iron";
+        bool holdingSeeds   = heldId == "wheat_seeds";
+        bool holdingWater   = heldId == "water_bucket";
+        bool holdingSapling = PlantedSapling.IsSaplingItemId(heldId);
 
-        // Raycast dari tengah layar (crosshair)
+        // Raycast dari tengah layar (abaikan collider pemain sendiri agar sudut miring & kamera dekat tidak terblokir)
         Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         Vector3 playerChest = player.transform.position + Vector3.up * 1.1f;
 
-        if (Physics.Raycast(ray, out RaycastHit hit, 14f, ~0, QueryTriggerInteraction.Ignore))
+        var rayHits = Physics.RaycastAll(ray, 14f, ~0, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(rayHits, (a, b) => a.distance.CompareTo(b.distance));
+
+        bool hasHit = false;
+        RaycastHit hit = default;
+        for (int i = 0; i < rayHits.Length; i++)
+        {
+            var c = rayHits[i].collider;
+            if (c == null) continue;
+            if (c.GetComponentInParent<PlayerController>() != null) continue;
+            hit = rayHits[i];
+            hasHit = true;
+            break;
+        }
+
+        float maxReach = holdingSapling ? SaplingReach : FarmReach;
+        if (hasHit)
         {
             float distFromPlayer = Vector3.Distance(playerChest, hit.point);
-            if (distFromPlayer <= FarmReach)
+            if (distFromPlayer <= maxReach)
             {
                 // 1. Apakah membidik FarmPlot yang sudah ada?
                 var plot = hit.collider.GetComponentInParent<FarmPlot>();
@@ -113,8 +133,7 @@ public class EldaraFarmingSystem : MonoBehaviour
                     CurrentFarmHint  = plot.GetActionHint();
                     HidePreview();
 
-                    var ms = Mouse.current;
-                    if (ms != null && ms.rightButton.wasPressedThisFrame)
+                    if (EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem))
                     {
                         if (holdingWater)
                         {
@@ -128,32 +147,94 @@ public class EldaraFarmingSystem : MonoBehaviour
                     return;
                 }
 
-                // 2. Jika memegang Cangkul, periksa apakah permukaan tanah rumput valid untuk dibajak
-                if (holdingHoe && IsTillableGround(hit))
+                // 1B. Apakah membidik Bibit Pohon (PlantedSapling) yang sedang tumbuh?
+                var sapling = hit.collider.GetComponentInParent<PlantedSapling>();
+                if (sapling != null)
                 {
-                    Vector3 snapped = SnapToFarmGrid(hit.point);
-                    // Sample ulang tinggi permukaan di titik grid agar petak duduk rata sempurna
-                    if (Physics.Raycast(snapped + Vector3.up * 2.5f, Vector3.down, out RaycastHit gHit, 5f, ~0, QueryTriggerInteraction.Ignore))
+                    CurrentFarmLabel = sapling.GetStatusSummary();
+                    CurrentFarmHint  = sapling.GetActionHint();
+                    HidePreview();
+
+                    if (EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem) && holdingWater)
                     {
-                        snapped = gHit.point;
-                        previewNormal = gHit.normal;
+                        if (sapling.TryWater()) TriggerArmSwing(PlayerActionStyle.PlantSeed, sapling.transform.position);
                     }
-                    else
+                    return;
+                }
+
+                // 2. Jika memegang Cangkul atau Sapling, periksa permukaan tanah rumput/lereng valid
+                if ((holdingHoe || holdingSapling) && IsNaturalGroundCollider(hit.collider))
+                {
+                    Vector3 snapped = hit.point;
+                    Collider groundCol = hit.collider;
+                    previewNormal = hit.normal;
+
+                    if (holdingHoe)
                     {
-                        previewNormal = hit.normal;
+                        snapped = SnapToFarmGrid(hit.point);
+                        // Sample ulang tinggi permukaan khusus grid cangkul agar petak duduk rata
+                        var downHits = Physics.RaycastAll(snapped + Vector3.up * 2.5f, Vector3.down, 5f, ~0, QueryTriggerInteraction.Ignore);
+                        System.Array.Sort(downHits, (a, b) => a.distance.CompareTo(b.distance));
+                        for (int i = 0; i < downHits.Length; i++)
+                        {
+                            if (IsNaturalGroundCollider(downHits[i].collider))
+                            {
+                                snapped = downHits[i].point;
+                                previewNormal = downHits[i].normal;
+                                groundCol = downHits[i].collider;
+                                break;
+                            }
+                        }
                     }
 
                     previewPos = snapped;
-                    canTillAtPreview = !HasPlotNear(snapped, 1.12f) && !IsBlockedByObstacle(snapped);
+                    float minNormalY = holdingSapling ? MaxSaplingSlopeNormalY : MaxHoeSlopeNormalY;
+                    bool slopeOk = previewNormal.y >= minNormalY;
+                    float minClearance = holdingSapling ? 2.4f : 1.12f;
+                    bool blocked = !slopeOk
+                        || HasPlotNear(snapped, 1.12f)
+                        || HasSaplingNear(snapped, minClearance)
+                        || IsBlockedByObstacle(snapped, previewNormal, groundCol, holdingSapling);
+                    canTillAtPreview = !blocked;
 
                     ShowPreview(previewPos, previewNormal, canTillAtPreview);
-                    CurrentFarmLabel = canTillAtPreview ? "Tanah Rumput" : "Terhalang / Sudah Dibajak";
-                    CurrentFarmHint  = canTillAtPreview ? "[Klik Kanan] Bajak jadi Lahan Kebun" : "Cari area tanah lapang";
-
-                    var ms = Mouse.current;
-                    if (canTillAtPreview && ms != null && ms.rightButton.wasPressedThisFrame)
+                    if (holdingSapling)
                     {
-                        PerformTill(previewPos, previewNormal);
+                        var sapDef = ItemDatabase.Get(heldId);
+                        string sapName = sapDef != null ? sapDef.name : "Bibit Pohon";
+                        if (!slopeOk)
+                        {
+                            CurrentFarmLabel = "Lereng Terlalu Curam";
+                            CurrentFarmHint  = "Cari lereng atau permukaan tanah yang sedikit lebih landai";
+                        }
+                        else
+                        {
+                            CurrentFarmLabel = canTillAtPreview ? "Tanah Rumput & Lereng" : "Area Terlalu Sempit / Terhalang";
+                            CurrentFarmHint  = canTillAtPreview ? $"[Klik Kanan] Tanam {sapName}" : "Beri jarak sedikit dari pohon/bangunan lain";
+                        }
+
+                        if (canTillAtPreview && EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem))
+                        {
+                            PerformPlantSapling(heldId, previewPos, previewNormal);
+                        }
+                    }
+                    else
+                    {
+                        if (!slopeOk)
+                        {
+                            CurrentFarmLabel = "Lereng Terlalu Miring untuk Kebun";
+                            CurrentFarmHint  = "Cari area tanah yang lebih datar untuk membajak";
+                        }
+                        else
+                        {
+                            CurrentFarmLabel = canTillAtPreview ? "Tanah Rumput" : "Terhalang / Sudah Dibajak";
+                            CurrentFarmHint  = canTillAtPreview ? "[Klik Kanan] Bajak jadi Lahan Kebun" : "Cari area tanah lapang";
+                        }
+
+                        if (canTillAtPreview && EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem))
+                        {
+                            PerformTill(previewPos, previewNormal);
+                        }
                     }
                     return;
                 }
@@ -176,6 +257,22 @@ public class EldaraFarmingSystem : MonoBehaviour
         HotbarHUD.AddExperience(4f);
     }
 
+    private void PerformPlantSapling(string saplingItemId, Vector3 pos, Vector3 normal)
+    {
+        if (Inventory.Instance == null || !Inventory.Instance.Remove(saplingItemId, 1)) return;
+
+        PlantedSapling.TreeSpecies species = PlantedSapling.ParseSpecies(saplingItemId);
+        PlantedSapling.PlantAt(species, pos, normal);
+        TriggerArmSwing(PlayerActionStyle.PlantSeed, pos);
+
+        EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.PlantSeed, 0.68f);
+        EldaraGameplayFx.SpawnBurst(pos + Vector3.up * 0.2f,
+            new Color(0.32f, 0.78f, 0.26f), new Color(0.42f, 0.28f, 0.14f), 14, 2.5f, 0.08f, 1.1f);
+
+        HotbarHUD.AddExperience(6f);
+        InventoryUI.ShowToast($"<color=#7CFF88>Menanam {PlantedSapling.GetDisplayName(species)}!</color> Siram Ember Air untuk cepat tumbuh.");
+    }
+
     private void TriggerArmSwing(PlayerActionStyle style, Vector3 lookTarget)
     {
         if (player == null) return;
@@ -194,28 +291,34 @@ public class EldaraFarmingSystem : MonoBehaviour
         if (heldVis != null) heldVis.TriggerSwing(style);
     }
 
-    private static bool IsTillableGround(RaycastHit hit)
+    private static bool IsNaturalGroundCollider(Collider col)
     {
-        if (hit.normal.y < 0.86f) return false; // terlalu curam
-        if (hit.collider.gameObject.layer == 4) return false; // Water
+        if (col == null) return false;
+        if (col.gameObject.layer == 4) return false; // Water
 
-        string n = hit.collider.name.ToLowerInvariant();
-        string parentN = hit.collider.transform.parent != null ? hit.collider.transform.parent.name.ToLowerInvariant() : "";
+        if (col.GetComponentInParent<PlayerController>() != null) return false;
+        if (col.GetComponentInParent<NpcMover>() != null) return false;
+        if (col.GetComponentInParent<GoblinAI>() != null) return false;
+        if (col.GetComponentInParent<FarmPlot>() != null) return false;
+        if (col.GetComponentInParent<PlantedSapling>() != null) return false;
 
-        // Tolak jalan batu, bangunan, pagar, sumur, pohon, batu, NPC
+        string n = col.name.ToLowerInvariant();
+        string parentN = col.transform.parent != null ? col.transform.parent.name.ToLowerInvariant() : "";
+
+        // Tolak jalan batu, bangunan, pagar, sumur, gua, pohon, batu, portal, air
         if (n.Contains("road") || n.Contains("path") || n.Contains("cobble") || n.Contains("wall") ||
             n.Contains("house") || n.Contains("roof") || n.Contains("floor") || n.Contains("deck") ||
             n.Contains("tower") || n.Contains("well") || n.Contains("boulder") || n.Contains("rock") ||
-            n.Contains("tree") || n.Contains("fence") || n.Contains("bridge") || n.Contains("portal") ||
-            n.Contains("water") || n.Contains("lake"))
+            n.Contains("tree") || n.Contains("stump") || n.Contains("fence") || n.Contains("bridge") ||
+            n.Contains("portal") || n.Contains("water") || n.Contains("lake") || n.Contains("river") ||
+            n.Contains("cave") || n.Contains("entryramp"))
             return false;
 
-        if (hit.collider.GetComponentInParent<PlayerController>() != null) return false;
-        if (hit.collider.GetComponentInParent<NpcMover>() != null) return false;
-        if (hit.collider.GetComponentInParent<GoblinAI>() != null) return false;
+        if (col is TerrainCollider) return true;
 
         return n.Contains("ground") || n.Contains("terrain") || n.Contains("grass") ||
                n.Contains("yard") || n.Contains("chunk") || n.Contains("dirt") ||
+               n.Contains("tanah") || n.Contains("sand") || n.Contains("meadow") ||
                parentN.Contains("terrain") || parentN.Contains("ground");
     }
 
@@ -242,16 +345,35 @@ public class EldaraFarmingSystem : MonoBehaviour
         return false;
     }
 
-    private static bool IsBlockedByObstacle(Vector3 pos)
+    private static bool HasSaplingNear(Vector3 pos, float minDist)
     {
-        var hits = Physics.OverlapBox(pos + Vector3.up * 0.75f, new Vector3(0.55f, 0.55f, 0.55f), Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+        float sq = minDist * minDist;
+        for (int i = 0; i < PlantedSapling.AllSaplings.Count; i++)
+        {
+            var s = PlantedSapling.AllSaplings[i];
+            if (s == null) continue;
+            Vector3 d = s.transform.position - pos;
+            d.y = 0f;
+            if (d.sqrMagnitude < sq) return true;
+        }
+        return false;
+    }
+
+    private static bool IsBlockedByObstacle(Vector3 pos, Vector3 normal, Collider groundCol, bool forSapling)
+    {
+        Vector3 upN = normal.sqrMagnitude > 0.01f ? normal.normalized : Vector3.up;
+        // Sejajarkan kotak deteksi mengikuti kemiringan lereng agar sisi menanjak bukit tidak terhitung halangan!
+        Vector3 boxCenter = pos + upN * (forSapling ? 0.90f : 0.72f);
+        Vector3 halfExtents = forSapling ? new Vector3(0.45f, 0.55f, 0.45f) : new Vector3(0.52f, 0.45f, 0.52f);
+        Quaternion boxRot = Quaternion.FromToRotation(Vector3.up, upN);
+
+        var hits = Physics.OverlapBox(boxCenter, halfExtents, boxRot, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < hits.Length; i++)
         {
             var c = hits[i];
+            if (c == null || c == groundCol) continue;
             if (c.GetComponentInParent<PlayerController>() != null) continue;
-            string n = c.name.ToLowerInvariant();
-            if (n.Contains("ground") || n.Contains("terrain") || n.Contains("yard") || n.Contains("chunk") || n.Contains("grass"))
-                continue;
+            if (IsNaturalGroundCollider(c)) continue;
             return true;
         }
         return false;

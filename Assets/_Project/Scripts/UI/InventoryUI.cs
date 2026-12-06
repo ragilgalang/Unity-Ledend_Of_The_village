@@ -216,8 +216,10 @@ public class InventoryUI : MonoBehaviour
 
         if (kb != null)
         {
-            togglePressed = kb.iKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame;
-            closePressed  = kb.escapeKey.wasPressedThisFrame;
+            var invBind = EldaraInputBindings.GetBinding(ControlAction.Inventory);
+            bool secondaryTab = invBind.kind == InputBindingKind.Key && invBind.key == Key.I && kb.tabKey.wasPressedThisFrame;
+            togglePressed = EldaraInputBindings.WasPressedThisFrame(ControlAction.Inventory) || secondaryTab;
+            closePressed  = kb.escapeKey.wasPressedThisFrame || EldaraInputBindings.WasPressedThisFrame(ControlAction.MenuCancel);
         }
 #if !ENABLE_INPUT_SYSTEM
         else
@@ -288,6 +290,7 @@ public class InventoryUI : MonoBehaviour
 
         if (isOpen)
         {
+            EldaraWorldDrop.FlushPendingDrops();
             FitWindowToCanvas();
             RefreshUI();
         }

@@ -354,7 +354,7 @@ public class ClockUI : MonoBehaviour
 
         if (rootGroup != null)
         {
-            float targetAlpha = hiddenByOverlay ? 0f : 1f;
+            float targetAlpha = hiddenByOverlay ? 0f : EldaraVideoSettings.EffectiveHudAlpha;
             rootGroup.alpha = Mathf.MoveTowards(rootGroup.alpha, targetAlpha, dt * 10f);
         }
 

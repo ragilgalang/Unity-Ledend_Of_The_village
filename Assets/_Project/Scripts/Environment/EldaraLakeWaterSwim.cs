@@ -68,7 +68,6 @@ namespace Eldara
 
             if (!inWater) return;
 
-            var kb = Keyboard.current;
             float vy = -idleSinkSpeed;
 
             bool sprintSwim = playerCtrl != null && playerCtrl.IsSprinting;
@@ -80,12 +79,12 @@ namespace Eldara
                     vy = 0f;
             }
 
-            if (kb != null && kb.spaceKey.isPressed)
+            if (EldaraInputBindings.IsPressed(ControlAction.Jump))
             {
                 // Izinkan naik keluar jika sudah di tepi pantai dangkal; di tengah danau tahan mulus di permukaan
                 vy = (pos.y < waterY - 0.62f) ? swimUpSpeed : 1.2f;
             }
-            else if (kb != null && kb.leftCtrlKey.isPressed)
+            else if (EldaraInputBindings.IsPressed(ControlAction.Sneak))
             {
                 vy = -diveSpeed;
             }

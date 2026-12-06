@@ -42,6 +42,61 @@ public static class ItemDatabase
 
         Register(new ItemData
         {
+            id = "coal",
+            name = "Batu Bara Gua",
+            description = "Bongkahan batu bara hitam pekat dari dinding gua dan jurang Eldara. Cocok untuk bahan bakar tungku dan membuat obor.",
+            category = ItemCategory.Bahan,
+            maxStack = 99,
+            iconColor = new Color(0.22f, 0.23f, 0.26f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "gold_ore",
+            name = "Bijih Emas Ngarai",
+            description = "Urat emas murni yang berkilauan di dinding ngarai dan gua dalam Eldara.",
+            category = ItemCategory.Bahan,
+            maxStack = 99,
+            iconColor = new Color(0.98f, 0.80f, 0.24f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "diamond",
+            name = "Berlian Biru Kedalaman",
+            description = "Permata berlian langka berkilau biru jernih yang hanya ditemukan di kedalaman gua & ngarai batu.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.32f, 0.92f, 1.00f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "emerald",
+            name = "Zamrud Hijau Rimba",
+            description = "Batu permata hijau bercahaya dari gua kristal Lembah Birch.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.22f, 0.90f, 0.44f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "crystal_ore",
+            name = "Kristal Amethyst Gua",
+            description = "Kristal ungu berkilau dari kubah bawah tanah Desa Eldara yang memancarkan energi alam.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.72f, 0.36f, 0.96f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
             id = "wheat",
             name = "Gandum Eldara Emas",
             description = "Tangkai gandum segar hasil panen lahan subur Pak Tani Broto. Bahan dasar untuk memanggang roti ransum petualang.",
@@ -209,9 +264,64 @@ public static class ItemDatabase
 
         Register(new ItemData
         {
+            id = "sapling_oak",
+            name = "Bibit Pohon Oak",
+            description = "Anakan pohon Oak hasil tebangan rimba Eldara. Klik Kanan pada tanah rumput yang subur untuk menanam pohon baru.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.30f, 0.72f, 0.24f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "sapling_pine",
+            name = "Bibit Pohon Pinus",
+            description = "Tunas cemara rimba pegunungan Eldara yang harum. Klik Kanan pada tanah rumput untuk menanam pohon pinus tinggi.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.20f, 0.56f, 0.28f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "sapling_birch",
+            name = "Bibit Pohon Birch",
+            description = "Bibit pohon berbatang putih cerah dengan daun hijau musim semi. Klik Kanan pada tanah rumput untuk menanamnya.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.44f, 0.84f, 0.38f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "sapling_autumn",
+            name = "Bibit Pohon Oak Gugur",
+            description = "Anakan pohon Oak berdaun keemasan hangat. Klik Kanan pada tanah rumput untuk menanam pohon musim gugur yang indah.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.92f, 0.54f, 0.16f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "sapling",
+            name = "Bibit Pohon (Sapling)",
+            description = "Bibit pohon muda siap tanam. Klik Kanan pada tanah rumput untuk menumbuhkan pohon rimba.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.30f, 0.72f, 0.24f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
             id = "apple",
             name = "Apel Segar Rimba",
-            description = "Buah apel merah manis yang sesekali jatuh dari pohon oak saat ditebang. Segar untuk mengisi perut di perjalanan.",
+            description = "Buah apel merah manis yang sesekali (peluang kecil) jatuh dari pohon Oak saat ditebang. Segar untuk mengisi perut di perjalanan.",
             category = ItemCategory.Konsumsi,
             isUsable = true,
             healAmount = 12f,

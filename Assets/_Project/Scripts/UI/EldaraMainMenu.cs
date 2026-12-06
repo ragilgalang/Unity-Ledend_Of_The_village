@@ -25,20 +25,17 @@ public class EldaraMainMenu : MonoBehaviour
     public Color buttonColor = new Color(0.10f, 0.12f, 0.20f, 0.95f);
 
     // ── Referensi internal ──
-    Font          font;
-    GameObject    mainPanel, settingsPanel, loadingPanel;
-    Text          volumeLabel;
-    Text          sensLabel;
-    Text          chunkLabel;
-    Text          loadingTitleLabel;
-    Text          loadingStatusLabel;
-    Text          loadingPercentLabel;
-    Text          loadingTipLabel;
-    Toggle        coordinatesToggle;
-    Toggle        daysPlayedToggle;
-    RectTransform loadingBarFill;
-    Texture2D     bgTex;
-    bool          isStarting = false;
+    Font                  font;
+    GameObject            mainPanel, settingsPanel, worldHubPanel, loadingPanel;
+    EldaraSettingsPanelUI settingsUI;
+    EldaraWorldHubUI      worldHubUI;
+    Text                  loadingTitleLabel;
+    Text                  loadingStatusLabel;
+    Text                  loadingPercentLabel;
+    Text                  loadingTipLabel;
+    RectTransform         loadingBarFill;
+    Texture2D             bgTex;
+    bool                  isStarting = false;
 
     // ───────────────────────────────────────────────────────────────────────
     //  INISIALISASI
@@ -119,9 +116,17 @@ public class EldaraMainMenu : MonoBehaviour
                     OnPlay();
                 }
             }
-            if (kb.escapeKey.wasPressedThisFrame && settingsPanel != null && settingsPanel.activeSelf)
+            if (kb.escapeKey.wasPressedThisFrame)
             {
-                ShowSettings(false);
+                if (!EldaraSettingsPanelUI.ShouldBlockEscapeClose &&
+                    settingsPanel != null && settingsPanel.activeSelf)
+                {
+                    ShowSettings(false);
+                }
+                else if (worldHubPanel != null && worldHubPanel.activeSelf && worldHubUI != null)
+                {
+                    worldHubUI.HandleEscape();
+                }
             }
         }
     }
@@ -214,195 +219,28 @@ public class EldaraMainMenu : MonoBehaviour
         BuildSettingsPanel(root);
         ShowSettings(false);
 
+        // ── 3B. PANEL HUB DUNIA ("MAIN" & "BUAT DUNIA BARU") ──
+        BuildWorldHubPanel(root);
+        ShowWorldHub(false);
+
         // ── 4. PANEL LOADING ──
         BuildLoadingPanel(root);
         if (loadingPanel != null) loadingPanel.SetActive(false);
     }
 
+    void BuildWorldHubPanel(Transform parent)
+    {
+        worldHubUI = EldaraWorldHubUI.Create(parent, () => ShowWorldHub(false), LaunchWorld);
+        worldHubPanel = worldHubUI.gameObject;
+    }
+
     // ───────────────────────────────────────────────────────────────────────
-    //  PANEL PENGATURAN
+    //  PANEL PENGATURAN (UI modern membulat berbagi EldaraSettingsPanelUI)
     // ───────────────────────────────────────────────────────────────────────
     void BuildSettingsPanel(Transform parent)
     {
-        settingsPanel = MakePanel("SettingsPanel", parent);
-
-        var dim = MakeImage("Dim", settingsPanel.transform, new Color(0, 0, 0, 0.75f));
-        Stretch(dim.rectTransform);
-
-        // Kotak dialog pengaturan dengan proporsi pas dan lega
-        var box = MakeImage("Box", settingsPanel.transform, new Color(0.07f, 0.08f, 0.14f, 0.98f));
-        Center(box.rectTransform, new Vector2(900, 1000), Vector2.zero);
-        var outl = box.gameObject.AddComponent<Outline>();
-        outl.effectColor    = goldColor;
-        outl.effectDistance = new Vector2(3, -3);
-
-        var head = MakeText("Header", box.transform, "PENGATURAN", 50, goldColor, FontStyle.Bold);
-        Center(head.rectTransform, new Vector2(700, 58), new Vector2(0, 434));
-
-        // ── 1. VOLUME SUARA ──
-        float vol = PlayerPrefs.GetFloat("eldara_volume", 1f);
-        volumeLabel = MakeText("VolumeLabel", box.transform,
-            "Volume Suara: " + Mathf.RoundToInt(vol * 100) + "%", 26, Color.white, FontStyle.Normal);
-        Center(volumeLabel.rectTransform, new Vector2(640, 34), new Vector2(0, 370));
-
-        var volSlider = MakeSlider(box.transform, new Vector2(0, 334), vol);
-        volSlider.onValueChanged.AddListener(v =>
-        {
-            AudioListener.volume = v;
-            PlayerPrefs.SetFloat("eldara_volume", v);
-            volumeLabel.text = "Volume Suara: " + Mathf.RoundToInt(v * 100) + "%";
-        });
-
-        // ── 2. PENGATURAN KAMERA (SENSITIVITAS MOUSE) ──
-        float sens = PlayerPrefs.GetFloat("eldara_cam_sensitivity", 0.12f);
-        sensLabel = MakeText("SensLabel", box.transform,
-            $"Sensitivitas Kamera: {Mathf.RoundToInt((sens / 0.12f) * 100)}%", 26, Color.white, FontStyle.Normal);
-        Center(sensLabel.rectTransform, new Vector2(640, 34), new Vector2(0, 282));
-
-        float normSens = Mathf.InverseLerp(0.03f, 0.30f, sens);
-        var sensSlider = MakeSlider(box.transform, new Vector2(0, 246), normSens);
-        sensSlider.onValueChanged.AddListener(v =>
-        {
-            float actualSens = Mathf.Lerp(0.03f, 0.30f, v);
-            PlayerPrefs.SetFloat("eldara_cam_sensitivity", actualSens);
-            sensLabel.text = $"Sensitivitas Kamera: {Mathf.RoundToInt((actualSens / 0.12f) * 100)}%";
-            if (CameraRig.Instance != null)
-                CameraRig.Instance.Sensitivity = actualSens;
-        });
-
-        // ── 3. JARAK RENDER CHUNK (DUNIA / POHON & RUMPUT) ──
-        int chunkDist = PlayerPrefs.GetInt("eldara_chunk_distance", 4);
-        chunkLabel = MakeText("ChunkLabel", box.transform,
-            FormatChunkLabel(chunkDist), 26, Color.white, FontStyle.Normal);
-        Center(chunkLabel.rectTransform, new Vector2(720, 34), new Vector2(0, 194));
-
-        float normChunk = Mathf.InverseLerp(2f, 10f, chunkDist);
-        var chunkSlider = MakeSlider(box.transform, new Vector2(0, 158), normChunk);
-        chunkSlider.onValueChanged.AddListener(v =>
-        {
-            int actualChunks = Mathf.RoundToInt(Mathf.Lerp(2f, 10f, v));
-            if (actualChunks % 2 != 0) actualChunks += 1;
-            actualChunks = Mathf.Clamp(actualChunks, 2, 10);
-            PlayerPrefs.SetInt("eldara_chunk_distance", actualChunks);
-            chunkLabel.text = FormatChunkLabel(actualChunks);
-
-            if (ChunkRenderDistance.Instance != null)
-                ChunkRenderDistance.Instance.SetRenderDistance(actualChunks);
-        });
-
-        // ── 4. BARIS PILIHAN: MODE KAMERA & KUALITAS GRAFIS ──
-        // Mode Kamera
-        int camMode = PlayerPrefs.GetInt("eldara_cam_mode", 1);
-        var camTitle = MakeText("CamTitle", box.transform, "Mode Kamera", 25, Color.white, FontStyle.Normal);
-        Center(camTitle.rectTransform, new Vector2(280, 30), new Vector2(-175, 102));
-
-        var camBtn = MakeButton("CamModeButton", box.transform, FormatCameraModeName(camMode),
-                                new Vector2(-175, 60), new Vector2(290, 50), 21);
-        camBtn.onClick.AddListener(() =>
-        {
-            int cur = PlayerPrefs.GetInt("eldara_cam_mode", 1);
-            cur = (cur + 1) % 3;
-            PlayerPrefs.SetInt("eldara_cam_mode", cur);
-            camBtn.GetComponentInChildren<Text>().text = FormatCameraModeName(cur);
-            if (CameraRig.Instance != null)
-                CameraRig.Instance.SetMode((CameraMode)cur);
-        });
-
-        // Kualitas Grafis (4 Tingkat PC: Rendah, Sedang, Tinggi, Ultra)
-        var qLabel = MakeText("QualityLabel", box.transform, "Kualitas Grafis", 25, Color.white, FontStyle.Normal);
-        Center(qLabel.rectTransform, new Vector2(280, 30), new Vector2(175, 102));
-
-        var qBtn = MakeButton("QualityButton", box.transform, GraphicsQualityManager.GetCurrentDisplayName(),
-                              new Vector2(175, 60), new Vector2(290, 50), 22);
-        qBtn.onClick.AddListener(() =>
-        {
-            GraphicsQualityManager.CycleNextTier();
-            qBtn.GetComponentInChildren<Text>().text = GraphicsQualityManager.GetCurrentDisplayName();
-        });
-
-        // ── 5. TOGGLE SHADER REALISTIS & GERAK ALAM (POHON, RUMPUT, BUNGA, SUNGAI) ──
-        bool initialNatureMotion = NatureShaderSettings.IsMotionEnabled;
-        var natureToggle = MakeToggle(
-            box.transform,
-            "Shader & Gerak Alam (Pohon, Rumput, Bunga, Sungai)",
-            new Vector2(0, -10),
-            initialNatureMotion,
-            fontSize: 24,
-            width: 740f
-        );
-        natureToggle.onValueChanged.AddListener(on => NatureShaderSettings.SetMotionEnabled(on));
-
-        var natureHint = MakeText("NatureHint", box.transform,
-            "✦ Jika dimatikan: seluruh pohon, rumput, bunga & air sungai akan diam sepenuhnya (bebas lag)",
-            16, new Color(0.65f, 0.95f, 0.72f, 0.88f), FontStyle.Italic);
-        Center(natureHint.rectTransform, new Vector2(780, 24), new Vector2(0, -44));
-
-        // ── 6. TOGGLE TAMPILKAN KOORDINAT (SEPERTI MINECRAFT) ──
-        coordinatesToggle = MakeToggle(
-            box.transform,
-            "Tampilkan Koordinat Posisi (X, Y, Z)",
-            new Vector2(0, -92),
-            CoordinatesHUD.IsEnabled,
-            fontSize: 24,
-            width: 580f
-        );
-        coordinatesToggle.onValueChanged.AddListener(on => CoordinatesHUD.SetEnabled(on));
-
-        var coordHint = MakeText("CoordHint", box.transform,
-            "✦ Menampilkan posisi X, Y, Z & arah mata angin di bawah bar hati (bisa juga tekan F3)",
-            16, new Color(0.68f, 0.88f, 1.0f, 0.88f), FontStyle.Italic);
-        Center(coordHint.rectTransform, new Vector2(780, 24), new Vector2(0, -126));
-
-        // ── 7. TOGGLE TAMPILKAN JUMLAH HARI BERMAIN ──
-        daysPlayedToggle = MakeToggle(
-            box.transform,
-            "Tampilkan Jumlah Hari Bermain",
-            new Vector2(0, -174),
-            CoordinatesHUD.IsDaysPlayedEnabled,
-            fontSize: 24,
-            width: 580f
-        );
-        daysPlayedToggle.onValueChanged.AddListener(on => CoordinatesHUD.SetDaysPlayedEnabled(on));
-
-        var daysHint = MakeText("DaysHint", box.transform,
-            "✦ Menampilkan penghitung 'Jumlah hari bermain' di sudut kiri atas layar",
-            16, new Color(1.0f, 0.90f, 0.58f, 0.88f), FontStyle.Italic);
-        Center(daysHint.rectTransform, new Vector2(780, 24), new Vector2(0, -208));
-
-        // ── 8. TOGGLE LAYAR PENUH ──
-        bool initialFs = PlayerPrefs.GetInt("eldara_fullscreen", Screen.fullScreen ? 1 : 0) == 1;
-#if UNITY_EDITOR
-        try
-        {
-            var gvType = typeof(UnityEditor.EditorWindow).Assembly.GetType("UnityEditor.GameView");
-            if (gvType != null)
-            {
-                var gv = UnityEditor.EditorWindow.GetWindow(gvType);
-                if (gv != null) initialFs = gv.maximized;
-            }
-        }
-        catch { }
-#endif
-        var toggle = MakeToggle(box.transform, "Layar Penuh", new Vector2(0, -258), initialFs, fontSize: 26, width: 320f);
-        toggle.onValueChanged.AddListener(on => SetFullscreen(on));
-
-        var fsHint = MakeText("FSHint", box.transform,
-#if UNITY_EDITOR
-            "✦ Di Editor: Memaksimalkan tab Game View (atau tekan Shift+Space). Pada build .exe: Fullscreen Monitor",
-#else
-            "✦ Mode layar penuh monitor tanpa batas (Borderless Fullscreen)",
-#endif
-            16, new Color(1f, 0.85f, 0.5f, 0.85f), FontStyle.Italic);
-        Center(fsHint.rectTransform, new Vector2(740, 24), new Vector2(0, -292));
-
-        // ── 9. TOMBOL KEMBALI ──
-        var back = MakeButton("BackButton", box.transform, "← KEMBALI",
-                              new Vector2(0, -400), new Vector2(340, 64), 30);
-        back.onClick.AddListener(() =>
-        {
-            PlayerPrefs.Save();
-            ShowSettings(false);
-        });
+        settingsUI = EldaraSettingsPanelUI.Create(parent, () => ShowSettings(false));
+        settingsPanel = settingsUI.gameObject;
     }
 
     public static void SetFullscreen(bool on)
@@ -1055,75 +893,6 @@ public class EldaraMainMenu : MonoBehaviour
         return btn;
     }
 
-    Slider MakeSlider(Transform parent, Vector2 pos, float value)
-    {
-        var root = new GameObject("Slider", typeof(RectTransform), typeof(Slider));
-        root.transform.SetParent(parent, false);
-        Center(root.GetComponent<RectTransform>(), new Vector2(580, 36), pos);
-
-        var bg = MakeImage("Bg", root.transform, new Color(0.18f, 0.20f, 0.30f, 1f));
-        Stretch(bg.rectTransform);
-
-        var fillArea = new GameObject("FillArea", typeof(RectTransform));
-        fillArea.transform.SetParent(root.transform, false);
-        var far = fillArea.GetComponent<RectTransform>();
-        Stretch(far); far.offsetMin = new Vector2(10, 0); far.offsetMax = new Vector2(-10, 0);
-
-        var fill = MakeImage("Fill", fillArea.transform, goldColor);
-        fill.rectTransform.anchorMin  = Vector2.zero;
-        fill.rectTransform.anchorMax  = new Vector2(0, 1);
-        fill.rectTransform.sizeDelta  = new Vector2(10, 0);
-
-        var handleArea = new GameObject("HandleArea", typeof(RectTransform));
-        handleArea.transform.SetParent(root.transform, false);
-        var har = handleArea.GetComponent<RectTransform>();
-        Stretch(har); har.offsetMin = new Vector2(14, 0); har.offsetMax = new Vector2(-14, 0);
-
-        var handle = MakeImage("Handle", handleArea.transform, Color.white);
-        handle.rectTransform.sizeDelta = new Vector2(28, 52);
-
-        var slider = root.GetComponent<Slider>();
-        slider.fillRect      = fill.rectTransform;
-        slider.handleRect    = handle.rectTransform;
-        slider.targetGraphic = handle;
-        slider.direction     = Slider.Direction.LeftToRight;
-        slider.minValue      = 0f;
-        slider.maxValue      = 1f;
-        slider.value         = value;
-        return slider;
-    }
-
-    Toggle MakeToggle(Transform parent, string label, Vector2 pos, bool isOn, int fontSize = 32, float width = 580f)
-    {
-        var root = new GameObject("Toggle", typeof(RectTransform), typeof(Toggle));
-        root.transform.SetParent(parent, false);
-        Center(root.GetComponent<RectTransform>(), new Vector2(width, 48), pos);
-
-        var box = MakeImage("Box", root.transform, new Color(0.18f, 0.20f, 0.30f, 1f));
-        box.rectTransform.anchorMin = box.rectTransform.anchorMax = new Vector2(0, 0.5f);
-        box.rectTransform.pivot     = new Vector2(0, 0.5f);
-        box.rectTransform.sizeDelta = new Vector2(40, 40);
-        box.rectTransform.anchoredPosition = Vector2.zero;
-
-        var check = MakeImage("Check", box.transform, goldColor);
-        Stretch(check.rectTransform);
-        check.rectTransform.offsetMin = new Vector2(7, 7);
-        check.rectTransform.offsetMax = new Vector2(-7, -7);
-
-        var t = MakeText("Label", root.transform, label, fontSize, Color.white, FontStyle.Normal);
-        t.alignment = TextAnchor.MiddleLeft;
-        t.rectTransform.anchorMin = Vector2.zero;
-        t.rectTransform.anchorMax = Vector2.one;
-        t.rectTransform.offsetMin = new Vector2(54, 0);
-        t.rectTransform.offsetMax = Vector2.zero;
-
-        var toggle = root.GetComponent<Toggle>();
-        toggle.targetGraphic = box;
-        toggle.graphic       = check;
-        toggle.isOn          = isOn;
-        return toggle;
-    }
-
     // ───────────────────────────────────────────────────────────────────────
     //  HELPER RECT
     // ───────────────────────────────────────────────────────────────────────
@@ -1222,25 +991,75 @@ public class EldaraMainMenu : MonoBehaviour
     public void OnPlay()
     {
         if (isStarting) return;
+        ShowWorldHub(true);
+    }
+
+    public void ShowWorldHub(bool show)
+    {
+        if (isStarting) return;
+        if (show)
+        {
+            if (settingsPanel != null) settingsPanel.SetActive(false);
+            if (mainPanel != null) mainPanel.SetActive(false);
+            if (worldHubUI != null) worldHubUI.OpenHub();
+            else if (worldHubPanel != null) worldHubPanel.SetActive(true);
+        }
+        else
+        {
+            if (worldHubPanel != null) worldHubPanel.SetActive(false);
+            if (mainPanel != null) mainPanel.SetActive(true);
+        }
+    }
+
+    public void LaunchWorld(EldaraWorldProfile world)
+    {
+        if (isStarting) return;
         isStarting = true;
 
-        string target = string.IsNullOrEmpty(gameSceneName) ? "SampleScene" : gameSceneName;
-        Debug.Log($"[EldaraMainMenu] Memulai Petualangan -> Membuka scene '{target}' secara Asynchronous...");
-        PlayerPrefs.SetInt("LoadSave", 0);
-        HotbarHUD.ResetExperience();
-        PlayerHunger.RequestResetOnNewGame();
+        bool hasSave = world != null && (EldaraWorldStore.HasSaveFile(world.id) || world.hasCloudSave);
+        if (world != null)
+        {
+            EldaraWorldStore.SetActiveWorld(world);
+            EldaraWorldStore.MarkPendingWorldLoad();
+        }
+
+        string fallbackScene = string.IsNullOrEmpty(gameSceneName) ? "SampleScene" : gameSceneName;
+        string target = fallbackScene;
+        if (hasSave && world != null && !string.IsNullOrEmpty(world.savedSceneName) &&
+            world.savedSceneName != "MainMenu" && Application.CanStreamedLevelBeLoaded(world.savedSceneName))
+        {
+            target = world.savedSceneName;
+        }
+
+        string worldLabel = world != null ? world.worldName : "Desa Eldara";
+        Debug.Log($"[EldaraMainMenu] Memasuki dunia '{worldLabel}' (saved={hasSave}) -> Membuka scene '{target}' secara Asynchronous...");
+        PlayerPrefs.SetInt("LoadSave", hasSave ? 1 : 0);
+
+        if (!hasSave)
+        {
+            HotbarHUD.ResetExperience();
+            PlayerHunger.RequestResetOnNewGame();
+        }
 
         StartCoroutine(LoadGameAsyncRoutine(target));
     }
 
     System.Collections.IEnumerator LoadGameAsyncRoutine(string targetScene)
     {
-        // 1. Seketika sembunyikan menu utama & munculkan loading screen (respons 0 milidetik!)
+        // 1. Seketika sembunyikan menu utama, pengaturan & hub dunia lalu munculkan loading screen (respons 0 milidetik!)
         if (mainPanel != null) mainPanel.SetActive(false);
         if (settingsPanel != null) settingsPanel.SetActive(false);
+        if (worldHubPanel != null) worldHubPanel.SetActive(false);
         if (loadingPanel != null) loadingPanel.SetActive(true);
 
-        UpdateLoadingUI(0.05f, "Menghubungkan ke Desa Eldara...");
+        var activeWorld = EldaraWorldStore.ActiveWorld;
+        bool hasSave = activeWorld != null && (EldaraWorldStore.HasSaveFile(activeWorld.id) || activeWorld.hasCloudSave);
+        string worldTitle = activeWorld != null ? activeWorld.worldName.ToUpperInvariant() : "DESA ELDARA";
+        string worldDisplay = activeWorld != null ? activeWorld.worldName : "Desa Eldara";
+        if (loadingTitleLabel != null) loadingTitleLabel.text = $"MEMASUKI {worldTitle}...";
+        UpdateLoadingUI(0.05f, hasSave
+            ? $"Menyinkronkan progres '{worldDisplay}' dari Firebase RTDB..."
+            : $"Menyiapkan dunia baru '{worldDisplay}'...");
 
         string[] tips = new string[]
         {
@@ -1254,6 +1073,15 @@ public class EldaraMainMenu : MonoBehaviour
 
         // Tunggu 1 frame agar GPU sempat merender tampilan loading screen
         yield return null;
+
+        // 1B. Sinkronkan berkas save dunia terbaru dari Firebase RTDB sebelum memuat scene (aman jika offline)
+        if (activeWorld != null && EldaraFirebaseRTDB.IsCloudEnabled)
+        {
+            string localPath = EldaraWorldStore.GetSaveFilePath(activeWorld.id);
+            yield return StartCoroutine(EldaraFirebaseRTDB.DownloadWorldSaveIfNewerRoutine(activeWorld.id, localPath, 3.5f));
+            if (EldaraWorldStore.HasSaveFile(activeWorld.id))
+                PlayerPrefs.SetInt("LoadSave", 1);
+        }
 
         // 2. Load scene secara Asynchronous (tidak membekukan OS / game)
         AsyncOperation op = SceneManager.LoadSceneAsync(targetScene);
@@ -1292,10 +1120,12 @@ public class EldaraMainMenu : MonoBehaviour
     void ShowSettings(bool show)
     {
         if (isStarting) return;
-        if (show && coordinatesToggle != null)
-            coordinatesToggle.SetIsOnWithoutNotify(CoordinatesHUD.IsEnabled);
-        if (show && daysPlayedToggle != null)
-            daysPlayedToggle.SetIsOnWithoutNotify(CoordinatesHUD.IsDaysPlayedEnabled);
+        if (show && settingsUI != null)
+            settingsUI.RefreshFromPrefs(instantToggles: true);
+        if (!show)
+            PlayerPrefs.Save();
+        if (show && worldHubPanel != null)
+            worldHubPanel.SetActive(false);
         settingsPanel.SetActive(show);
         mainPanel.SetActive(!show);
     }

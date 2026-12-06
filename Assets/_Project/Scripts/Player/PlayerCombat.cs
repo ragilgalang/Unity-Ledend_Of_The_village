@@ -85,7 +85,7 @@ public class PlayerCombat : MonoBehaviour
         if (IsDrawingBow) CancelBowDraw();
 
         // ── MODE 2: SERANGAN JARAK DEKAT (MELEE) ──
-        if (!ms.leftButton.wasPressedThisFrame || Time.time < nextAttackTime) return;
+        if (!EldaraInputBindings.WasPressedThisFrame(ControlAction.AttackDestroy) || Time.time < nextAttackTime) return;
 
         // Jika pemain sedang membidik pohon/batu/semak/tanaman matang dan tidak ada musuh di depan mata,
         // biarkan HarvestableWorldSystem menangani tebang/tambang tanpa bunyi sabetan pedang ganda.
@@ -101,8 +101,8 @@ public class PlayerCombat : MonoBehaviour
     // ─────────────────────────────────────────────────────────────────────────
     private void HandleBowArchery(Mouse ms)
     {
-        bool holdingFire = ms.rightButton.isPressed || ms.leftButton.isPressed;
-        bool pressedFire = ms.rightButton.wasPressedThisFrame || ms.leftButton.wasPressedThisFrame;
+        bool holdingFire = EldaraInputBindings.IsPressed(ControlAction.UsePlaceItem) || EldaraInputBindings.IsPressed(ControlAction.AttackDestroy);
+        bool pressedFire = EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem) || EldaraInputBindings.WasPressedThisFrame(ControlAction.AttackDestroy);
 
         if (pressedFire && !IsDrawingBow)
         {

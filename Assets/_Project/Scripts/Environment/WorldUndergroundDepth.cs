@@ -168,6 +168,8 @@ namespace Eldara
             bool IsInsideCaveOrLakeCorridor(float x, float z)
             {
                 if (!carveCaveZones) return false;
+                if (SmoothMinecraftWorldGenerator.EvaluateSurfaceOpeningSdf(x, z) < 28f) return true;
+
                 Vector2 p = new Vector2(x, z);
                 for (int c = 0; c < SmoothMinecraftWorldGenerator.CaveEntrances.Length; c++)
                 {

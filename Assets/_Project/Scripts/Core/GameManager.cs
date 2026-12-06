@@ -80,6 +80,7 @@ public class GameManager : MonoBehaviour
 
     public void ReturnToMainMenu()
     {
+        SaveSystem.TrySaveActiveWorld(showToast: false);
         SetPaused(false);
         Time.timeScale = 1f;
         SceneManager.LoadScene("MainMenu");

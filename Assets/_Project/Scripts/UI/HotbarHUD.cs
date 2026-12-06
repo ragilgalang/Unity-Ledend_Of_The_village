@@ -705,10 +705,11 @@ public class HotbarHUD : MonoBehaviour
 
         if (rootGroup != null)
         {
-            float targetAlpha = hiddenByOverlay ? 0f : 1f;
+            float targetAlpha = hiddenByOverlay ? 0f : EldaraVideoSettings.EffectiveHudAlpha;
             rootGroup.alpha = Mathf.MoveTowards(rootGroup.alpha, targetAlpha, Time.unscaledDeltaTime * 10f);
-            rootGroup.blocksRaycasts = !hiddenByOverlay;
-            rootGroup.interactable   = !hiddenByOverlay;
+            bool visible = !hiddenByOverlay && !EldaraVideoSettings.HideHud;
+            rootGroup.blocksRaycasts = visible;
+            rootGroup.interactable   = visible;
         }
 
         RefreshStatusIcons();
@@ -719,19 +720,16 @@ public class HotbarHUD : MonoBehaviour
         var kb = Keyboard.current;
         var ms = Mouse.current;
 
-        // 1. Pilih slot lewat tombol angka 1..9
-        if (kb != null)
-        {
-            if (kb.digit1Key.wasPressedThisFrame) SelectSlot(0, true);
-            else if (kb.digit2Key.wasPressedThisFrame) SelectSlot(1, true);
-            else if (kb.digit3Key.wasPressedThisFrame) SelectSlot(2, true);
-            else if (kb.digit4Key.wasPressedThisFrame) SelectSlot(3, true);
-            else if (kb.digit5Key.wasPressedThisFrame) SelectSlot(4, true);
-            else if (kb.digit6Key.wasPressedThisFrame) SelectSlot(5, true);
-            else if (kb.digit7Key.wasPressedThisFrame) SelectSlot(6, true);
-            else if (kb.digit8Key.wasPressedThisFrame) SelectSlot(7, true);
-            else if (kb.digit9Key.wasPressedThisFrame) SelectSlot(8, true);
-        }
+        // 1. Pilih slot lewat pemetaan tombol Slot Panel Pilihan 1..9
+        if (EldaraInputBindings.WasPressedThisFrame(ControlAction.Hotbar1)) SelectSlot(0, true);
+        else if (EldaraInputBindings.WasPressedThisFrame(ControlAction.Hotbar2)) SelectSlot(1, true);
+        else if (EldaraInputBindings.WasPressedThisFrame(ControlAction.Hotbar3)) SelectSlot(2, true);
+        else if (EldaraInputBindings.WasPressedThisFrame(ControlAction.Hotbar4)) SelectSlot(3, true);
+        else if (EldaraInputBindings.WasPressedThisFrame(ControlAction.Hotbar5)) SelectSlot(4, true);
+        else if (EldaraInputBindings.WasPressedThisFrame(ControlAction.Hotbar6)) SelectSlot(5, true);
+        else if (EldaraInputBindings.WasPressedThisFrame(ControlAction.Hotbar7)) SelectSlot(6, true);
+        else if (EldaraInputBindings.WasPressedThisFrame(ControlAction.Hotbar8)) SelectSlot(7, true);
+        else if (EldaraInputBindings.WasPressedThisFrame(ControlAction.Hotbar9)) SelectSlot(8, true);
 
         // 2. Gulir roda mouse untuk berpindah slot (seperti Minecraft!)
         if (ms != null)
@@ -745,8 +743,8 @@ public class HotbarHUD : MonoBehaviour
             }
         }
 
-        // 3. Pakai item konsumsi di slot aktif lewat Klik Kanan atau tombol F
-        bool usePressed = (ms != null && ms.rightButton.wasPressedThisFrame) ||
+        // 3. Pakai item konsumsi di slot aktif lewat pemetaan Gunakan Item atau tombol F
+        bool usePressed = EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem) ||
                           (kb != null && kb.fKey.wasPressedThisFrame);
         if (usePressed && !string.IsNullOrEmpty(SelectedItemId) && Inventory.Instance != null)
         {
@@ -755,6 +753,13 @@ public class HotbarHUD : MonoBehaviour
             {
                 Inventory.Instance.UseItem(SelectedItemId);
             }
+        }
+
+        // 4. Jatuhkan 1 item di slot aktif lewat pemetaan Jatuhkan Item (default Q)
+        if (EldaraInputBindings.WasPressedThisFrame(ControlAction.DropItem) &&
+            !string.IsNullOrEmpty(SelectedItemId) && Inventory.Instance != null)
+        {
+            Inventory.Instance.DropItem(SelectedItemId, 1);
         }
     }
 

@@ -29,7 +29,8 @@ public static class SurfaceNets
 
     public static void Build(
         CaveDensity density, Vector3 origin, int n,
-        List<Vector3> verts, List<Vector3> norms, List<int> tris)
+        List<Vector3> verts, List<Vector3> norms, List<int> tris,
+        float cellSize = 1f)
     {
         int gSize = n + 2; // grid sudut: 0 .. n+1
         int cSize = n + 1; // grid sel:   0 .. n
@@ -37,15 +38,15 @@ public static class SurfaceNets
         float[] field = new float[gSize * gSize * gSize];
         for (int z = 0; z < gSize; z++)
         {
-            float wz = origin.z + z;
+            float wz = origin.z + z * cellSize;
             int zOff = z * gSize * gSize;
             for (int y = 0; y < gSize; y++)
             {
-                float wy = origin.y + y;
+                float wy = origin.y + y * cellSize;
                 int yOff = zOff + y * gSize;
                 for (int x = 0; x < gSize; x++)
                 {
-                    field[yOff + x] = density.Get(origin.x + x, wy, wz);
+                    field[yOff + x] = density.Get(origin.x + x * cellSize, wy, wz);
                 }
             }
         }
@@ -93,13 +94,13 @@ public static class SurfaceNets
 
                     if (crossings == 0) continue;
 
-                    Vector3 localPos = new Vector3(cx, cy, cz) + sum / crossings;
+                    Vector3 localPos = (new Vector3(cx, cy, cz) + sum / crossings) * cellSize;
 
                     // Normal dari gradien density (-∇density, karena >0 adalah padat dan <=0 adalah udara)
                     float wx = origin.x + localPos.x;
                     float wy = origin.y + localPos.y;
                     float wz = origin.z + localPos.z;
-                    const float eps = 0.35f;
+                    float eps = 0.35f * cellSize;
                     Vector3 grad = new Vector3(
                         density.Get(wx - eps, wy, wz) - density.Get(wx + eps, wy, wz),
                         density.Get(wx, wy - eps, wz) - density.Get(wx, wy + eps, wz),

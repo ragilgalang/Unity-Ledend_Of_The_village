@@ -240,6 +240,155 @@ public static class EldaraItemIconFactory
         return sp;
     }
 
+    /// <summary>Kapsul halus anti-aliased murni putih (untuk pil toggle, slider track, tombol pil modern).</summary>
+    public static Sprite GetFlatCapsuleSprite()
+    {
+        const string key = "FlatCapsuleSmooth";
+        if (uiSpriteCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int w = 96;
+        const int h = 44;
+        var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] px = new Color[w * h];
+
+        float hw = w * 0.5f;
+        float hh = h * 0.5f;
+        float r = hh - 1.5f;
+
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                Vector2 p = new Vector2(x + 0.5f - hw, y + 0.5f - hh);
+                float d = SdRoundBox(p, new Vector2(hw - 1.5f, hh - 1.5f), r);
+                float a = SmoothStep(1.0f, -1.0f, d);
+                px[y * w + x] = a <= 0.001f ? Color.clear : new Color(1f, 1f, 1f, a);
+            }
+        }
+
+        tex.SetPixels(px);
+        tex.Apply();
+        var sp = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(22, 12, 22, 12));
+        uiSpriteCache[key] = sp;
+        return sp;
+    }
+
+    /// <summary>Panel 9-slice dengan sudut membulat selektif (topLeft, topRight, bottomLeft, bottomRight).</summary>
+    public static Sprite GetSelectiveRoundedSprite(int radiusPx, bool roundTL, bool roundTR, bool roundBL, bool roundBR)
+    {
+        string key = $"SelRound_{radiusPx}_{roundTL}_{roundTR}_{roundBL}_{roundBR}";
+        if (uiSpriteCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int size = 96;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] px = new Color[size * size];
+
+        float half = size * 0.5f;
+        float r = Mathf.Clamp(radiusPx, 4f, half - 6f);
+        float bw = half - 1.0f;
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                Vector2 p = new Vector2(x + 0.5f - half, y + 0.5f - half);
+                bool isTop = p.y >= 0f;
+                bool isRight = p.x >= 0f;
+                float cornerR = isTop
+                    ? (isRight ? (roundTR ? r : 0.5f) : (roundTL ? r : 0.5f))
+                    : (isRight ? (roundBR ? r : 0.5f) : (roundBL ? r : 0.5f));
+
+                float d = SdRoundBox(p, new Vector2(bw, bw), cornerR);
+                float a = SmoothStep(1.0f, -1.0f, d);
+                px[y * size + x] = a <= 0.001f ? Color.clear : new Color(1f, 1f, 1f, a);
+            }
+        }
+
+        tex.SetPixels(px);
+        tex.Apply();
+        int b = Mathf.Clamp(radiusPx + 4, 8, size / 2 - 4);
+        var sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+        uiSpriteCache[key] = sp;
+        return sp;
+    }
+
+    /// <summary>Ikon vektor anti-aliased 64x64 untuk sidebar & header panel Pengaturan modern.</summary>
+    public static Sprite GetSettingsCategoryIcon(string iconKey)
+    {
+        string key = "SetIcon_" + (iconKey ?? "all").ToLowerInvariant();
+        if (uiSpriteCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        const int s = 64;
+        var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+        Color[] buf = new Color[s * s];
+
+        Color white = Color.white;
+        Color softWhite = new Color(0.86f, 0.90f, 0.96f, 1f);
+        Color darkInk = new Color(0.18f, 0.21f, 0.26f, 1f);
+
+        switch ((iconKey ?? "all").ToLowerInvariant())
+        {
+            case "back":
+                PaintShadedCapsule(buf, s, new Vector2(0.22f, 0.52f), new Vector2(-0.28f, 0.0f), 0.11f, white, softWhite);
+                PaintShadedCapsule(buf, s, new Vector2(-0.28f, 0.0f), new Vector2(0.22f, -0.52f), 0.11f, white, softWhite);
+                break;
+
+            case "camera":
+                // Ikon Mouse / Kontrol Kamera membulat elegan
+                PaintShadedRoundBox(buf, s, new Vector2(0f, -0.02f), new Vector2(0.46f, 0.68f), 0.36f, 0f, white, softWhite);
+                PaintShadedCapsule(buf, s, new Vector2(0f, 0.38f), new Vector2(0f, 0.14f), 0.075f, darkInk, darkInk);
+                PaintShadedCapsule(buf, s, new Vector2(-0.36f, 0.04f), new Vector2(0.36f, 0.04f), 0.04f, darkInk, darkInk);
+                break;
+
+            case "video":
+                // Ikon Monitor / Grafis halus
+                PaintShadedRoundBox(buf, s, new Vector2(0f, 0.14f), new Vector2(0.68f, 0.46f), 0.14f, 0f, white, softWhite);
+                PaintShadedRoundBox(buf, s, new Vector2(0f, 0.14f), new Vector2(0.50f, 0.30f), 0.07f, 0f, darkInk, darkInk);
+                PaintShadedCapsule(buf, s, new Vector2(0f, -0.32f), new Vector2(0f, -0.56f), 0.09f, white, softWhite);
+                PaintShadedCapsule(buf, s, new Vector2(-0.32f, -0.58f), new Vector2(0.32f, -0.58f), 0.08f, white, softWhite);
+                break;
+
+            case "hud":
+                // Ikon Kompas / HUD membulat
+                PaintShadedCircle(buf, s, Vector2.zero, 0.68f, white, softWhite);
+                PaintShadedCircle(buf, s, Vector2.zero, 0.48f, darkInk, darkInk);
+                PaintShadedCapsule(buf, s, new Vector2(-0.22f, -0.22f), new Vector2(0.26f, 0.26f), 0.11f, white, softWhite);
+                PaintShadedCircle(buf, s, Vector2.zero, 0.11f, darkInk, darkInk);
+                break;
+
+            case "audio":
+                // Ikon Speaker + gelombang suara melengkung halus
+                PaintShadedRoundBox(buf, s, new Vector2(-0.44f, 0f), new Vector2(0.18f, 0.22f), 0.07f, 0f, white, softWhite);
+                PaintShadedCapsule(buf, s, new Vector2(-0.32f, 0.16f), new Vector2(0.02f, 0.44f), 0.11f, white, softWhite);
+                PaintShadedCapsule(buf, s, new Vector2(-0.32f, -0.16f), new Vector2(0.02f, -0.44f), 0.11f, white, softWhite);
+                PaintShadedCapsule(buf, s, new Vector2(0.02f, 0.42f), new Vector2(0.02f, -0.42f), 0.10f, white, softWhite);
+                PaintCurvedArc(buf, s, new Vector2(0.26f, 0.28f), new Vector2(0.46f, 0f), new Vector2(0.26f, -0.28f), 0.07f, white, softWhite);
+                PaintCurvedArc(buf, s, new Vector2(0.46f, 0.48f), new Vector2(0.76f, 0f), new Vector2(0.46f, -0.48f), 0.07f, white, softWhite);
+                break;
+
+            default: // "all" — 3 garis equalizer slider modern
+                PaintShadedCapsule(buf, s, new Vector2(-0.56f, 0.40f), new Vector2(0.56f, 0.40f), 0.08f, white, softWhite);
+                PaintShadedCircle(buf, s, new Vector2(-0.20f, 0.40f), 0.16f, white, softWhite);
+                PaintShadedCapsule(buf, s, new Vector2(-0.56f, 0.00f), new Vector2(0.56f, 0.00f), 0.08f, white, softWhite);
+                PaintShadedCircle(buf, s, new Vector2(0.24f, 0.00f), 0.16f, white, softWhite);
+                PaintShadedCapsule(buf, s, new Vector2(-0.56f, -0.40f), new Vector2(0.56f, -0.40f), 0.08f, white, softWhite);
+                PaintShadedCircle(buf, s, new Vector2(-0.08f, -0.40f), 0.16f, white, softWhite);
+                break;
+        }
+
+        tex.SetPixels(buf);
+        tex.Apply();
+        var sp = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f));
+        uiSpriteCache[key] = sp;
+        return sp;
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     //  1B. IKON STATUS HUD REALISTIS (128x128 HATI RUBI & PAHA PANGGANG HUNGER)
     // ─────────────────────────────────────────────────────────────────────────
@@ -749,11 +898,20 @@ public static class EldaraItemIconFactory
             case "bow_hunter":       DrawBow(buf, size); break;
             case "arrow":            DrawArrow(buf, size); break;
             case "wheat_seeds":      DrawWheatSeeds(buf, size); break;
+            case "sapling":
+            case "sapling_oak":      DrawSapling(buf, size, 0); break;
+            case "sapling_pine":     DrawSapling(buf, size, 1); break;
+            case "sapling_birch":    DrawSapling(buf, size, 2); break;
+            case "sapling_autumn":   DrawSapling(buf, size, 3); break;
             case "apple":            DrawApple(buf, size); break;
             case "gold_ingot":       DrawGoldIngot(buf, size); break;
             case "wood":             DrawWoodLogs(buf, size); break;
             case "stone":            DrawStoneCluster(buf, size, false); break;
             case "iron_ore":         DrawStoneCluster(buf, size, true); break;
+            case "coal":             DrawStoneCluster(buf, size, true, new Color(0.26f, 0.27f, 0.30f), new Color(0.08f, 0.08f, 0.10f)); break;
+            case "gold_ore":         DrawStoneCluster(buf, size, true, new Color(1.00f, 0.86f, 0.28f), new Color(0.68f, 0.48f, 0.08f)); break;
+            case "diamond":          DrawCrystalShard(buf, size, new Color(0.30f, 0.92f, 1.00f)); break;
+            case "emerald":          DrawCrystalShard(buf, size, new Color(0.22f, 0.90f, 0.44f)); break;
             case "wheat":            DrawWheatSheaf(buf, size); break;
             case "bread":            DrawBreadLoaf(buf, size); break;
             case "fish":             DrawRiverFish(buf, size); break;
@@ -761,9 +919,9 @@ public static class EldaraItemIconFactory
             case "health_potion":    DrawPotionFlask(buf, size); break;
             case "water_bucket":     DrawWaterBucket(buf, size); break;
             case "goblin_tooth":     DrawGoblinTooth(buf, size); break;
-            case "relic_shard":
+            case "relic_shard":      DrawCrystalShard(buf, size, new Color(0.82f, 0.36f, 0.98f)); break;
             case "crystal":
-            case "crystal_ore":      DrawCrystalShard(buf, size, key == "relic_shard" ? new Color(0.82f, 0.36f, 0.98f) : new Color(0.28f, 0.78f, 1.0f)); break;
+            case "crystal_ore":      DrawCrystalShard(buf, size, new Color(0.70f, 0.36f, 0.96f)); break;
             default:                 DrawGenericEmblem(buf, size, fallbackColor); break;
         }
 
@@ -920,6 +1078,58 @@ public static class EldaraItemIconFactory
             new Color(1f, 0.84f, 0.84f), new Color(1f, 0.56f, 0.56f));
     }
 
+    private static void DrawSapling(Color[] buf, int s, int species)
+    {
+        // species: 0=Oak, 1=Pine, 2=Birch, 3=AutumnOak
+        Color soilLight = new Color(0.48f, 0.32f, 0.18f);
+        Color soilDark  = new Color(0.24f, 0.15f, 0.08f);
+
+        Color barkLight = species == 2 ? new Color(0.92f, 0.91f, 0.88f) : new Color(0.60f, 0.38f, 0.20f);
+        Color barkDark  = species == 2 ? new Color(0.48f, 0.48f, 0.50f) : new Color(0.30f, 0.17f, 0.08f);
+
+        Color leafHi = species switch
+        {
+            1 => new Color(0.28f, 0.72f, 0.36f),
+            2 => new Color(0.58f, 0.92f, 0.38f),
+            3 => new Color(1.00f, 0.70f, 0.22f),
+            _ => new Color(0.42f, 0.88f, 0.32f)
+        };
+        Color leafLo = species switch
+        {
+            1 => new Color(0.09f, 0.34f, 0.16f),
+            2 => new Color(0.20f, 0.54f, 0.16f),
+            3 => new Color(0.62f, 0.24f, 0.06f),
+            _ => new Color(0.14f, 0.46f, 0.14f)
+        };
+
+        // Gundukan tanah mungil di akar sapling
+        PaintShadedEllipse(buf, s, new Vector2(0f, -0.66f), new Vector2(0.42f, 0.15f), 0f, soilLight, soilDark);
+
+        // Batang muda utama melengkung organik
+        PaintCurvedArc(buf, s, new Vector2(-0.02f, -0.64f), new Vector2(-0.08f, -0.18f), new Vector2(0.03f, 0.28f),
+            0.072f, barkLight, barkDark);
+
+        // Ranting samping mungil
+        PaintShadedCapsule(buf, s, new Vector2(-0.02f, -0.20f), new Vector2(0.30f, 0.06f), 0.044f, barkLight, barkDark);
+
+        if (species == 1)
+        {
+            // Pinus: 3 susun tajuk cemara kerucut berjarum halus
+            PaintShadedEllipse(buf, s, new Vector2(0.02f, -0.02f), new Vector2(0.46f, 0.22f), 0f, leafHi, leafLo);
+            PaintShadedEllipse(buf, s, new Vector2(0.02f,  0.22f), new Vector2(0.36f, 0.22f), 0f, leafHi, leafLo);
+            PaintShadedEllipse(buf, s, new Vector2(0.02f,  0.48f), new Vector2(0.20f, 0.24f), 0f, leafHi * 1.06f, leafLo);
+        }
+        else
+        {
+            // Oak / Birch / Autumn: 4 gumpalan daun rimbun + tunas pucuk bercahaya
+            PaintShadedCircle(buf, s, new Vector2(-0.24f, 0.16f), 0.24f, leafHi, leafLo);
+            PaintShadedCircle(buf, s, new Vector2( 0.28f, 0.12f), 0.23f, leafHi, leafLo);
+            PaintShadedCircle(buf, s, new Vector2( 0.02f, 0.36f), 0.28f, leafHi * 1.05f, leafLo);
+            PaintShadedEllipse(buf, s, new Vector2(-0.18f, 0.48f), new Vector2(0.14f, 0.08f), -0.4f,
+                Color.Lerp(leafHi, Color.white, 0.38f), leafHi);
+        }
+    }
+
     private static void DrawGoldIngot(Color[] buf, int s)
     {
         PaintRadialGlow(buf, s, new Vector2(0f, 0.04f), 0.82f, new Color(1f, 0.82f, 0.22f, 0.30f));
@@ -946,7 +1156,7 @@ public static class EldaraItemIconFactory
         }
     }
 
-    private static void DrawStoneCluster(Color[] buf, int s, bool hasIronVeins)
+    private static void DrawStoneCluster(Color[] buf, int s, bool hasIronVeins, Color? oreLightCol = null, Color? oreDarkCol = null)
     {
         Color light = hasIronVeins ? new Color(0.58f, 0.60f, 0.65f) : new Color(0.72f, 0.74f, 0.78f);
         Color dark  = hasIronVeins ? new Color(0.25f, 0.27f, 0.32f) : new Color(0.36f, 0.38f, 0.43f);
@@ -956,12 +1166,13 @@ public static class EldaraItemIconFactory
 
         if (hasIronVeins)
         {
-            // Urat bijih besi tembaga berkilau tertanam alami pada batu
+            Color ol = oreLightCol ?? new Color(0.95f, 0.74f, 0.50f);
+            Color od = oreDarkCol  ?? new Color(0.58f, 0.36f, 0.20f);
+            // Urat bijih mineral berkilau tertanam alami pada batu
             Vector2[] nuggets = { new Vector2(-0.22f, -0.02f), new Vector2(0.18f, 0.24f), new Vector2(0.24f, -0.18f), new Vector2(-0.04f, -0.28f) };
             for (int i = 0; i < nuggets.Length; i++)
             {
-                PaintShadedEllipse(buf, s, nuggets[i], new Vector2(0.13f, 0.09f), i * 0.7f,
-                    new Color(0.95f, 0.74f, 0.50f), new Color(0.58f, 0.36f, 0.20f));
+                PaintShadedEllipse(buf, s, nuggets[i], new Vector2(0.13f, 0.09f), i * 0.7f, ol, od);
             }
         }
     }

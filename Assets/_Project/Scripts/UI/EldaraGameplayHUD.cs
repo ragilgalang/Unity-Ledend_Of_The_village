@@ -247,7 +247,10 @@ public class EldaraGameplayHUD : MonoBehaviour
             (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen);
 
         if (rootGroup != null)
-            rootGroup.alpha = Mathf.MoveTowards(rootGroup.alpha, hidden ? 0f : 1f, dt * 12f);
+        {
+            float targetAlpha = hidden ? 0f : EldaraVideoSettings.EffectiveHudAlpha;
+            rootGroup.alpha = Mathf.MoveTowards(rootGroup.alpha, targetAlpha, dt * 12f);
+        }
 
         if (hidden) return;
 

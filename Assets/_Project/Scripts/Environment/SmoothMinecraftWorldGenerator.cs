@@ -30,8 +30,120 @@ namespace Eldara
             public Color themeColor;
         }
 
-        // Semua goa dinonaktifkan — terrain permukaan penuh & mulus tanpa lubang goa
-        public static readonly CaveEntranceSpec[] CaveEntrances = new CaveEntranceSpec[0];
+        public struct RavineSpec
+        {
+            public string id;
+            public string displayName;
+            public Vector2[] spineXZ;
+            public float halfWidth;
+            public float floorY;
+            public int walkableRampEnd; // 0 = landai dari awal spline, 1 = dari akhir spline
+            public Color accentColor;
+        }
+
+        public struct SinkholeSpec
+        {
+            public string id;
+            public string displayName;
+            public Vector2 centerXZ;
+            public float radius;
+            public float bottomY;
+            public Color sunTint;
+            public int linkedCaveIndex; // -1 = sumur gua mandiri berspiral jalan kaki
+        }
+
+        // Mulut Goa Lereng Alami (di luar zona datar desa & bebas jalan raya)
+        public static readonly CaveEntranceSpec[] CaveEntrances = new CaveEntranceSpec[]
+        {
+            new CaveEntranceSpec
+            {
+                id          = "Cave_EastForest",
+                displayName = "Goa Tambang Rimba Timur",
+                entranceXZ  = new Vector2(102f, 34f),
+                inwardDirXZ = new Vector2(0.86f, 0.51f).normalized,
+                holeRadius  = 3.4f,
+                themeColor  = new Color(1.00f, 0.72f, 0.28f)
+            },
+            new CaveEntranceSpec
+            {
+                id          = "Cave_WestBirch",
+                displayName = "Goa Kristal Lembah Birch",
+                entranceXZ  = new Vector2(-98f, 38f),
+                inwardDirXZ = new Vector2(-0.84f, 0.54f).normalized,
+                holeRadius  = 3.5f,
+                themeColor  = new Color(0.56f, 0.42f, 1.00f)
+            }
+        };
+
+        // Jurang & Ngarai Alami Menganga ke Langit (tanpa kotak, bertebing strata, & terhubung lorong gua)
+        public static readonly RavineSpec[] Ravines = new RavineSpec[]
+        {
+            new RavineSpec
+            {
+                id              = "Ravine_NgaraiTenggara",
+                displayName     = "Jurang Ngarai Tenggara",
+                spineXZ         = new[] { new Vector2(94f, -40f), new Vector2(110f, -50f), new Vector2(126f, -62f), new Vector2(144f, -74f), new Vector2(160f, -86f) },
+                halfWidth       = 4.6f,
+                floorY          = -15.5f,
+                walkableRampEnd = 0,
+                accentColor     = new Color(1.00f, 0.68f, 0.26f)
+            },
+            new RavineSpec
+            {
+                id              = "Ravine_LembahBirch",
+                displayName     = "Jurang Lumut Lembah Birch",
+                spineXZ         = new[] { new Vector2(-100f, -40f), new Vector2(-116f, -52f), new Vector2(-132f, -66f), new Vector2(-146f, -82f) },
+                halfWidth       = 4.4f,
+                floorY          = -14.5f,
+                walkableRampEnd = 0,
+                accentColor     = new Color(0.30f, 0.92f, 0.72f)
+            }
+        };
+
+        // Lubang Atas Alami (Sinkhole / Skylight) menembus bukit & atap kubah gua bawah tanah
+        public static readonly SinkholeSpec[] Sinkholes = new SinkholeSpec[]
+        {
+            new SinkholeSpec
+            {
+                id              = "Sinkhole_RimbaTimur",
+                displayName     = "Lubang Langit Goa Timur",
+                centerXZ        = new Vector2(134f, 54f),
+                radius          = 7.2f,
+                bottomY         = -13.5f,
+                sunTint         = new Color(1.00f, 0.92f, 0.72f),
+                linkedCaveIndex = 0
+            },
+            new SinkholeSpec
+            {
+                id              = "Sinkhole_NgaraiTenggara",
+                displayName     = "Lubang Atas Ngarai Emas",
+                centerXZ        = new Vector2(146f, -52f),
+                radius          = 6.6f,
+                bottomY         = -15.5f,
+                sunTint         = new Color(1.00f, 0.84f, 0.56f),
+                linkedCaveIndex = 1
+            },
+            new SinkholeSpec
+            {
+                id              = "Sinkhole_KristalBarat",
+                displayName     = "Lubang Cahaya Kubah Kristal",
+                centerXZ        = new Vector2(-132f, 52f),
+                radius          = 6.8f,
+                bottomY         = -14.5f,
+                sunTint         = new Color(0.76f, 0.92f, 1.00f),
+                linkedCaveIndex = 2
+            },
+            new SinkholeSpec
+            {
+                id              = "Sinkhole_BukitSelatan",
+                displayName     = "Sumur Langit Bukit Selatan",
+                centerXZ        = new Vector2(62f, -96f),
+                radius          = 6.4f,
+                bottomY         = -12.0f,
+                sunTint         = new Color(0.95f, 0.96f, 0.76f),
+                linkedCaveIndex = -1
+            }
+        };
 
         public struct NaturalLakeSpec
         {
@@ -107,19 +219,109 @@ namespace Eldara
             return x >= -94f && x <= 78f && z >= -60f && z <= 60f;
         }
 
-        public static bool IsInsideCaveEntranceHole(float x, float z, float extraMargin = 0f)
+        /// <summary>
+        /// Domain-warp Perlin 2D bersama untuk seluruh bukaan permukaan (mulut gua, jurang, sinkhole)
+        /// agar bibir terrain dan dinding batu SurfaceNets selalu 100% presisi sejajar tanpa celah/tumpang tindih.
+        /// </summary>
+        public static Vector2 WarpOpeningXZ(float x, float z)
         {
-            Vector2 p = new Vector2(x, z);
+            float n1x = (Mathf.PerlinNoise(4100f + x * 0.085f, 5200f + z * 0.085f) - 0.5f) * 2.4f;
+            float n1z = (Mathf.PerlinNoise(6300f + x * 0.085f, 7400f + z * 0.085f) - 0.5f) * 2.4f;
+            float n2x = (Mathf.PerlinNoise(8500f + x * 0.210f, 9600f + z * 0.210f) - 0.5f) * 0.95f;
+            float n2z = (Mathf.PerlinNoise(1900f + x * 0.210f, 2800f + z * 0.210f) - 0.5f) * 0.95f;
+            return new Vector2(x + n1x + n2x, z + n1z + n2z);
+        }
+
+        public static float EvaluateSinkholeSdf(int sinkIndex, float x, float z)
+        {
+            Vector2 warped = WarpOpeningXZ(x, z);
+            return EvaluateSinkholeSdfWarped(sinkIndex, warped);
+        }
+
+        private static float EvaluateSinkholeSdfWarped(int sinkIndex, Vector2 warped)
+        {
+            var sk = Sinkholes[sinkIndex];
+            float ang = Mathf.Atan2(warped.y - sk.centerXZ.y, warped.x - sk.centerXZ.x);
+            float lobe = 1f + 0.16f * Mathf.Sin(ang * 3f + sinkIndex * 1.3f) + 0.10f * Mathf.Cos(ang * 5f - sinkIndex * 0.8f);
+            return Vector2.Distance(warped, sk.centerXZ) - (sk.radius * lobe);
+        }
+
+        public static float EvaluateRavineSdf(int ravineIndex, float x, float z)
+        {
+            Vector2 warped = WarpOpeningXZ(x, z);
+            return EvaluateRavineSdfWarped(ravineIndex, warped);
+        }
+
+        private static float EvaluateRavineSdfWarped(int ravineIndex, Vector2 warped)
+        {
+            var rv = Ravines[ravineIndex];
+            float bestSegDist = 999f;
+            int segCount = rv.spineXZ.Length - 1;
+            for (int s = 0; s < segCount; s++)
+            {
+                float sd = DistPointToSegment(warped, rv.spineXZ[s], rv.spineXZ[s + 1]);
+                if (sd < bestSegDist) bestSegDist = sd;
+            }
+            float widthVar = 0.82f + 0.34f * Mathf.PerlinNoise(3300f + warped.x * 0.075f, 4400f + warped.y * 0.075f);
+            return bestSegDist - rv.halfWidth * widthVar;
+        }
+
+        /// <summary>
+        /// Jarak bertanda 2D organik (negatif = di dalam lubang permukaan, 0 = bibir tebing melengkung)
+        /// untuk seluruh Mulut Gua Lereng, Jurang Terbuka (Ravine), dan Lubang Atas (Sinkhole).
+        /// Memakai domain-warp Perlin multi-oktaf agar bibir tebing 100% alami tanpa kotak/lingkaran kaku.
+        /// </summary>
+        public static float EvaluateSurfaceOpeningSdf(float x, float z)
+        {
+            Vector2 warped = WarpOpeningXZ(x, z);
+            Vector2 raw = new Vector2(x, z);
+
+            float minSdf = 999f;
+
+            // 1. Mulut gua di lereng bukit
             for (int i = 0; i < CaveEntrances.Length; i++)
             {
                 var ce = CaveEntrances[i];
-                Vector2 holeCenter = ce.entranceXZ + ce.inwardDirXZ * 3.1f;
-                float r = 2.65f + extraMargin;
-                if (r <= 0f) continue;
-                if ((p - holeCenter).sqrMagnitude <= r * r)
-                    return true;
+                Vector2 a = ce.entranceXZ + ce.inwardDirXZ * 1.4f;
+                Vector2 b = ce.entranceXZ + ce.inwardDirXZ * 6.2f;
+                Vector2 mouthWarp = Vector2.Lerp(raw, warped, 0.55f);
+                float d = DistPointToSegment(mouthWarp, a, b) - ce.holeRadius;
+                if (d < minSdf) minSdf = d;
             }
-            return false;
+
+            // 2. Lubang Atas (Sinkhole / Skylight) berbentuk kawah karst organik
+            for (int i = 0; i < Sinkholes.Length; i++)
+            {
+                float d = EvaluateSinkholeSdfWarped(i, warped);
+                if (d < minSdf) minSdf = d;
+            }
+
+            // 3. Jurang terbuka memanjang berkelok (Ravine)
+            for (int i = 0; i < Ravines.Length; i++)
+            {
+                float d = EvaluateRavineSdfWarped(i, warped);
+                if (d < minSdf) minSdf = d;
+            }
+
+            return minSdf;
+        }
+
+        public static float SampleTerrainSurfaceWithOpeningLip(float wx, float wz, out float openSdf)
+        {
+            openSdf = EvaluateSurfaceOpeningSdf(wx, wz);
+            float wy = SampleHeight(wx, wz);
+            if (openSdf < 1.55f)
+            {
+                // Bibir tanah melengkung mulus masuk ke tebing batu SurfaceNets (tanpa patahan keras!)
+                float tRoll = Mathf.Clamp01((1.55f - openSdf) / 2.75f);
+                wy -= tRoll * tRoll * 3.15f;
+            }
+            return wy;
+        }
+
+        public static bool IsInsideCaveEntranceHole(float x, float z, float extraMargin = 0f)
+        {
+            return EvaluateSurfaceOpeningSdf(x, z) <= extraMargin;
         }
 
         public static float SampleVillageLakeNormDist(float x, float z)
@@ -412,6 +614,11 @@ namespace Eldara
             }
 
             float rockAlpha = 0f;
+            float openSdf = EvaluateSurfaceOpeningSdf(x, z);
+            if (openSdf < 4.5f)
+            {
+                rockAlpha = Mathf.Max(rockAlpha, 1f - Smooth01((openSdf + 0.2f) / 4.7f));
+            }
             for (int i = 0; i < CaveEntrances.Length; i++)
             {
                 float dc = Vector2.Distance(new Vector2(x, z), CaveEntrances[i].entranceXZ);
@@ -587,12 +794,46 @@ namespace Eldara
             int vertsPerLine = quads + 1;
             int vertCount = vertsPerLine * vertsPerLine;
 
-            var vertices = new Vector3[vertCount];
-            var normals  = new Vector3[vertCount];
-            var uvs      = new Vector2[vertCount];
-            var uv2s     = new Vector2[vertCount];
-            var colors   = new Color[vertCount];
-            var tris     = new List<int>(quads * quads * 6);
+            var verts  = new List<Vector3>(vertCount + 128);
+            var norms  = new List<Vector3>(vertCount + 128);
+            var uvs    = new List<Vector2>(vertCount + 128);
+            var uv2s   = new List<Vector2>(vertCount + 128);
+            var colors = new List<Color>(vertCount + 128);
+            var sdfs   = new float[vertCount];
+            var tris   = new List<int>(quads * quads * 6);
+
+            void AppendSurfaceVertex(float wx, float wz, out float openSdf)
+            {
+                float wy = SampleTerrainSurfaceWithOpeningLip(wx, wz, out openSdf);
+
+                Vector3 n;
+                if (openSdf < 2.2f)
+                {
+                    const float neps = 0.35f;
+                    float hL = SampleTerrainSurfaceWithOpeningLip(wx - neps, wz, out _);
+                    float hR = SampleTerrainSurfaceWithOpeningLip(wx + neps, wz, out _);
+                    float hD = SampleTerrainSurfaceWithOpeningLip(wx, wz - neps, out _);
+                    float hU = SampleTerrainSurfaceWithOpeningLip(wx, wz + neps, out _);
+                    n = new Vector3(hL - hR, 2f * neps, hD - hU).normalized;
+                }
+                else
+                {
+                    n = SampleNormal(wx, wz);
+                }
+
+                Color col = SampleBiomeVertexColor(wx, wz, wy, out float nonGrass);
+                if (openSdf < 0.75f)
+                {
+                    float lipRock = Smooth01((0.75f - openSdf) / 1.35f);
+                    col.a = Mathf.Max(col.a, lipRock);
+                }
+
+                verts.Add(new Vector3(wx, wy, wz));
+                norms.Add(n);
+                uvs.Add(new Vector2(wx * 0.07f, wz * 0.07f));
+                uv2s.Add(new Vector2(nonGrass, 0f));
+                colors.Add(col);
+            }
 
             for (int iz = 0; iz < vertsPerLine; iz++)
             {
@@ -600,14 +841,124 @@ namespace Eldara
                 for (int ix = 0; ix < vertsPerLine; ix++)
                 {
                     float wx = startX + ix * step;
-                    int idx = iz * vertsPerLine + ix;
+                    AppendSurfaceVertex(wx, wz, out float openSdf);
+                    sdfs[iz * vertsPerLine + ix] = openSdf;
+                }
+            }
 
-                    float wy = SampleHeight(wx, wz);
-                    vertices[idx] = new Vector3(wx, wy, wz);
-                    normals[idx]  = SampleNormal(wx, wz);
-                    uvs[idx]      = new Vector2(wx * 0.07f, wz * 0.07f);
-                    colors[idx]   = SampleBiomeVertexColor(wx, wz, wy, out float nonGrass);
-                    uv2s[idx]     = new Vector2(nonGrass, 0f);
+            // Cache vertex tengah sisi (menjamin 100% tanpa T-junction di semua tingkat subdivisi & batas chunk!)
+            var edgeMidCache = new Dictionary<long, (int idx, float sdf)>();
+            (int idx, float sdf) GetOrAddEdgeMid(int a, int b)
+            {
+                int lo = a < b ? a : b;
+                int hi = a < b ? b : a;
+                long key = ((long)lo << 32) | (uint)hi;
+                if (edgeMidCache.TryGetValue(key, out var cached)) return cached;
+
+                Vector3 va = verts[a];
+                Vector3 vb = verts[b];
+                float mx = (va.x + vb.x) * 0.5f;
+                float mz = (va.z + vb.z) * 0.5f;
+                int newIdx = verts.Count;
+                AppendSurfaceVertex(mx, mz, out float midSdf);
+                var entry = (newIdx, midSdf);
+                edgeMidCache[key] = entry;
+                return entry;
+            }
+
+            void TryEmitTriIfOutside(int a, int b, int c, float sa, float sb, float sc)
+            {
+                if (sa < -0.95f && sb < -0.95f && sc < -0.95f) return;
+                if ((sa + sb + sc) * 0.3333333f < -0.82f) return;
+                tris.Add(a);
+                tris.Add(b);
+                tris.Add(c);
+            }
+
+            void PushSubdividedEdge(List<int> rIdx, List<float> rSdf, int a, int b, float sa, float sb, int depth)
+            {
+                float edgeMin = Mathf.Min(sa, sb);
+                bool split = (depth == 0 && edgeMin < 4.4f) || (depth == 1 && edgeMin < 2.0f);
+                if (split)
+                {
+                    var mid = GetOrAddEdgeMid(a, b);
+                    PushSubdividedEdge(rIdx, rSdf, a, mid.idx, sa, mid.sdf, depth + 1);
+                    rIdx.Add(mid.idx);
+                    rSdf.Add(mid.sdf);
+                    PushSubdividedEdge(rIdx, rSdf, mid.idx, b, mid.sdf, sb, depth + 1);
+                }
+            }
+
+            var ringIdx = new List<int>(16);
+            var ringSdf = new List<float>(16);
+
+            void EmitAdaptiveQuad(int v00, int v10, int v01, int v11, float s00, float s10, float s01, float s11, int depth)
+            {
+                float maxS = Mathf.Max(Mathf.Max(s00, s10), Mathf.Max(s01, s11));
+                float minS = Mathf.Min(Mathf.Min(s00, s10), Mathf.Min(s01, s11));
+
+                // Seluruh sel di dalam rongga jurang/goa/sinkhole -> kosongkan agar terbuka mulus ke gua
+                if (maxS < -1.15f) return;
+
+                // Pecah rekursif 2 tingkat (2.5m -> 1.25m -> 0.625m) tepat di sepanjang bibir bukaan!
+                bool shouldSubdivide = (depth == 0 && minS < 4.4f) || (depth == 1 && minS < 2.0f);
+                if (shouldSubdivide)
+                {
+                    var mL = GetOrAddEdgeMid(v00, v01);
+                    var mR = GetOrAddEdgeMid(v10, v11);
+                    var mB = GetOrAddEdgeMid(v00, v10);
+                    var mT = GetOrAddEdgeMid(v01, v11);
+
+                    float cxW = (verts[v00].x + verts[v11].x) * 0.5f;
+                    float czW = (verts[v00].z + verts[v11].z) * 0.5f;
+                    int vMid = verts.Count;
+                    AppendSurfaceVertex(cxW, czW, out float sMid);
+
+                    EmitAdaptiveQuad(v00, mB.idx, mL.idx, vMid, s00, mB.sdf, mL.sdf, sMid, depth + 1);
+                    EmitAdaptiveQuad(mB.idx, v10, vMid, mR.idx, mB.sdf, s10, sMid, mR.sdf, depth + 1);
+                    EmitAdaptiveQuad(mL.idx, vMid, v01, mT.idx, mL.sdf, sMid, s01, mT.sdf, depth + 1);
+                    EmitAdaptiveQuad(vMid, mR.idx, mT.idx, v11, sMid, mR.sdf, mT.sdf, s11, depth + 1);
+                    return;
+                }
+
+                // Cek apakah salah satu sisi berbatasan dengan tetangga yang lebih halus (transisi tanpa T-junction)
+                bool anyEdgeSplit = (depth == 0 && minS < 7.2f) || (depth == 1 && minS < 4.0f);
+                if (!anyEdgeSplit)
+                {
+                    TryEmitTriIfOutside(v00, v01, v11, s00, s01, s11);
+                    TryEmitTriIfOutside(v00, v11, v10, s00, s11, s10);
+                    return;
+                }
+
+                ringIdx.Clear();
+                ringSdf.Clear();
+
+                ringIdx.Add(v00); ringSdf.Add(s00);
+                PushSubdividedEdge(ringIdx, ringSdf, v00, v01, s00, s01, depth);
+                ringIdx.Add(v01); ringSdf.Add(s01);
+                PushSubdividedEdge(ringIdx, ringSdf, v01, v11, s01, s11, depth);
+                ringIdx.Add(v11); ringSdf.Add(s11);
+                PushSubdividedEdge(ringIdx, ringSdf, v11, v10, s11, s10, depth);
+                ringIdx.Add(v10); ringSdf.Add(s10);
+                PushSubdividedEdge(ringIdx, ringSdf, v10, v00, s10, s00, depth);
+
+                if (ringIdx.Count == 4)
+                {
+                    TryEmitTriIfOutside(v00, v01, v11, s00, s01, s11);
+                    TryEmitTriIfOutside(v00, v11, v10, s00, s11, s10);
+                    return;
+                }
+
+                float fmx = (verts[v00].x + verts[v11].x) * 0.5f;
+                float fmz = (verts[v00].z + verts[v11].z) * 0.5f;
+                int vCenter = verts.Count;
+                AppendSurfaceVertex(fmx, fmz, out float sCenter);
+
+                int count = ringIdx.Count;
+                for (int k = 0; k < count; k++)
+                {
+                    int next = (k + 1) % count;
+                    TryEmitTriIfOutside(vCenter, ringIdx[k], ringIdx[next], sCenter, ringSdf[k], ringSdf[next]);
                 }
             }
 
@@ -615,24 +966,25 @@ namespace Eldara
             {
                 for (int ix = 0; ix < quads; ix++)
                 {
-                    float qCenterX = startX + (ix + 0.5f) * step;
-                    float qCenterZ = startZ + (iz + 0.5f) * step;
-
-                    if (IsInsideCaveEntranceHole(qCenterX, qCenterZ, extraMargin: -0.35f))
-                        continue;
-
                     int v00 = iz * vertsPerLine + ix;
                     int v10 = v00 + 1;
                     int v01 = (iz + 1) * vertsPerLine + ix;
                     int v11 = v01 + 1;
 
-                    tris.Add(v00);
-                    tris.Add(v01);
-                    tris.Add(v11);
+                    float s00 = sdfs[v00];
+                    float s10 = sdfs[v10];
+                    float s01 = sdfs[v01];
+                    float s11 = sdfs[v11];
 
-                    tris.Add(v00);
-                    tris.Add(v11);
-                    tris.Add(v10);
+                    // Quad normal jauh di luar lubang (jalur cepat)
+                    if (s00 >= 7.2f && s10 >= 7.2f && s01 >= 7.2f && s11 >= 7.2f)
+                    {
+                        tris.Add(v00); tris.Add(v01); tris.Add(v11);
+                        tris.Add(v00); tris.Add(v11); tris.Add(v10);
+                        continue;
+                    }
+
+                    EmitAdaptiveQuad(v00, v10, v01, v11, s00, s10, s01, s11, depth: 0);
                 }
             }
 
@@ -640,8 +992,9 @@ namespace Eldara
             {
                 name = $"SmoothTerrain_{cx}_{cz}"
             };
-            mesh.SetVertices(vertices);
-            mesh.SetNormals(normals);
+            if (verts.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
             mesh.SetUVs(0, uvs);
             mesh.SetUVs(1, uv2s);
             mesh.SetColors(colors);

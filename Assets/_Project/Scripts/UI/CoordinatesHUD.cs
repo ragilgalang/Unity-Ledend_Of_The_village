@@ -293,9 +293,8 @@ public class CoordinatesHUD : MonoBehaviour
             return;
         }
 
-        // Pintasan F3 ala Minecraft untuk menyalakan / mematikan tampilan koordinat dengan cepat
-        var kb = Keyboard.current;
-        if (kb != null && kb.f3Key.wasPressedThisFrame)
+        // Pintasan Tampilkan Koordinat (default F3) sesuai pemetaan Keyboard & Mouse
+        if (!EldaraSettingsPanelUI.IsRebindingKey && EldaraInputBindings.WasPressedThisFrame(ControlAction.ToggleCoordinates))
         {
             if (DialogueManager.Instance == null || !DialogueManager.Instance.IsActive)
             {
@@ -314,7 +313,7 @@ public class CoordinatesHUD : MonoBehaviour
 
         if (pillGroup != null)
         {
-            float targetA = hiddenByOverlay ? 0f : 1f;
+            float targetA = hiddenByOverlay ? 0f : EldaraVideoSettings.EffectiveHudAlpha;
             pillGroup.alpha = Mathf.MoveTowards(pillGroup.alpha, targetA, Time.unscaledDeltaTime * 10f);
         }
 

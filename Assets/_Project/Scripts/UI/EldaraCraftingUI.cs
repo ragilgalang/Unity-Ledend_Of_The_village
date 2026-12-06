@@ -189,11 +189,13 @@ public class EldaraCraftingUI : MonoBehaviour
         var kb = Keyboard.current;
         if (kb != null)
         {
-            if (kb.cKey.wasPressedThisFrame)
+            bool chordHeld = (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed)
+                          && (kb.leftAltKey.isPressed  || kb.rightAltKey.isPressed);
+            if (!chordHeld && EldaraInputBindings.WasPressedThisFrame(ControlAction.Crafting))
             {
                 SetOpen(!IsOpen);
             }
-            else if (kb.escapeKey.wasPressedThisFrame && IsOpen)
+            else if ((kb.escapeKey.wasPressedThisFrame || EldaraInputBindings.WasPressedThisFrame(ControlAction.MenuCancel)) && IsOpen)
             {
                 SetOpen(false);
             }
@@ -238,6 +240,7 @@ public class EldaraCraftingUI : MonoBehaviour
 
         if (open)
         {
+            EldaraWorldDrop.FlushPendingDrops();
             FitWindowToCanvas();
             RefreshRecipes();
         }

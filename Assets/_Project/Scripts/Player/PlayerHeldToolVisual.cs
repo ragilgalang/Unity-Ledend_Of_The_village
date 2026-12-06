@@ -64,6 +64,10 @@ public class PlayerHeldToolVisual : MonoBehaviour
     private static Material waterMat;
     private static Material potionMat;
     private static Material seedMat;
+    private static Material saplingOakMat;
+    private static Material saplingPineMat;
+    private static Material saplingBirchBarkMat;
+    private static Material saplingAutumnMat;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void AutoAttach()
@@ -122,7 +126,7 @@ public class PlayerHeldToolVisual : MonoBehaviour
             thirdPersonRoot.gameObject.SetActive(!hideAll && !isFirstPerson && !string.IsNullOrEmpty(currentShownItemId));
 
         if (fpPivot != null)
-            fpPivot.gameObject.SetActive(!hideAll && isFirstPerson);
+            fpPivot.gameObject.SetActive(!hideAll && isFirstPerson && !EldaraVideoSettings.HideHand);
 
         float dt = Time.deltaTime;
         if (swingTimer > 0f) swingTimer = Mathf.Max(0f, swingTimer - dt);
@@ -626,6 +630,35 @@ public class PlayerHeldToolVisual : MonoBehaviour
                 Part(PrimitiveType.Sphere, root.transform, new Vector3(0.00f, 0.06f, 0.01f), new Vector3(0f, -20f, 0f), new Vector3(0.055f, 0.04f, 0.075f), leafMat);
                 break;
 
+            case "sapling":
+            case "sapling_oak":
+            case "sapling_pine":
+            case "sapling_birch":
+            case "sapling_autumn":
+            {
+                Material stemM = itemId == "sapling_birch" ? saplingBirchBarkMat : woodMat;
+                Material crownM = itemId switch
+                {
+                    "sapling_pine"   => saplingPineMat,
+                    "sapling_autumn" => saplingAutumnMat,
+                    _                => saplingOakMat
+                };
+                Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.14f, 0.03f), Vector3.zero, new Vector3(0.036f, 0.15f, 0.036f), stemM);
+                if (itemId == "sapling_pine")
+                {
+                    Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.25f, 0.03f), Vector3.zero, new Vector3(0.18f, 0.11f, 0.18f), crownM);
+                    Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.34f, 0.03f), Vector3.zero, new Vector3(0.13f, 0.11f, 0.13f), crownM);
+                    Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.42f, 0.03f), Vector3.zero, new Vector3(0.08f, 0.10f, 0.08f), crownM);
+                }
+                else
+                {
+                    Part(PrimitiveType.Sphere, root.transform, new Vector3(-0.04f, 0.28f, 0.02f), Vector3.zero, new Vector3(0.14f, 0.12f, 0.14f), crownM);
+                    Part(PrimitiveType.Sphere, root.transform, new Vector3( 0.05f, 0.27f, 0.05f), Vector3.zero, new Vector3(0.13f, 0.11f, 0.13f), crownM);
+                    Part(PrimitiveType.Sphere, root.transform, new Vector3( 0.00f, 0.34f, 0.03f), Vector3.zero, new Vector3(0.15f, 0.13f, 0.15f), crownM);
+                }
+                break;
+            }
+
             case "water_bucket":
                 Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.02f, 0.05f), Vector3.zero, new Vector3(0.17f, 0.11f, 0.17f), ironMat);
                 Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.10f, 0.05f), Vector3.zero, new Vector3(0.15f, 0.02f, 0.15f), waterMat);
@@ -690,8 +723,12 @@ public class PlayerHeldToolVisual : MonoBehaviour
         if (leafMat == null)        leafMat        = EldaraGameplayFx.CreateLitMaterial(new Color(0.28f, 0.72f, 0.24f), 0.22f);
         if (stoneMat == null)       stoneMat       = EldaraGameplayFx.CreateLitMaterial(new Color(0.54f, 0.56f, 0.60f), 0.15f);
         if (waterMat == null)       waterMat       = EldaraGameplayFx.CreateLitMaterial(new Color(0.24f, 0.68f, 0.96f), 0.85f);
-        if (potionMat == null)      potionMat      = EldaraGameplayFx.CreateLitMaterial(new Color(0.94f, 0.18f, 0.28f), 0.82f);
-        if (seedMat == null)        seedMat        = EldaraGameplayFx.CreateLitMaterial(new Color(0.82f, 0.86f, 0.34f), 0.22f);
+        if (potionMat == null)          potionMat          = EldaraGameplayFx.CreateLitMaterial(new Color(0.94f, 0.18f, 0.28f), 0.82f);
+        if (seedMat == null)            seedMat            = EldaraGameplayFx.CreateLitMaterial(new Color(0.82f, 0.86f, 0.34f), 0.22f);
+        if (saplingOakMat == null)      saplingOakMat      = EldaraGameplayFx.CreateLitMaterial(new Color(0.24f, 0.68f, 0.22f), 0.20f);
+        if (saplingPineMat == null)     saplingPineMat     = EldaraGameplayFx.CreateLitMaterial(new Color(0.14f, 0.48f, 0.24f), 0.18f);
+        if (saplingBirchBarkMat == null) saplingBirchBarkMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.86f, 0.84f, 0.78f), 0.18f);
+        if (saplingAutumnMat == null)   saplingAutumnMat   = EldaraGameplayFx.CreateLitMaterial(new Color(0.92f, 0.48f, 0.12f), 0.22f);
         if (flameMat == null)
         {
             Shader sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");

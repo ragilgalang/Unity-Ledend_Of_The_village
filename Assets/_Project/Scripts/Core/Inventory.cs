@@ -55,7 +55,9 @@ public class Inventory : MonoBehaviour
     public int Count(string id) => items.TryGetValue(id, out var n) ? n : 0;
     public bool Has(string id, int n = 1) => Count(id) >= n;
 
-    public void Add(string id, int n = 1)
+    public void Add(string id, int n = 1) => Add(id, n, true);
+
+    public void Add(string id, int n, bool showToast)
     {
         if (string.IsNullOrEmpty(id) || n <= 0) return;
 
@@ -63,9 +65,12 @@ public class Inventory : MonoBehaviour
         OnChanged?.Invoke();
         OnItemAdded?.Invoke(id, n);
 
-        var def = ItemDatabase.Get(id);
-        string itemName = def != null ? def.name : id;
-        InventoryUI.ShowToast($"<color=#FFD700>+{n} {itemName}</color> masuk ke tas.");
+        if (showToast)
+        {
+            var def = ItemDatabase.Get(id);
+            string itemName = def != null ? def.name : id;
+            InventoryUI.ShowToast($"<color=#FFD700>+{n} {itemName}</color> masuk ke tas.");
+        }
     }
 
     public bool Remove(string id, int n = 1)
@@ -172,12 +177,19 @@ public class Inventory : MonoBehaviour
 
     public Dictionary<string, int> Snapshot() => new(items);
 
-    public void Load(Dictionary<string, int> data)
+    public Dictionary<string, float> SnapshotDurabilities() => new(durabilities);
+
+    public void Load(Dictionary<string, int> data, Dictionary<string, float> durData = null)
     {
         items.Clear();
         if (data != null)
         {
             foreach (var kv in data) items[kv.Key] = kv.Value;
+        }
+        durabilities.Clear();
+        if (durData != null)
+        {
+            foreach (var kv in durData) durabilities[kv.Key] = Mathf.Clamp01(kv.Value);
         }
         OnChanged?.Invoke();
     }

@@ -16,6 +16,7 @@ public class Health : MonoBehaviour, IDamageable
     public void Damage(float amount)
     {
         if (IsDead) return;
+        if (EldaraWorldStore.IsCreativeMode && GetComponent<PlayerController>() != null) return;
         Current = Mathf.Max(0f, Current - amount);
         OnChanged?.Invoke(Current, max);
         if (IsDead) OnDied?.Invoke(this);
@@ -27,6 +28,12 @@ public class Health : MonoBehaviour, IDamageable
     {
         if (IsDead) return;
         Current = Mathf.Min(max, Current + amount);
+        OnChanged?.Invoke(Current, max);
+    }
+
+    public void SetCurrent(float value)
+    {
+        Current = Mathf.Clamp(value, 0f, max);
         OnChanged?.Invoke(Current, max);
     }
 }

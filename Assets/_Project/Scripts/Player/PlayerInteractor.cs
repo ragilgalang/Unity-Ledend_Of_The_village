@@ -16,11 +16,11 @@ public class PlayerInteractor : MonoBehaviour
     {
         if (player != null && player.inputLocked) { SetFocus(null); return; }
 
-        // Saat sedang memanjat tangga, fokus langsung pada tangga aktif agar petunjuk & tombol [E] lepas bekerja mulus
+        // Saat sedang memanjat tangga, fokus langsung pada tangga aktif agar petunjuk & tombol interaksi lepas bekerja mulus
         if (player != null && player.IsClimbingLadder && player.ActiveLadder != null)
         {
             SetFocus(player.ActiveLadder);
-            if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+            if (EldaraInputBindings.WasPressedThisFrame(ControlAction.Interact))
                 player.ActiveLadder.Interact(player);
             return;
         }
@@ -40,7 +40,7 @@ public class PlayerInteractor : MonoBehaviour
         }
         SetFocus(best);
 
-        if (focus && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+        if (focus && EldaraInputBindings.WasPressedThisFrame(ControlAction.Interact))
             focus.Interact(player);
     }
 
