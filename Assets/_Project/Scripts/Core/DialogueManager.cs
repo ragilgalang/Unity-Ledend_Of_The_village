@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -14,12 +15,19 @@ public class DialogueManager : MonoBehaviour
     [SerializeField] Button[] choiceButtons;
     [SerializeField] PlayerController player;
     [SerializeField] float charDelay = 0.02f;
+    [SerializeField] AudioSource musicSource, voiceSource;
+    [SerializeField, Range(0f, 1f)] float dialogueMusicVolume = 0.65f;
+    [SerializeField, Range(0f, 1f)] float voiceMusicDucking = 0.22f;
+    [SerializeField, Range(0f, 1f)] float voiceVolume = 1f;
+    [SerializeField, Min(0f)] float musicFadeSeconds = 0.7f;
 
     DialogueData current;
     int index, startFrame;
-    bool active, typing, choicesShown;
+    bool active, typing, choicesShown, voicePlaying;
     Action onFinish;
-    Coroutine typeRoutine;
+    Coroutine typeRoutine, musicFadeRoutine;
+    static readonly Dictionary<DialogueData.MusicMood, AudioClip> MusicClips =
+        new Dictionary<DialogueData.MusicMood, AudioClip>();
 
     public bool IsActive => active;
 
@@ -27,8 +35,33 @@ public class DialogueManager : MonoBehaviour
     {
         Instance = this;
         EnsureUIReferences();
+        EnsureAudioSources();
         if (panel) panel.SetActive(false);
         HideChoices();
+    }
+
+    void EnsureAudioSources()
+    {
+        musicSource = EnsureAudioSource(musicSource, "DialogueMusic", true);
+        voiceSource = EnsureAudioSource(voiceSource, "DialogueVoice", false);
+    }
+
+    AudioSource EnsureAudioSource(AudioSource source, string sourceName, bool loop)
+    {
+        if (source == null)
+        {
+            var sourceObject = new GameObject(sourceName);
+            sourceObject.transform.SetParent(transform, false);
+            source = sourceObject.AddComponent<AudioSource>();
+        }
+
+        source.playOnAwake = false;
+        source.mute = false;
+        source.spatialBlend = 0f;
+        source.loop = loop;
+        source.priority = 48;
+        source.ignoreListenerPause = true;
+        return source;
     }
 
     void EnsureUIReferences()
@@ -105,6 +138,7 @@ public class DialogueManager : MonoBehaviour
             return;
         }
         current = data;
+        SetMusic(data.musicMood);
         index = 0;
         startFrame = Time.frameCount;   // cegah klik yang sama langsung melewati baris
         HideChoices();
@@ -120,8 +154,147 @@ public class DialogueManager : MonoBehaviour
         }
         var line = current.lines[index];
         if (speakerText) speakerText.text = line != null && !string.IsNullOrEmpty(line.speaker) ? line.speaker : "Warga Desa";
+        if (voiceSource)
+        {
+            voiceSource.Stop();
+            voicePlaying = line != null && line.voiceClip;
+            if (voicePlaying)
+            {
+                voiceSource.PlayOneShot(line.voiceClip, voiceVolume);
+                FadeDialogueMusic(dialogueMusicVolume * voiceMusicDucking);
+            }
+            else
+            {
+                FadeDialogueMusic(dialogueMusicVolume);
+            }
+        }
         if (typeRoutine != null) StopCoroutine(typeRoutine);
         typeRoutine = StartCoroutine(Type(line != null && line.text != null ? line.text : ""));
+    }
+
+    void SetMusic(DialogueData.MusicMood mood)
+    {
+        if (!musicSource) return;
+
+        if (!MusicClips.TryGetValue(mood, out var clip) || !clip)
+        {
+            clip = CreateMusicClip(mood);
+            MusicClips[mood] = clip;
+        }
+
+        if (musicSource.clip != clip)
+        {
+            musicSource.Stop();
+            musicSource.clip = clip;
+            musicSource.volume = 0f;
+            musicSource.Play();
+        }
+
+        if (musicFadeRoutine != null) StopCoroutine(musicFadeRoutine);
+        musicFadeRoutine = StartCoroutine(FadeMusic(dialogueMusicVolume, false));
+        if (MusicManager.Instance) MusicManager.Instance.SetDialogueActive(true);
+    }
+
+    IEnumerator FadeMusic(float target, bool stopAtEnd)
+    {
+        if (!musicSource) yield break;
+
+        float start = musicSource.volume;
+        float elapsed = 0f;
+        while (elapsed < musicFadeSeconds)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = musicFadeSeconds > 0f ? Mathf.Clamp01(elapsed / musicFadeSeconds) : 1f;
+            musicSource.volume = Mathf.Lerp(start, target, t);
+            yield return null;
+        }
+
+        musicSource.volume = target;
+        if (stopAtEnd) musicSource.Stop();
+        musicFadeRoutine = null;
+    }
+
+    void FadeDialogueMusic(float target)
+    {
+        if (!musicSource) return;
+        if (musicFadeRoutine != null) StopCoroutine(musicFadeRoutine);
+        musicFadeRoutine = StartCoroutine(FadeMusic(target, false));
+    }
+
+    static AudioClip CreateMusicClip(DialogueData.MusicMood mood)
+    {
+        const int sampleRate = 22050;
+        const float beatsPerMinute = 80f;
+        const int beatsPerLoop = 16;
+        float duration = beatsPerLoop * 60f / beatsPerMinute;
+        int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+        var samples = new float[sampleCount];
+
+        int[] roots;
+        int[] chordThirds;
+        switch (mood)
+        {
+            case DialogueData.MusicMood.VillageWarning:
+                roots = new[] { 5, 1, -4, 3 };
+                chordThirds = new[] { 3, 4, 4, 4 };
+                break;
+            case DialogueData.MusicMood.Blacksmith:
+                roots = new[] { -5, 3, -2, 5 };
+                chordThirds = new[] { 3, 4, 4, 4 };
+                break;
+            case DialogueData.MusicMood.Gathering:
+            case DialogueData.MusicMood.Default:
+            default:
+                roots = new[] { -2, 5, -5, 3 };
+                chordThirds = new[] { 4, 4, 3, 4 };
+                break;
+        }
+
+        int[] intervals = new int[3];
+        int previousBar = -1;
+        float rootFrequency = 0f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float time = i / (float)sampleRate;
+            float beat = time * beatsPerMinute / 60f;
+            int bar = Mathf.Min((int)(beat / 4f), 3);
+            if (bar != previousBar)
+            {
+                rootFrequency = 220f * Mathf.Pow(2f, roots[bar] / 12f);
+                intervals[0] = 0;
+                intervals[1] = chordThirds[bar];
+                intervals[2] = 7;
+                previousBar = bar;
+            }
+
+            float value = 0f;
+            for (int note = 0; note < intervals.Length; note++)
+            {
+                float frequency = rootFrequency * Mathf.Pow(2f, intervals[note] / 12f);
+                float phase = 2f * Mathf.PI * frequency * time;
+                value += Mathf.Sin(phase) * 0.06f;
+                value += Mathf.Sin(phase * 2f) * 0.009f;
+            }
+
+            value += Mathf.Sin(2f * Mathf.PI * rootFrequency * 0.5f * time) * 0.075f;
+
+            int beatIndex = Mathf.FloorToInt(beat);
+            if (beatIndex % 2 == 0)
+            {
+                float noteTime = (beat - beatIndex) * 60f / beatsPerMinute;
+                int melodyInterval = intervals[(beatIndex / 2 + bar) % intervals.Length] + 12;
+                float melodyFrequency = rootFrequency * Mathf.Pow(2f, melodyInterval / 12f);
+                value += Mathf.Sin(2f * Mathf.PI * melodyFrequency * noteTime) *
+                         Mathf.Exp(-3.5f * noteTime) * 0.09f;
+            }
+
+            float edgeFade = Mathf.Clamp01(Mathf.Min(time / 0.15f, (duration - time) / 0.15f));
+            samples[i] = value * Mathf.Clamp01(edgeFade);
+        }
+
+        var clip = AudioClip.Create("Dialogue_" + mood, sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
     }
 
     IEnumerator Type(string text)
@@ -141,6 +314,12 @@ public class DialogueManager : MonoBehaviour
 
     void Update()
     {
+        if (active && voicePlaying && (!voiceSource || !voiceSource.isPlaying))
+        {
+            voicePlaying = false;
+            FadeDialogueMusic(dialogueMusicVolume);
+        }
+
         if (!active || choicesShown || Time.frameCount == startFrame) return;
 
         var kb = Keyboard.current;
@@ -212,6 +391,11 @@ public class DialogueManager : MonoBehaviour
     void End()
     {
         active = false;
+        voicePlaying = false;
+        if (voiceSource) voiceSource.Stop();
+        if (MusicManager.Instance) MusicManager.Instance.SetDialogueActive(false);
+        if (musicFadeRoutine != null) StopCoroutine(musicFadeRoutine);
+        musicFadeRoutine = StartCoroutine(FadeMusic(0f, true));
         if (panel) panel.SetActive(false);
         if (player) player.inputLocked = false;
         Cursor.lockState = CursorLockMode.Locked;
