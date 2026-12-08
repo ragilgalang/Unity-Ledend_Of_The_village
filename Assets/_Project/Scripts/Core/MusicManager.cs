@@ -18,6 +18,9 @@ public class MusicManager : MonoBehaviour
 
     bool boss;
     bool inZone;    // apakah pemain sedang di dalam zona non-village
+    bool dialogueActive;
+
+    [SerializeField, Range(0f, 1f)] float dialogueMusicMultiplier = 0.2f;
 
     void Awake() => Instance = this;
 
@@ -46,6 +49,8 @@ public class MusicManager : MonoBehaviour
     /// <summary>Dipanggil oleh ZoneMusicManager saat pemain masuk/keluar zona non-village.</summary>
     public void SetInZone(bool value) => inZone = value;
 
+    public void SetDialogueActive(bool value) => dialogueActive = value;
+
     void Update()
     {
         if (!DayNightCycle.Instance) return;
@@ -55,11 +60,12 @@ public class MusicManager : MonoBehaviour
 
         // Kurangi volume track utama desa saat di dalam zona (supaya musik zona lebih dominan)
         float effectiveMax = (inZone && !boss) ? villageInZoneVolume : maxVolume;
+        if (dialogueActive) effectiveMax *= dialogueMusicMultiplier;
 
         float step = fadeSpeed * Time.unscaledDeltaTime;
         Fade(dayTrack,   (!boss && !night) ? effectiveMax : 0f, step);
         Fade(nightTrack, (!boss && night)  ? effectiveMax : 0f, step);
-        Fade(bossTrack,  boss              ? maxVolume    : 0f, step);
+        Fade(bossTrack,  boss              ? maxVolume * (dialogueActive ? dialogueMusicMultiplier : 1f) : 0f, step);
     }
 
     void Fade(AudioSource s, float target, float step)
