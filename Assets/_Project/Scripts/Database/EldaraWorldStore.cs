@@ -18,7 +18,6 @@ public class EldaraWorldProfile
     public int savedDay = 1;
     public string savedSceneName = "SampleScene";
     public long updatedAtTicks = 0;
-    public bool hasCloudSave = false;
 
     // ── UMUM ──
     public int gameMode = 0;         // 0 = Bertahan Hidup, 1 = Kreatif
@@ -106,17 +105,19 @@ class EldaraWorldListContainer
 }
 
 /// <summary>
-/// Penyimpanan JSON dunia lokal (Application.persistentDataPath/eldara_worlds.json)
+/// Penyimpanan JSON dunia lokal murni berdasarkan lokasi aktif di EldaraLocalStorage
+/// (Internal Game / Aplikasi vs Internal HP &amp; Laptop / Eksternal)
 /// serta penegak aturan dunia aktif saat masuk ke SampleScene.
 /// </summary>
 public static class EldaraWorldStore
 {
-    static string StorePath => Path.Combine(Application.persistentDataPath, "eldara_worlds.json");
+    static string StorePath => Path.Combine(EldaraLocalStorage.GetActiveSaveDirectory(), EldaraLocalStorage.WorldsFileName);
 
     static List<EldaraWorldProfile> cachedWorlds;
     static bool pendingWorldLoad;
     public static EldaraWorldProfile ActiveWorld { get; private set; }
 
+    public static bool IsCheatsEnabled => ActiveWorld != null && ActiveWorld.cheatsEnabled;
     public static bool IsCreativeMode => ActiveWorld != null && ActiveWorld.gameMode == 1;
     public static bool IsPeacefulMode => ActiveWorld != null && ActiveWorld.difficulty == 0;
     public static bool IsHardcoreMode => ActiveWorld != null && ActiveWorld.hardcore;
@@ -124,13 +125,25 @@ public static class EldaraWorldStore
     public static bool AlwaysDayActive => ActiveWorld != null && ActiveWorld.cheatsEnabled && ActiveWorld.daylightCycleMode == 1;
     public static bool WeatherCyclePaused => ActiveWorld != null && ActiveWorld.cheatsEnabled && !ActiveWorld.weatherCycle;
 
-    public static string GetSaveFilePath(string worldId)
+    public static string GetSaveFileName(string worldId)
     {
         if (string.IsNullOrWhiteSpace(worldId))
-            return Path.Combine(Application.persistentDataPath, "eldara_save.json");
+            return "eldara_save.json";
 
         string safeId = SanitizeFileId(worldId);
-        return Path.Combine(Application.persistentDataPath, $"eldara_save_{safeId}.json");
+        return $"eldara_save_{safeId}.json";
+    }
+
+    public static string GetSaveFilePath(string worldId)
+    {
+        return Path.Combine(EldaraLocalStorage.GetActiveSaveDirectory(), GetSaveFileName(worldId));
+    }
+
+    public static void ReloadForCurrentStorage()
+    {
+        cachedWorlds = null;
+        ActiveWorld = null;
+        EnsureLoaded();
     }
 
     public static string GetActiveSaveFilePath()
@@ -173,9 +186,8 @@ public static class EldaraWorldStore
         if (!string.IsNullOrEmpty(sceneName) && sceneName != "MainMenu")
             ActiveWorld.savedSceneName = sceneName;
         ActiveWorld.hasPlayedBefore = true;
-        ActiveWorld.hasCloudSave = true;
         ActiveWorld.lastPlayed = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
-        SaveWorld(ActiveWorld, pushToCloud: true);
+        SaveWorld(ActiveWorld);
     }
 
     static string SanitizeFileId(string raw)
@@ -201,10 +213,12 @@ public static class EldaraWorldStore
         if (cachedWorlds != null) return;
         cachedWorlds = new List<EldaraWorldProfile>();
 
+        bool fileExisted = false;
         try
         {
             if (File.Exists(StorePath))
             {
+                fileExisted = true;
                 string json = File.ReadAllText(StorePath);
                 var container = JsonUtility.FromJson<EldaraWorldListContainer>(json);
                 if (container != null && container.worlds != null)
@@ -216,8 +230,10 @@ public static class EldaraWorldStore
             Debug.LogWarning("[EldaraWorldStore] Gagal memuat daftar dunia: " + ex.Message);
         }
 
-        // Pastikan minimal ada 1 dunia default siap dimainkan seperti di referensi "Dunia (1)"
-        if (cachedWorlds.Count == 0)
+        // Buat 1 dunia bawaan hanya pada peluncuran perdana di Internal Game (belum ada file dunia di mana pun)
+        if (!fileExisted && cachedWorlds.Count == 0 &&
+            EldaraLocalStorage.Location == EldaraStorageLocation.AppInternal &&
+            EldaraLocalStorage.CountWorldsInLocation(EldaraStorageLocation.DeviceExternal) == 0)
         {
             var starter = EldaraWorldProfile.CreateDefault("Dunia Desa Eldara");
             starter.seed = "3257840388504953787";
@@ -226,7 +242,7 @@ public static class EldaraWorldStore
         }
     }
 
-    public static void SaveWorld(EldaraWorldProfile world, bool pushToCloud = true)
+    public static void SaveWorld(EldaraWorldProfile world)
     {
         EnsureLoaded();
         if (world == null) return;
@@ -243,66 +259,6 @@ public static class EldaraWorldStore
         else cachedWorlds.Insert(0, world);
 
         SaveToDisk();
-        if (pushToCloud)
-            EldaraFirebaseRTDB.PushWorldProfile(world);
-    }
-
-    public static bool MergeWorldsFromCloud(List<EldaraWorldProfile> cloudWorlds, out bool localHasNewerOrExtra)
-    {
-        EnsureLoaded();
-        localHasNewerOrExtra = false;
-        if (cloudWorlds == null || cloudWorlds.Count == 0)
-        {
-            localHasNewerOrExtra = cachedWorlds.Count > 0;
-            return false;
-        }
-
-        bool localChanged = false;
-        var cloudIds = new HashSet<string>();
-
-        for (int i = 0; i < cloudWorlds.Count; i++)
-        {
-            var cw = cloudWorlds[i];
-            if (cw == null || string.IsNullOrWhiteSpace(cw.id)) continue;
-            cloudIds.Add(cw.id);
-
-            int idx = cachedWorlds.FindIndex(w => w.id == cw.id);
-            if (idx < 0)
-            {
-                cachedWorlds.Add(cw);
-                localChanged = true;
-            }
-            else
-            {
-                var lw = cachedWorlds[idx];
-                if (cw.updatedAtTicks > lw.updatedAtTicks)
-                {
-                    cachedWorlds[idx] = cw;
-                    localChanged = true;
-                }
-                else if (lw.updatedAtTicks > cw.updatedAtTicks)
-                {
-                    localHasNewerOrExtra = true;
-                }
-            }
-        }
-
-        for (int i = 0; i < cachedWorlds.Count; i++)
-        {
-            if (cachedWorlds[i] != null && !cloudIds.Contains(cachedWorlds[i].id))
-            {
-                localHasNewerOrExtra = true;
-                break;
-            }
-        }
-
-        if (localChanged)
-        {
-            cachedWorlds.Sort((a, b) => b.updatedAtTicks.CompareTo(a.updatedAtTicks));
-            SaveToDisk();
-        }
-
-        return localChanged;
     }
 
     public static void DeleteWorld(string id)
@@ -313,7 +269,6 @@ public static class EldaraWorldStore
         if (ActiveWorld != null && ActiveWorld.id == id)
             ActiveWorld = null;
         SaveToDisk();
-        EldaraFirebaseRTDB.DeleteWorldFromCloud(id);
     }
 
     public static void SetActiveWorld(EldaraWorldProfile world)
@@ -330,9 +285,15 @@ public static class EldaraWorldStore
         if (cachedWorlds == null) return;
         try
         {
+            string targetPath = StorePath;
+            EldaraLocalStorage.EnsureDirectoryExists(Path.GetDirectoryName(targetPath));
+
             var container = new EldaraWorldListContainer { worlds = cachedWorlds };
             string json = JsonUtility.ToJson(container, prettyPrint: true);
-            File.WriteAllText(StorePath, json);
+            string tmpPath = targetPath + ".tmp";
+            File.WriteAllText(tmpPath, json);
+            File.Copy(tmpPath, targetPath, overwrite: true);
+            File.Delete(tmpPath);
         }
         catch (Exception ex)
         {

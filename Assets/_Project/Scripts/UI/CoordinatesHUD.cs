@@ -373,15 +373,23 @@ public class CoordinatesHUD : MonoBehaviour
         lastDirIdx = dirIdx;
         lastDayCount = dayCount;
 
+        string biomeLabel = SceneManager.GetActiveScene().name == "SampleScene" && playerTransform != null
+            ? Eldara.SmoothMinecraftWorldGenerator.GetBiomeDisplayNameAt(playerTransform.position.x, playerTransform.position.z)
+            : "";
+
         if (showCoord && showDays)
         {
-            infoText.text = $"Posisi: {ix}, {iy}, {iz}  |  {CompassNames[dirIdx]}\nJumlah hari bermain: {dayCount}";
-            if (pillRt != null) pillRt.sizeDelta = new Vector2(416f, 76f);
+            infoText.text = string.IsNullOrEmpty(biomeLabel)
+                ? $"Posisi: {ix}, {iy}, {iz}  |  {CompassNames[dirIdx]}\nJumlah hari bermain: {dayCount}"
+                : $"Posisi: {ix}, {iy}, {iz}  |  {CompassNames[dirIdx]}  •  {biomeLabel}\nJumlah hari bermain: {dayCount}";
+            if (pillRt != null) pillRt.sizeDelta = new Vector2(string.IsNullOrEmpty(biomeLabel) ? 416f : 630f, 76f);
         }
         else if (showCoord)
         {
-            infoText.text = $"Posisi: {ix}, {iy}, {iz}  |  {CompassNames[dirIdx]}";
-            if (pillRt != null) pillRt.sizeDelta = new Vector2(416f, 44f);
+            infoText.text = string.IsNullOrEmpty(biomeLabel)
+                ? $"Posisi: {ix}, {iy}, {iz}  |  {CompassNames[dirIdx]}"
+                : $"Posisi: {ix}, {iy}, {iz}  |  {CompassNames[dirIdx]}  •  {biomeLabel}";
+            if (pillRt != null) pillRt.sizeDelta = new Vector2(string.IsNullOrEmpty(biomeLabel) ? 416f : 630f, 44f);
         }
         else if (showDays)
         {

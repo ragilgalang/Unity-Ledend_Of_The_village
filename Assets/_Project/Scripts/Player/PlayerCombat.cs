@@ -75,8 +75,8 @@ public class PlayerCombat : MonoBehaviour
 
         string heldId = HotbarHUD.Instance != null ? HotbarHUD.Instance.SelectedItemId : null;
 
-        // ── MODE 1: MEMANAH (ARCHERY) SAAT MEMEGANG BUSUR PEMBURU ──
-        if (heldId == "bow_hunter")
+        // ── MODE 1: MEMANAH (ARCHERY) SAAT MEMEGANG BUSUR / CROSSBOW ──
+        if (EldaraMinecraftCatalog.IsRangedBow(heldId))
         {
             HandleBowArchery(ms);
             return;
@@ -200,7 +200,9 @@ public class PlayerCombat : MonoBehaviour
         EldaraArrowProjectile.Spawn(spawnPos, shootDir, speed, arrowDmg, isCrit, transform.root);
         EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.BowShoot, 0.78f);
 
-        Inventory.Instance.DamageDurability("bow_hunter", 0.012f);
+        string activeBow = HotbarHUD.Instance != null ? HotbarHUD.Instance.SelectedItemId : "bow_hunter";
+        if (!EldaraMinecraftCatalog.IsRangedBow(activeBow)) activeBow = "bow_hunter";
+        Inventory.Instance.DamageDurability(activeBow, 0.012f);
         if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.45f);
         if (anim != null) anim.SetTrigger("Attack");
     }
@@ -245,15 +247,12 @@ public class PlayerCombat : MonoBehaviour
         nextAttackTime = Time.time + cooldown;
         if (anim) anim.SetTrigger("Attack");
 
-        PlayerActionStyle swingStyle = heldId switch
-        {
-            "sword_iron"      => PlayerActionStyle.SwordSlash,
-            "axe_iron"        => PlayerActionStyle.ChopWood,
-            "pickaxe_iron"    => PlayerActionStyle.MineRock,
-            "pickaxe_crystal" => PlayerActionStyle.MineRock,
-            "hoe_iron"        => PlayerActionStyle.TillFarm,
-            _                 => PlayerActionStyle.Punch
-        };
+        PlayerActionStyle swingStyle =
+            EldaraMinecraftCatalog.IsSword(heldId) || EldaraMinecraftCatalog.IsSpear(heldId) ? PlayerActionStyle.SwordSlash :
+            EldaraMinecraftCatalog.IsAxe(heldId) || EldaraMinecraftCatalog.IsMace(heldId)   ? PlayerActionStyle.ChopWood :
+            EldaraMinecraftCatalog.IsPickaxe(heldId) || EldaraMinecraftCatalog.IsShovel(heldId) ? PlayerActionStyle.MineRock :
+            EldaraMinecraftCatalog.IsHoe(heldId) ? PlayerActionStyle.TillFarm :
+            PlayerActionStyle.Punch;
 
         if (kiIdle != null) kiIdle.TriggerActionSwing(swingStyle);
         var heldVis = GetComponent<PlayerHeldToolVisual>();
@@ -263,19 +262,12 @@ public class PlayerCombat : MonoBehaviour
         if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.35f);
 
         // Hitung damage berdasarkan senjata / alat yang dipegang di Hotbar
-        float baseDmg = heldId switch
-        {
-            "sword_iron"      => 30f,
-            "axe_iron"        => 22f,
-            "pickaxe_crystal" => 18f,
-            "pickaxe_iron"    => 15f,
-            "hoe_iron"        => 13f,
-            _                 => Mathf.Max(8f, damage * 0.45f)
-        };
+        float baseDmg = EldaraMinecraftCatalog.GetMeleeDamage(heldId, Mathf.Max(8f, damage * 0.45f));
 
-        // Serangan Kritis ala Minecraft saat jatuh dari lompatan!
+        // Serangan Kritis saat jatuh dari lompatan (Mace memberikan bonus jatuh lebih besar!)
         bool isJumpCrit = cc != null && !cc.isGrounded && cc.velocity.y < -0.5f;
-        float finalDmg = isJumpCrit ? baseDmg * 1.45f : baseDmg;
+        float critMult = EldaraMinecraftCatalog.IsMace(heldId) ? 2.15f : 1.45f;
+        float finalDmg = isJumpCrit ? baseDmg * critMult : baseDmg;
 
         Vector3 center = GetMeleeOrigin();
         Vector3 knockDir = CameraRig.Instance != null
@@ -296,7 +288,6 @@ public class PlayerCombat : MonoBehaviour
             {
                 landedHit = true;
                 target.TakeDamage(finalDmg);
-                HotbarHUD.AddExperience(isJumpCrit ? 16f : 12f);
 
                 if (comp != null)
                 {

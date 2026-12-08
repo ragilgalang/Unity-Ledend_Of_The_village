@@ -255,7 +255,6 @@ public class FarmPlot : Interactable
         EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.PlantSeed, 0.62f);
         EldaraGameplayFx.SpawnBurst(transform.position + Vector3.up * 0.2f,
             new Color(0.45f, 0.82f, 0.28f), new Color(0.82f, 0.90f, 0.36f), 10, 2.0f, 0.06f, 0.9f);
-        HotbarHUD.AddExperience(4f);
         return true;
     }
 
@@ -286,7 +285,6 @@ public class FarmPlot : Interactable
         if (QuestManager.Instance != null)
             QuestManager.Instance.Report(QuestObjective.Type.Collect, "wheat", wheatQty);
 
-        HotbarHUD.AddExperience(14f);
         if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.35f);
 
         EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.CropHarvest, 0.72f);

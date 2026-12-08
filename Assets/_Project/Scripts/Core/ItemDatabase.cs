@@ -385,6 +385,183 @@ public static class ItemDatabase
             iconColor = new Color(0.85f, 0.45f, 0.95f),
             iconSymbol = "💎"
         });
+
+        // ── HASIL TERNAK DESA ELDARA (SAPI, DOMBA, BABI, AYAM) ──
+        Register(new ItemData
+        {
+            id = "raw_beef",
+            name = "Daging Sapi Mentah",
+            description = "Potongan daging sapi segar. Bisa dimakan darurat atau dipanggang di menu Kerajinan [C] menjadi Steak Sapi yang jauh lebih mengenyangkan.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 6f,
+            hungerAmount = 16f,
+            maxStack = 64,
+            iconColor = new Color(0.84f, 0.24f, 0.24f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "cooked_beef",
+            name = "Steak Sapi Panggang",
+            description = "Steak sapi empuk beraroma sedap hasil panggangan kayu desa. Memulihkan banyak energi dan kesehatan.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 26f,
+            hungerAmount = 48f,
+            maxStack = 64,
+            iconColor = new Color(0.56f, 0.28f, 0.14f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "leather",
+            name = "Kulit Sapi Lembut",
+            description = "Lembaran kulit sapi berkualitas dari padang rumput Desa Eldara untuk bahan kerajinan dan pelindung.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.68f, 0.42f, 0.22f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "milk_bucket",
+            name = "Ember Susu Segar",
+            description = "Susu sapi murni yang baru diperah. Menyegarkan tubuh dan memulihkan tenaga petualang.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 22f,
+            hungerAmount = 28f,
+            maxStack = 16,
+            iconColor = new Color(0.95f, 0.96f, 0.98f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "raw_mutton",
+            name = "Daging Domba Mentah",
+            description = "Potongan daging domba segar. Panggang di menu Kerajinan [C] untuk memulihkan rasa lapar jauh lebih banyak.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 5f,
+            hungerAmount = 14f,
+            maxStack = 64,
+            iconColor = new Color(0.86f, 0.34f, 0.36f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "cooked_mutton",
+            name = "Daging Domba Panggang",
+            description = "Daging domba panggang gurih khas Desa Eldara yang menghangatkan badan.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 22f,
+            hungerAmount = 42f,
+            maxStack = 64,
+            iconColor = new Color(0.62f, 0.34f, 0.18f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "wool",
+            name = "Wol Domba Halus",
+            description = "Gulungan wol lembut hasil cukuran domba padang rumput Desa Eldara. Berguna untuk kain, tenda, dan kerajinan.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.94f, 0.92f, 0.86f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "raw_porkchop",
+            name = "Daging Babi Mentah",
+            description = "Potongan daging babi segar. Bisa dipanggang lewat menu Kerajinan [C] untuk hidangan yang jauh lebih lezat.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 6f,
+            hungerAmount = 16f,
+            maxStack = 64,
+            iconColor = new Color(0.94f, 0.56f, 0.56f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "cooked_porkchop",
+            name = "Daging Babi Panggang",
+            description = "Daging panggang renyah dan gurih yang memulihkan rasa lapar secara cepat.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 25f,
+            hungerAmount = 46f,
+            maxStack = 64,
+            iconColor = new Color(0.76f, 0.46f, 0.24f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "raw_chicken",
+            name = "Daging Ayam Mentah",
+            description = "Daging ayam kampung segar. Panggang di menu Kerajinan [C] menjadi Ayam Panggang Gurih.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 5f,
+            hungerAmount = 12f,
+            maxStack = 64,
+            iconColor = new Color(0.95f, 0.72f, 0.66f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "cooked_chicken",
+            name = "Ayam Panggang Gurih",
+            description = "Ayam panggang keemasan renyah khas Desa Eldara untuk bekal penjelajahan.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 20f,
+            hungerAmount = 38f,
+            maxStack = 64,
+            iconColor = new Color(0.84f, 0.50f, 0.20f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "feather",
+            name = "Bulu Ayam Halus",
+            description = "Bulu unggas ringan untuk membuat anak panah yang melesat lebih stabil.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.95f, 0.94f, 0.90f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "egg",
+            name = "Telur Ayam Kampung",
+            description = "Telur segar yang dihasilkan ayam di sekitar padang rumput desa. Praktis untuk menambah energi.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 8f,
+            hungerAmount = 16f,
+            maxStack = 16,
+            iconColor = new Color(0.94f, 0.87f, 0.74f),
+            iconSymbol = ""
+        });
+
+        // Daftarkan seluruh katalog item & perlengkapan lengkap hingga pembaruan v26.66
+        EldaraMinecraftCatalog.RegisterAll();
     }
 
     public static void Register(ItemData item)

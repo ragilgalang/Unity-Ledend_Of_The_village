@@ -584,11 +584,17 @@ namespace Eldara.EditorTools
             var groupGo = new GameObject("Crafting_Villagers");
             groupGo.transform.SetParent(npcRoot.transform, false);
 
-            // Hitung posisi tepat di tepi air Danau Eldara (center -62, 0; radiusX=14.5, radiusZ=34.0)
-            Vector3 northShorePos = ComputeLakeEastShorePos(10.0f, 0.55f);
-            Vector3 southShorePos = ComputeLakeEastShorePos(-20.5f, 0.55f);
-            float northYaw = LookYawToward(northShorePos, new Vector3(-62f, 0f, 10.0f));
-            float southYaw = LookYawToward(southShorePos, new Vector3(-62f, 0f, -20.5f));
+            // Posisi nelayan dihitung dari EldaraLakeLayout (sumber geometri tunggal danau) agar SELALU berdiri di tanah datar kering / papan dermaga:
+            //  - Bu Sari  : tanah tepi timur danau Z = +10 (ld 1.24, di luar lereng cekungan air)
+            //  - Bang Jaka: tanah tepi timur danau Z = -20.5 (ld 1.24, di luar lereng cekungan air)
+            //  - Pak Raka : ujung papan Dermaga Nelayan timur, sejajar bakul ikan
+            Vector2 northSpot = Eldara.EldaraLakeLayout.NorthFisherSpot();
+            Vector2 southSpot = Eldara.EldaraLakeLayout.SouthFisherSpot();
+            Vector3 northShorePos = new Vector3(northSpot.x, 0.05f, northSpot.y);
+            Vector3 southShorePos = new Vector3(southSpot.x, 0.05f, southSpot.y);
+            float northYaw = Eldara.EldaraLakeLayout.YawFacingLake(northSpot);
+            float southYaw = Eldara.EldaraLakeLayout.YawFacingLake(southSpot);
+            Vector3 dockFishermanPos = Eldara.EldaraLakeLayout.EastDockFishermanPos();
 
             VillageSpawnSpec[] spawns =
             {
@@ -601,7 +607,7 @@ namespace Eldara.EditorTools
                     instanceName = "Villager_Fisherman_Dermaga",
                     prefabId = "Villager_Fisherman",
                     speaker = "Pak Raka (Nelayan Dermaga)",
-                    pos = new Vector3(-52.8f, 0.34f, -11.45f), yaw = 270f, snapToGround = false,
+                    pos = dockFishermanPos, yaw = 270f, snapToGround = false,
                     dialog = "Sssst... umpanku baru saja ditarik ikan patin besar! Kalau kamu ingin melihat lautan yang jauh lebih luas dan penuh terumbu karang, masuklah lewat Gerbang Dunia Lautan di selatan jalan barat!"
                 },
                 new VillageSpawnSpec
@@ -1044,28 +1050,114 @@ namespace Eldara.EditorTools
             }
         }
 
+        /// <summary>
+        /// Menata ulang posisi 3 Villager Nelayan Danau (beserta keranjang ikannya) serta NPC_NelayanDesa
+        /// di SampleScene agar tepat di papan dermaga dan tanah tepi danau yang kering (bebas tercebur/menabrak bunga).
+        /// </summary>
+        [MenuItem("Eldara/NPC/Perbaiki Tata Letak Nelayan Danau", priority = 32)]
+        public static void RelocateLakeFishermenMenu()
+        {
+            if (Application.isPlaying)
+            {
+                EditorUtility.DisplayDialog("Hentikan Play Mode", "Keluar dari Play Mode terlebih dahulu.", "OK");
+                return;
+            }
+            Scene active = EditorSceneManager.GetActiveScene();
+            if (!active.isLoaded || !active.name.Contains("SampleScene"))
+            {
+                EditorUtility.DisplayDialog("Buka SampleScene", "Silakan buka SampleScene terlebih dahulu.", "OK");
+                return;
+            }
+            RelocateLakeFishermenInScene();
+            EditorSceneManager.MarkSceneDirty(active);
+            EditorSceneManager.SaveScene(active);
+        }
+
+        public static void RelocateLakeFishermenInScene()
+        {
+            GameObject npcRoot = GameObject.Find("--- NPCs ---");
+            if (npcRoot == null) return;
+
+            Transform craftingGroup = npcRoot.transform.Find("Crafting_Villagers");
+            if (craftingGroup != null)
+            {
+                // 1. Pak Raka di ujung papan Dermaga Nelayan timur
+                Transform dockFisher = craftingGroup.Find("Villager_Fisherman_Dermaga");
+                if (dockFisher != null)
+                {
+                    dockFisher.position = Eldara.EldaraLakeLayout.EastDockFishermanPos();
+                    dockFisher.rotation = Quaternion.Euler(0f, 270f, 0f);
+                    var work = dockFisher.GetComponent<VillagerWorkBehaviour>();
+                    if (work != null) work.snapToGroundOnStart = false;
+                }
+
+                // 2. Bu Sari & keranjang ikannya di tepi timur utara danau (ld = 1.24, tanah datar kering)
+                Vector2 northSpot = Eldara.EldaraLakeLayout.NorthFisherSpot();
+                float northYaw = Eldara.EldaraLakeLayout.YawFacingLake(northSpot);
+                RelocateShoreVillagerWithBasket(
+                    craftingGroup, "Villager_Fisherwoman_DanauUtara",
+                    new Vector3(northSpot.x, 0.05f, northSpot.y), northYaw);
+
+                // 3. Bang Jaka & keranjang ikannya di tepi timur selatan danau (ld = 1.24, tanah datar kering)
+                Vector2 southSpot = Eldara.EldaraLakeLayout.SouthFisherSpot();
+                float southYaw = Eldara.EldaraLakeLayout.YawFacingLake(southSpot);
+                RelocateShoreVillagerWithBasket(
+                    craftingGroup, "Villager_Fisherman_DanauSelatan",
+                    new Vector3(southSpot.x, 0.05f, southSpot.y), southYaw);
+            }
+
+            // 4. NPC_NelayanDesa berpatroli di daratan kering antara pangkal dermaga & jembatan
+            Transform patrolFisher = npcRoot.transform.Find("NPC_NelayanDesa");
+            if (patrolFisher != null)
+            {
+                Vector2 p0 = Eldara.EldaraLakeLayout.ShorePointAtZ(-12.0f, true, 1.22f);
+                Vector2 p1 = Eldara.EldaraLakeLayout.ShorePointAtZ( -8.6f, true, 1.24f);
+                Vector2 p2 = Eldara.EldaraLakeLayout.ShorePointAtZ( -6.4f, true, 1.26f);
+
+                Vector3 startPos = new Vector3(p0.x, SampleGroundHeight(p0.x, p0.y, 0.05f), p0.y);
+                patrolFisher.position = startPos;
+                patrolFisher.rotation = Quaternion.Euler(0f, 270f, 0f);
+
+                var mover = patrolFisher.GetComponent<NpcMover>();
+                if (mover != null)
+                {
+                    mover.SetWaypoints(new List<Vector3>
+                    {
+                        startPos,
+                        new Vector3(p1.x, SampleGroundHeight(p1.x, p1.y, 0.05f), p1.y),
+                        new Vector3(p2.x, SampleGroundHeight(p2.x, p2.y, 0.05f), p2.y),
+                        startPos
+                    });
+                    EditorUtility.SetDirty(mover);
+                }
+            }
+        }
+
+        private static void RelocateShoreVillagerWithBasket(Transform group, string villagerName, Vector3 basePos, float yaw)
+        {
+            Transform tr = group.Find(villagerName);
+            if (tr == null) return;
+
+            basePos.y = SampleGroundHeight(basePos.x, basePos.z, basePos.y);
+            Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+            tr.position = basePos;
+            tr.rotation = rot;
+            var work = tr.GetComponent<VillagerWorkBehaviour>();
+            if (work != null) work.snapToGroundOnStart = true;
+
+            Transform basket = group.Find(villagerName + "_Basket");
+            if (basket != null)
+            {
+                Vector3 bPos = basePos + rot * new Vector3(0.85f, 0f, 0.25f);
+                bPos.y = SampleGroundHeight(bPos.x, bPos.z, basePos.y);
+                basket.position = bPos;
+                basket.rotation = Quaternion.Euler(0f, yaw + 25f, 0f);
+            }
+        }
+
         private static Color Hex(int rgb)
         {
             return new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1f);
-        }
-
-        private static Vector3 ComputeLakeEastShorePos(float worldZ, float bankMargin)
-        {
-            const float centerX = -62f;
-            const float radiusX = 14.5f;
-            const float radiusZ = 34.0f;
-            float ang = Mathf.Atan2(worldZ / radiusZ, 1f);
-            float mul = 1f + 0.08f * Mathf.Sin(ang * 2f + 0.4f) + 0.05f * Mathf.Cos(ang * 3f - 0.7f);
-            float shoreX = centerX + Mathf.Cos(ang) * radiusX * mul;
-            return new Vector3(shoreX + bankMargin, 0.05f, worldZ);
-        }
-
-        private static float LookYawToward(Vector3 from, Vector3 to)
-        {
-            Vector3 d = to - from;
-            d.y = 0f;
-            if (d.sqrMagnitude < 0.001f) return 270f;
-            return Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
         }
 
         // ─────────────────────────────────────────────────────────────────────────

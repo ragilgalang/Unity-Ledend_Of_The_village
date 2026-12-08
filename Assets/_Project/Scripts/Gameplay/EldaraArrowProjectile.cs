@@ -148,7 +148,6 @@ public class EldaraArrowProjectile : MonoBehaviour
             if (!isSelfOrVillager)
             {
                 dmgTarget.TakeDamage(damage);
-                HotbarHUD.AddExperience(isCritical ? 18f : 12f);
 
                 // Dorongan knockback ringan
                 if (comp != null)

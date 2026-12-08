@@ -163,23 +163,23 @@ namespace Eldara
                 float centerX = Mathf.Cos(schoolAng) * boundHalfX * schoolFrac;
                 float centerZ = Mathf.Sin(schoolAng) * boundHalfZ * schoolFrac;
 
-                // Sebar kawanan di 3 strata kedalaman: dangkal jernih, menengah, dan dalam
+                // Sebar kawanan di 3 strata kedalaman proporsional terhadap kedalaman danau (dangkal, menengah, dan dalam)
                 int stratum = sc % 3;
                 float minD, maxD;
                 if (stratum == 0)
                 {
-                    minD = 0.65f;
-                    maxD = Mathf.Min(1.65f, maxLakeDepth * 0.42f);
+                    minD = 0.70f;
+                    maxD = Mathf.Max(1.80f, maxLakeDepth * 0.30f);
                 }
                 else if (stratum == 1)
                 {
-                    minD = Mathf.Min(1.65f, maxLakeDepth * 0.36f);
-                    maxD = Mathf.Min(3.25f, maxLakeDepth * 0.68f);
+                    minD = Mathf.Max(1.80f, maxLakeDepth * 0.30f);
+                    maxD = Mathf.Max(minD + 0.8f, maxLakeDepth * 0.60f);
                 }
                 else
                 {
-                    minD = Mathf.Min(2.90f, maxLakeDepth * 0.56f);
-                    maxD = Mathf.Max(minD + 0.4f, maxLakeDepth - 0.95f);
+                    minD = Mathf.Max(3.20f, maxLakeDepth * 0.58f);
+                    maxD = Mathf.Max(minD + 0.8f, maxLakeDepth - 0.95f);
                 }
                 float schoolDepth = waterSurfaceLocalY - Mathf.Lerp(minD, maxD, (float)rng.NextDouble());
 

@@ -372,6 +372,14 @@ public static class EldaraItemIconFactory
                 PaintCurvedArc(buf, s, new Vector2(0.46f, 0.48f), new Vector2(0.76f, 0f), new Vector2(0.46f, -0.48f), 0.07f, white, softWhite);
                 break;
 
+            case "storage":
+                // Ikon Folder / Penyimpanan lokal membulat halus
+                PaintShadedRoundBox(buf, s, new Vector2(-0.24f, 0.36f), new Vector2(0.32f, 0.16f), 0.08f, 0f, white, softWhite);
+                PaintShadedRoundBox(buf, s, new Vector2(0f, -0.06f), new Vector2(0.66f, 0.48f), 0.14f, 0f, white, softWhite);
+                PaintShadedCapsule(buf, s, new Vector2(-0.34f, -0.06f), new Vector2(0.34f, -0.06f), 0.065f, darkInk, darkInk);
+                PaintShadedCircle(buf, s, new Vector2(0.34f, -0.28f), 0.085f, darkInk, darkInk);
+                break;
+
             default: // "all" — 3 garis equalizer slider modern
                 PaintShadedCapsule(buf, s, new Vector2(-0.56f, 0.40f), new Vector2(0.56f, 0.40f), 0.08f, white, softWhite);
                 PaintShadedCircle(buf, s, new Vector2(-0.20f, 0.40f), 0.16f, white, softWhite);
@@ -889,13 +897,19 @@ public static class EldaraItemIconFactory
         // Render ilustrasi vektor halus berdasarkan ID item
         switch (key)
         {
-            case "torch":            DrawTorch(buf, size); break;
-            case "sword_iron":       DrawSword(buf, size, new Color(0.84f, 0.89f, 0.96f), new Color(0.92f, 0.72f, 0.24f)); break;
-            case "pickaxe_iron":     DrawPickaxe(buf, size, new Color(0.82f, 0.87f, 0.93f), new Color(0.46f, 0.52f, 0.60f)); break;
-            case "pickaxe_crystal":  DrawPickaxe(buf, size, new Color(0.32f, 0.94f, 0.92f), new Color(0.12f, 0.58f, 0.68f)); break;
-            case "axe_iron":         DrawAxe(buf, size); break;
-            case "hoe_iron":         DrawHoe(buf, size); break;
+            case "torch":            DrawTorch(buf, size, new Color(1.00f, 0.58f, 0.14f), new Color(1.00f, 0.88f, 0.36f)); break;
+            case "soul_torch":       DrawTorch(buf, size, new Color(0.18f, 0.82f, 1.00f), new Color(0.70f, 0.96f, 1.00f)); break;
+            case "copper_torch":     DrawTorch(buf, size, new Color(0.22f, 0.92f, 0.50f), new Color(0.76f, 1.00f, 0.80f)); break;
+            case "redstone_torch":   DrawTorch(buf, size, new Color(0.96f, 0.16f, 0.16f), new Color(1.00f, 0.56f, 0.44f)); break;
             case "bow_hunter":       DrawBow(buf, size); break;
+            case "crossbow":         DrawCrossbow(buf, size); break;
+            case "mace":             DrawMace(buf, size); break;
+            case "shield":           DrawShield(buf, size); break;
+            case "shears":           DrawShears(buf, size); break;
+            case "fishing_rod":      DrawFishingRod(buf, size); break;
+            case "flint_and_steel":  DrawFlintAndSteel(buf, size); break;
+            case "spyglass":         DrawSpyglass(buf, size); break;
+            case "brush":            DrawBrush(buf, size); break;
             case "arrow":            DrawArrow(buf, size); break;
             case "wheat_seeds":      DrawWheatSeeds(buf, size); break;
             case "sapling":
@@ -903,26 +917,107 @@ public static class EldaraItemIconFactory
             case "sapling_pine":     DrawSapling(buf, size, 1); break;
             case "sapling_birch":    DrawSapling(buf, size, 2); break;
             case "sapling_autumn":   DrawSapling(buf, size, 3); break;
-            case "apple":            DrawApple(buf, size); break;
-            case "gold_ingot":       DrawGoldIngot(buf, size); break;
+            case "apple":            DrawApple(buf, size, false); break;
+            case "golden_apple":     DrawApple(buf, size, true); break;
+            case "golden_dandelion": DrawGoldenDandelion(buf, size); break;
+            case "gold_ingot":       DrawIngot(buf, size, new Color(0.98f, 0.80f, 0.22f), new Color(0.62f, 0.38f, 0.04f)); break;
+            case "iron_ingot":       DrawIngot(buf, size, new Color(0.86f, 0.90f, 0.96f), new Color(0.42f, 0.46f, 0.54f)); break;
+            case "copper_ingot":     DrawIngot(buf, size, new Color(0.94f, 0.54f, 0.28f), new Color(0.56f, 0.24f, 0.10f)); break;
+            case "netherite_ingot":  DrawIngot(buf, size, new Color(0.44f, 0.40f, 0.48f), new Color(0.18f, 0.15f, 0.20f)); break;
+            case "netherite_scrap":  DrawNugget(buf, size, new Color(0.54f, 0.36f, 0.32f), new Color(0.24f, 0.14f, 0.14f)); break;
+            case "gold_nugget":      DrawNugget(buf, size, new Color(1.00f, 0.86f, 0.26f), new Color(0.62f, 0.40f, 0.06f)); break;
+            case "iron_nugget":      DrawNugget(buf, size, new Color(0.84f, 0.88f, 0.94f), new Color(0.42f, 0.46f, 0.52f)); break;
+            case "copper_nugget":    DrawNugget(buf, size, new Color(0.94f, 0.54f, 0.28f), new Color(0.54f, 0.24f, 0.10f)); break;
             case "wood":             DrawWoodLogs(buf, size); break;
+            case "planks":           DrawCubeBlock(buf, size, new Color(0.80f, 0.58f, 0.32f), new Color(0.52f, 0.34f, 0.16f), true); break;
+            case "poplar_planks":    DrawCubeBlock(buf, size, new Color(0.90f, 0.84f, 0.68f), new Color(0.64f, 0.58f, 0.44f), true); break;
+            case "stick":            DrawStick(buf, size); break;
+            case "string_item":      DrawWoolBall(buf, size); break;
+            case "paper":            DrawPaper(buf, size); break;
+            case "book":             DrawBook(buf, size); break;
             case "stone":            DrawStoneCluster(buf, size, false); break;
             case "iron_ore":         DrawStoneCluster(buf, size, true); break;
+            case "copper_ore":       DrawStoneCluster(buf, size, true, new Color(0.96f, 0.54f, 0.24f), new Color(0.22f, 0.68f, 0.54f)); break;
             case "coal":             DrawStoneCluster(buf, size, true, new Color(0.26f, 0.27f, 0.30f), new Color(0.08f, 0.08f, 0.10f)); break;
+            case "charcoal":         DrawNugget(buf, size, new Color(0.28f, 0.28f, 0.30f), new Color(0.08f, 0.08f, 0.10f)); break;
             case "gold_ore":         DrawStoneCluster(buf, size, true, new Color(1.00f, 0.86f, 0.28f), new Color(0.68f, 0.48f, 0.08f)); break;
             case "diamond":          DrawCrystalShard(buf, size, new Color(0.30f, 0.92f, 1.00f)); break;
             case "emerald":          DrawCrystalShard(buf, size, new Color(0.22f, 0.90f, 0.44f)); break;
+            case "quartz_crystal":   DrawCrystalShard(buf, size, new Color(0.96f, 0.94f, 0.90f)); break;
+            case "breeze_rod":       DrawRod(buf, size, new Color(0.72f, 0.90f, 1.00f), new Color(0.32f, 0.54f, 0.84f)); break;
+            case "wind_charge":      DrawOrb(buf, size, new Color(0.84f, 0.95f, 1.00f), new Color(0.40f, 0.64f, 0.88f)); break;
+            case "redstone_dust":    DrawDustPile(buf, size, new Color(1.00f, 0.22f, 0.20f), new Color(0.56f, 0.04f, 0.06f)); break;
+            case "gunpowder":        DrawDustPile(buf, size, new Color(0.54f, 0.54f, 0.58f), new Color(0.22f, 0.22f, 0.26f)); break;
+            case "sugar":            DrawDustPile(buf, size, new Color(1.00f, 1.00f, 1.00f), new Color(0.76f, 0.78f, 0.84f)); break;
+            case "flint":            DrawNugget(buf, size, new Color(0.38f, 0.40f, 0.46f), new Color(0.12f, 0.13f, 0.16f)); break;
             case "wheat":            DrawWheatSheaf(buf, size); break;
             case "bread":            DrawBreadLoaf(buf, size); break;
+            case "cookie":           DrawCookie(buf, size); break;
+            case "cake":             DrawCake(buf, size); break;
+            case "pumpkin_pie":      DrawCake(buf, size); break;
+            case "suspicious_stew":  DrawBowlStew(buf, size); break;
             case "fish":             DrawRiverFish(buf, size); break;
+            case "cooked_fish":      DrawRiverFish(buf, size); break;
             case "rare_herb":        DrawHerbLeaves(buf, size); break;
             case "health_potion":    DrawPotionFlask(buf, size); break;
+            case "bucket":
             case "water_bucket":     DrawWaterBucket(buf, size); break;
+            case "milk_bucket":      DrawMilkBucket(buf, size); break;
             case "goblin_tooth":     DrawGoblinTooth(buf, size); break;
             case "relic_shard":      DrawCrystalShard(buf, size, new Color(0.82f, 0.36f, 0.98f)); break;
             case "crystal":
             case "crystal_ore":      DrawCrystalShard(buf, size, new Color(0.70f, 0.36f, 0.96f)); break;
-            default:                 DrawGenericEmblem(buf, size, fallbackColor); break;
+            case "raw_beef":         DrawMeatCut(buf, size, new Color(0.86f, 0.22f, 0.22f), new Color(0.56f, 0.10f, 0.12f), new Color(0.98f, 0.86f, 0.82f)); break;
+            case "cooked_beef":      DrawMeatCut(buf, size, new Color(0.58f, 0.30f, 0.14f), new Color(0.32f, 0.15f, 0.06f), new Color(0.84f, 0.64f, 0.42f)); break;
+            case "raw_mutton":       DrawMeatCut(buf, size, new Color(0.88f, 0.34f, 0.36f), new Color(0.60f, 0.18f, 0.20f), new Color(0.96f, 0.90f, 0.84f)); break;
+            case "cooked_mutton":    DrawMeatCut(buf, size, new Color(0.64f, 0.36f, 0.18f), new Color(0.38f, 0.18f, 0.08f), new Color(0.88f, 0.72f, 0.50f)); break;
+            case "raw_porkchop":     DrawMeatCut(buf, size, new Color(0.96f, 0.58f, 0.58f), new Color(0.76f, 0.34f, 0.36f), new Color(0.98f, 0.88f, 0.86f)); break;
+            case "cooked_porkchop":  DrawMeatCut(buf, size, new Color(0.82f, 0.50f, 0.26f), new Color(0.50f, 0.26f, 0.12f), new Color(0.92f, 0.78f, 0.54f)); break;
+            case "raw_chicken":      DrawChickenMeat(buf, size, new Color(0.96f, 0.74f, 0.68f), new Color(0.78f, 0.48f, 0.44f)); break;
+            case "cooked_chicken":   DrawChickenMeat(buf, size, new Color(0.88f, 0.52f, 0.18f), new Color(0.56f, 0.26f, 0.08f)); break;
+            case "wool":             DrawWoolBall(buf, size); break;
+            case "leather":          DrawLeatherHide(buf, size); break;
+            case "feather":          DrawFeather(buf, size); break;
+            case "egg":              DrawEgg(buf, size); break;
+            case "bundle":           DrawBundle(buf, size); break;
+            case "name_tag":         DrawNameTag(buf, size); break;
+            case "harness":          DrawHarness(buf, size); break;
+            case "compass":          DrawCompassClock(buf, size, true); break;
+            case "clock":            DrawCompassClock(buf, size, false); break;
+            case "empty_map":        DrawPaper(buf, size); break;
+            case "lead":             DrawRopeLead(buf, size); break;
+            case "lantern":          DrawLantern(buf, size, new Color(0.52f, 0.56f, 0.64f), new Color(1.00f, 0.76f, 0.26f)); break;
+            case "copper_lantern":   DrawLantern(buf, size, new Color(0.86f, 0.48f, 0.24f), new Color(0.36f, 0.96f, 0.58f)); break;
+            case "campfire":         DrawCampfire(buf, size); break;
+            case "chest":            DrawChest(buf, size, new Color(0.74f, 0.50f, 0.22f), new Color(0.40f, 0.24f, 0.10f)); break;
+            case "copper_chest":     DrawChest(buf, size, new Color(0.92f, 0.52f, 0.26f), new Color(0.54f, 0.24f, 0.10f)); break;
+            case "barrel":           DrawChest(buf, size, new Color(0.66f, 0.44f, 0.24f), new Color(0.36f, 0.22f, 0.10f)); break;
+            case "bed_wool":         DrawBed(buf, size, new Color(0.88f, 0.24f, 0.24f)); break;
+            case "straw_bed":        DrawBed(buf, size, new Color(0.90f, 0.76f, 0.28f)); break;
+            case "cushion":          DrawCubeBlock(buf, size, new Color(0.94f, 0.68f, 0.36f), new Color(0.68f, 0.42f, 0.18f), false); break;
+            case "tnt":              DrawCubeBlock(buf, size, new Color(0.92f, 0.26f, 0.22f), new Color(0.56f, 0.10f, 0.10f), true); break;
+            default:
+            {
+                Color tierLight = EldaraMinecraftCatalog.GetTierMetalColor(key);
+                Color tierDark  = Color.Lerp(tierLight * 0.48f, Color.black, 0.18f);
+                tierDark.a = 1f;
+
+                if (key.StartsWith("sword_"))           DrawSword(buf, size, tierLight, new Color(0.92f, 0.72f, 0.24f));
+                else if (key.StartsWith("pickaxe_"))    DrawPickaxe(buf, size, tierLight, tierDark);
+                else if (key.StartsWith("axe_"))        DrawAxeTinted(buf, size, tierLight, tierDark);
+                else if (key.StartsWith("shovel_"))     DrawShovel(buf, size, tierLight, tierDark);
+                else if (key.StartsWith("hoe_"))        DrawHoeTinted(buf, size, tierLight, tierDark);
+                else if (key.StartsWith("spear_"))      DrawSpear(buf, size, tierLight, tierDark);
+                else if (key.StartsWith("helmet_"))     DrawArmorPiece(buf, size, 0, tierLight, tierDark);
+                else if (key.StartsWith("chestplate_")) DrawArmorPiece(buf, size, 1, tierLight, tierDark);
+                else if (key.StartsWith("leggings_"))   DrawArmorPiece(buf, size, 2, tierLight, tierDark);
+                else if (key.StartsWith("boots_"))      DrawArmorPiece(buf, size, 3, tierLight, tierDark);
+                else if (fallbackColor.maxColorComponent > 0.05f)
+                    DrawCubeBlock(buf, size, Color.Lerp(fallbackColor, Color.white, 0.22f), fallbackColor * 0.56f, true);
+                else
+                    DrawGenericEmblem(buf, size, fallbackColor);
+                break;
+            }
         }
 
         tex.SetPixels(buf);
@@ -933,20 +1028,91 @@ public static class EldaraItemIconFactory
     }
 
     // ── GAMBAR IKON SATU PER SATU (KOORDINAT NORMALISASI -1 .. +1) ──
-    private static void DrawTorch(Color[] buf, int s)
+    private static void DrawMeatCut(Color[] buf, int s, Color meatLight, Color meatDark, Color fatRim)
+    {
+        // Potongan daging organik dengan tepi lemak & tulang kecil bulat
+        PaintShadedEllipse(buf, s, new Vector2(0.02f, -0.02f), new Vector2(0.68f, 0.48f), 0.35f, fatRim, fatRim * 0.80f);
+        PaintShadedEllipse(buf, s, new Vector2(0.02f, -0.02f), new Vector2(0.58f, 0.38f), 0.35f, meatLight, meatDark);
+        PaintShadedCapsule(buf, s, new Vector2(-0.22f, -0.06f), new Vector2(0.18f, 0.14f), 0.045f, fatRim, fatRim * 0.85f);
+        PaintShadedCircle(buf, s, new Vector2(0.28f, -0.06f), 0.12f, new Color(0.98f, 0.96f, 0.90f), new Color(0.76f, 0.72f, 0.64f));
+    }
+
+    private static void DrawChickenMeat(Color[] buf, int s, Color meatLight, Color meatDark)
+    {
+        // Paha ayam lembut lengkap dengan tulang bulat putih di ujungnya
+        PaintShadedCapsule(buf, s, new Vector2(-0.56f, -0.44f), new Vector2(-0.14f, -0.10f), 0.075f,
+            new Color(0.98f, 0.96f, 0.90f), new Color(0.76f, 0.72f, 0.64f));
+        PaintShadedCircle(buf, s, new Vector2(-0.58f, -0.38f), 0.085f, new Color(0.98f, 0.96f, 0.90f), new Color(0.76f, 0.72f, 0.64f));
+        PaintShadedCircle(buf, s, new Vector2(-0.48f, -0.50f), 0.085f, new Color(0.98f, 0.96f, 0.90f), new Color(0.76f, 0.72f, 0.64f));
+        PaintShadedEllipse(buf, s, new Vector2(0.16f, 0.14f), new Vector2(0.46f, 0.36f), 0.45f, meatLight, meatDark);
+        PaintShadedCircle(buf, s, new Vector2(0.26f, 0.24f), 0.12f, Color.Lerp(meatLight, Color.white, 0.35f), meatLight);
+    }
+
+    private static void DrawWoolBall(Color[] buf, int s)
+    {
+        Color wLight = new Color(0.98f, 0.97f, 0.92f);
+        Color wDark  = new Color(0.74f, 0.71f, 0.64f);
+        PaintShadedCircle(buf, s, new Vector2( 0.00f,  0.00f), 0.50f, wLight, wDark);
+        PaintShadedCircle(buf, s, new Vector2(-0.34f,  0.14f), 0.28f, wLight, wDark);
+        PaintShadedCircle(buf, s, new Vector2( 0.34f,  0.12f), 0.28f, wLight, wDark);
+        PaintShadedCircle(buf, s, new Vector2( 0.00f,  0.34f), 0.28f, wLight, wDark);
+        PaintShadedCircle(buf, s, new Vector2(-0.24f, -0.26f), 0.27f, wLight, wDark);
+        PaintShadedCircle(buf, s, new Vector2( 0.26f, -0.24f), 0.27f, wLight, wDark);
+    }
+
+    private static void DrawLeatherHide(Color[] buf, int s)
+    {
+        Color lLight = new Color(0.76f, 0.48f, 0.24f);
+        Color lDark  = new Color(0.44f, 0.24f, 0.10f);
+        PaintShadedRoundBox(buf, s, Vector2.zero, new Vector2(0.48f, 0.54f), 0.18f, 0.08f, lLight, lDark);
+        PaintShadedCircle(buf, s, new Vector2(-0.42f,  0.46f), 0.16f, lLight, lDark);
+        PaintShadedCircle(buf, s, new Vector2( 0.42f,  0.46f), 0.16f, lLight, lDark);
+        PaintShadedCircle(buf, s, new Vector2(-0.40f, -0.46f), 0.16f, lLight, lDark);
+        PaintShadedCircle(buf, s, new Vector2( 0.40f, -0.46f), 0.16f, lLight, lDark);
+        PaintShadedEllipse(buf, s, new Vector2(0.02f, 0.06f), new Vector2(0.28f, 0.32f), 0.08f, lLight * 1.12f, lLight);
+    }
+
+    private static void DrawFeather(Color[] buf, int s)
+    {
+        Color fLight = new Color(0.99f, 0.98f, 0.95f);
+        Color fDark  = new Color(0.72f, 0.74f, 0.78f);
+        PaintShadedEllipse(buf, s, new Vector2(0.10f, 0.14f), new Vector2(0.26f, 0.56f), -0.62f, fLight, fDark);
+        PaintShadedCapsule(buf, s, new Vector2(-0.56f, -0.60f), new Vector2(0.48f, 0.54f), 0.042f,
+            new Color(0.92f, 0.88f, 0.78f), new Color(0.58f, 0.54f, 0.46f));
+    }
+
+    private static void DrawEgg(Color[] buf, int s)
+    {
+        Color eLight = new Color(0.98f, 0.93f, 0.82f);
+        Color eDark  = new Color(0.76f, 0.65f, 0.50f);
+        PaintShadedEllipse(buf, s, new Vector2(0f, -0.06f), new Vector2(0.46f, 0.56f), 0f, eLight, eDark);
+        PaintShadedEllipse(buf, s, new Vector2(0f,  0.14f), new Vector2(0.36f, 0.44f), 0f, eLight, eDark);
+        PaintShadedCircle(buf, s, new Vector2(-0.16f, 0.22f), 0.10f, Color.white, eLight);
+    }
+
+    private static void DrawMilkBucket(Color[] buf, int s)
+    {
+        Color ironLight = new Color(0.82f, 0.86f, 0.92f);
+        Color ironDark  = new Color(0.42f, 0.46f, 0.54f);
+        PaintCurvedArc(buf, s, new Vector2(-0.42f, 0.32f), new Vector2(0f, 0.76f), new Vector2(0.42f, 0.32f), 0.055f, ironLight, ironDark);
+        PaintShadedRoundBox(buf, s, new Vector2(0f, -0.14f), new Vector2(0.42f, 0.44f), 0.12f, 0f, ironLight, ironDark);
+        PaintShadedEllipse(buf, s, new Vector2(0f, 0.28f), new Vector2(0.44f, 0.14f), 0f, Color.white, new Color(0.86f, 0.90f, 0.94f));
+    }
+
+    private static void DrawTorch(Color[] buf, int s, Color flameOuter, Color flameInner)
     {
         // Halo hangat api
-        PaintRadialGlow(buf, s, new Vector2(0.08f, 0.42f), 0.68f, new Color(1f, 0.58f, 0.14f, 0.45f));
+        PaintRadialGlow(buf, s, new Vector2(0.08f, 0.42f), 0.68f, new Color(flameOuter.r, flameOuter.g, flameOuter.b, 0.45f));
         // Gagang kayu miring halus
         PaintShadedCapsule(buf, s, new Vector2(-0.34f, -0.74f), new Vector2(0.06f, 0.18f), 0.105f,
             new Color(0.58f, 0.35f, 0.17f), new Color(0.28f, 0.16f, 0.08f));
         // Cincin besi pengikat obor
         PaintShadedCapsule(buf, s, new Vector2(-0.04f, 0.10f), new Vector2(0.14f, 0.16f), 0.125f,
             new Color(0.60f, 0.62f, 0.68f), new Color(0.24f, 0.26f, 0.32f));
-        // Lidah api luar (oranye) -> tengah (emas) -> inti (putih hangat)
-        PaintTeardrop(buf, s, new Vector2(0.08f, 0.32f), 0.28f, 0.48f, new Color(1.0f, 0.36f, 0.05f), new Color(1.0f, 0.68f, 0.12f));
-        PaintTeardrop(buf, s, new Vector2(0.08f, 0.30f), 0.18f, 0.34f, new Color(1.0f, 0.78f, 0.18f), new Color(1.0f, 0.96f, 0.62f));
-        PaintShadedCircle(buf, s, new Vector2(0.08f, 0.32f), 0.10f, new Color(1f, 1f, 0.92f), new Color(1f, 0.90f, 0.45f));
+        // Lidah api luar -> tengah -> inti terang
+        PaintTeardrop(buf, s, new Vector2(0.08f, 0.32f), 0.28f, 0.48f, flameOuter, flameInner);
+        PaintTeardrop(buf, s, new Vector2(0.08f, 0.30f), 0.18f, 0.34f, flameInner, new Color(1f, 0.98f, 0.88f));
+        PaintShadedCircle(buf, s, new Vector2(0.08f, 0.32f), 0.10f, new Color(1f, 1f, 0.95f), flameInner);
     }
 
     private static void DrawSword(Color[] buf, int s, Color bladeLight, Color guardGold)
@@ -978,29 +1144,136 @@ public static class EldaraItemIconFactory
         PaintShadedCircle(buf, s, new Vector2(0.32f, 0.34f), 0.06f, new Color(0.42f, 0.25f, 0.12f), new Color(0.22f, 0.12f, 0.05f));
     }
 
-    private static void DrawAxe(Color[] buf, int s)
+    private static void DrawAxeTinted(Color[] buf, int s, Color headLight, Color headDark)
     {
         PaintShadedCapsule(buf, s, new Vector2(-0.62f, -0.68f), new Vector2(0.34f, 0.44f), 0.078f,
             new Color(0.62f, 0.38f, 0.18f), new Color(0.30f, 0.16f, 0.07f));
-        // Kepala kapak melengkung tajam (organik)
-        PaintShadedEllipse(buf, s, new Vector2(0.42f, 0.18f), new Vector2(0.28f, 0.36f), -0.45f,
-            new Color(0.86f, 0.90f, 0.96f), new Color(0.40f, 0.46f, 0.54f));
-        // Mata kilau tajam tepi kapak
+        PaintShadedEllipse(buf, s, new Vector2(0.42f, 0.18f), new Vector2(0.28f, 0.36f), -0.45f, headLight, headDark);
         PaintCurvedArc(buf, s, new Vector2(0.58f, 0.44f), new Vector2(0.68f, 0.14f), new Vector2(0.40f, -0.16f), 0.036f,
-            Color.white, new Color(0.75f, 0.85f, 0.95f));
-        PaintShadedCircle(buf, s, new Vector2(0.26f, 0.32f), 0.125f, new Color(0.55f, 0.58f, 0.64f), new Color(0.26f, 0.28f, 0.34f));
+            Color.Lerp(headLight, Color.white, 0.55f), headLight);
+        PaintShadedCircle(buf, s, new Vector2(0.26f, 0.32f), 0.125f, headLight, headDark);
     }
 
-    private static void DrawHoe(Color[] buf, int s)
+    private static void DrawHoeTinted(Color[] buf, int s, Color headLight, Color headDark)
     {
-        // Gagang kayu panjang diagonal
         PaintShadedCapsule(buf, s, new Vector2(-0.66f, -0.66f), new Vector2(0.38f, 0.42f), 0.072f,
             new Color(0.64f, 0.41f, 0.20f), new Color(0.32f, 0.18f, 0.08f));
-        // Bilah cangkul besi melengkung tajam menghadap bawah-kanan
-        PaintCurvedArc(buf, s, new Vector2(0.32f, 0.44f), new Vector2(0.58f, 0.26f), new Vector2(0.54f, -0.22f), 0.10f,
-            new Color(0.84f, 0.89f, 0.95f), new Color(0.40f, 0.46f, 0.54f));
-        PaintShadedCircle(buf, s, new Vector2(0.34f, 0.38f), 0.12f,
-            new Color(0.60f, 0.64f, 0.70f), new Color(0.26f, 0.28f, 0.34f));
+        PaintCurvedArc(buf, s, new Vector2(0.32f, 0.44f), new Vector2(0.58f, 0.26f), new Vector2(0.54f, -0.22f), 0.10f, headLight, headDark);
+        PaintShadedCircle(buf, s, new Vector2(0.34f, 0.38f), 0.12f, headLight, headDark);
+    }
+
+    private static void DrawShovel(Color[] buf, int s, Color headLight, Color headDark)
+    {
+        PaintShadedCapsule(buf, s, new Vector2(-0.66f, -0.66f), new Vector2(0.26f, 0.26f), 0.072f,
+            new Color(0.64f, 0.41f, 0.20f), new Color(0.32f, 0.18f, 0.08f));
+        PaintShadedEllipse(buf, s, new Vector2(0.46f, 0.46f), new Vector2(0.24f, 0.32f), -0.785f, headLight, headDark);
+        PaintShadedEllipse(buf, s, new Vector2(0.48f, 0.48f), new Vector2(0.11f, 0.18f), -0.785f, Color.Lerp(headLight, Color.white, 0.45f), headLight);
+    }
+
+    private static void DrawSpear(Color[] buf, int s, Color tipLight, Color tipDark)
+    {
+        PaintShadedCapsule(buf, s, new Vector2(-0.74f, -0.74f), new Vector2(0.34f, 0.34f), 0.056f,
+            new Color(0.64f, 0.41f, 0.20f), new Color(0.30f, 0.17f, 0.08f));
+        PaintShadedCircle(buf, s, new Vector2(0.28f, 0.28f), 0.10f, new Color(0.86f, 0.68f, 0.28f), new Color(0.46f, 0.32f, 0.10f));
+        PaintShadedEllipse(buf, s, new Vector2(0.54f, 0.54f), new Vector2(0.13f, 0.32f), -0.785f, tipLight, tipDark);
+        PaintShadedCapsule(buf, s, new Vector2(0.36f, 0.36f), new Vector2(0.74f, 0.74f), 0.030f, Color.white, tipLight);
+    }
+
+    private static void DrawMace(Color[] buf, int s)
+    {
+        PaintRadialGlow(buf, s, new Vector2(0.36f, 0.36f), 0.64f, new Color(0.45f, 0.78f, 1.0f, 0.35f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.68f, -0.68f), new Vector2(0.26f, 0.26f), 0.082f,
+            new Color(0.68f, 0.88f, 1.00f), new Color(0.26f, 0.46f, 0.72f));
+        PaintShadedRoundBox(buf, s, new Vector2(0.38f, 0.38f), new Vector2(0.34f, 0.34f), 0.08f, -0.785f,
+            new Color(0.62f, 0.68f, 0.78f), new Color(0.24f, 0.28f, 0.36f));
+        PaintShadedCircle(buf, s, new Vector2(0.38f, 0.38f), 0.14f, new Color(0.84f, 0.96f, 1.0f), new Color(0.34f, 0.64f, 0.94f));
+    }
+
+    private static void DrawCrossbow(Color[] buf, int s)
+    {
+        PaintShadedCapsule(buf, s, new Vector2(-0.58f, -0.58f), new Vector2(0.44f, 0.44f), 0.085f,
+            new Color(0.62f, 0.38f, 0.18f), new Color(0.32f, 0.18f, 0.08f));
+        PaintCurvedArc(buf, s, new Vector2(-0.24f, 0.64f), new Vector2(0.36f, 0.36f), new Vector2(0.64f, -0.24f), 0.075f,
+            new Color(0.80f, 0.86f, 0.92f), new Color(0.40f, 0.44f, 0.52f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.24f, 0.64f), new Vector2(0.64f, -0.24f), 0.025f,
+            new Color(0.96f, 0.94f, 0.86f), new Color(0.64f, 0.60f, 0.52f));
+    }
+
+    private static void DrawShield(Color[] buf, int s)
+    {
+        PaintShadedRoundBox(buf, s, Vector2.zero, new Vector2(0.56f, 0.70f), 0.18f, 0f,
+            new Color(0.84f, 0.88f, 0.94f), new Color(0.42f, 0.46f, 0.52f));
+        PaintShadedRoundBox(buf, s, Vector2.zero, new Vector2(0.44f, 0.58f), 0.14f, 0f,
+            new Color(0.72f, 0.48f, 0.24f), new Color(0.42f, 0.26f, 0.12f));
+        PaintShadedCircle(buf, s, Vector2.zero, 0.16f, new Color(0.96f, 0.80f, 0.30f), new Color(0.56f, 0.38f, 0.10f));
+    }
+
+    private static void DrawShears(Color[] buf, int s)
+    {
+        PaintShadedCapsule(buf, s, new Vector2(-0.20f, -0.22f), new Vector2(0.46f, 0.56f), 0.085f,
+            new Color(0.88f, 0.92f, 0.96f), new Color(0.44f, 0.48f, 0.56f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.22f, 0.20f), new Vector2(0.56f, -0.46f), 0.085f,
+            new Color(0.84f, 0.88f, 0.94f), new Color(0.42f, 0.46f, 0.54f));
+        PaintShadedCircle(buf, s, new Vector2(-0.42f, -0.42f), 0.17f, new Color(0.74f, 0.78f, 0.84f), new Color(0.32f, 0.36f, 0.42f));
+    }
+
+    private static void DrawFishingRod(Color[] buf, int s)
+    {
+        PaintCurvedArc(buf, s, new Vector2(-0.68f, -0.68f), new Vector2(-0.10f, 0.20f), new Vector2(0.56f, 0.64f), 0.055f,
+            new Color(0.68f, 0.44f, 0.22f), new Color(0.34f, 0.20f, 0.08f));
+        PaintShadedCapsule(buf, s, new Vector2(0.56f, 0.64f), new Vector2(0.56f, -0.46f), 0.022f,
+            Color.white, new Color(0.72f, 0.78f, 0.86f));
+        PaintShadedCircle(buf, s, new Vector2(0.56f, -0.50f), 0.11f, new Color(0.96f, 0.26f, 0.24f), new Color(0.64f, 0.10f, 0.10f));
+    }
+
+    private static void DrawFlintAndSteel(Color[] buf, int s)
+    {
+        PaintShadedEllipse(buf, s, new Vector2(0.24f, -0.14f), new Vector2(0.30f, 0.34f), 0.3f,
+            new Color(0.36f, 0.38f, 0.44f), new Color(0.14f, 0.15f, 0.18f));
+        PaintCurvedArc(buf, s, new Vector2(-0.46f, 0.46f), new Vector2(-0.62f, -0.10f), new Vector2(-0.12f, -0.56f), 0.095f,
+            new Color(0.86f, 0.90f, 0.96f), new Color(0.42f, 0.46f, 0.54f));
+        PaintShadedCircle(buf, s, new Vector2(0f, 0.36f), 0.14f, new Color(1.0f, 0.80f, 0.20f), new Color(1.0f, 0.38f, 0.06f));
+    }
+
+    private static void DrawSpyglass(Color[] buf, int s)
+    {
+        PaintShadedCapsule(buf, s, new Vector2(-0.56f, -0.56f), new Vector2(0.42f, 0.42f), 0.12f,
+            new Color(0.92f, 0.52f, 0.26f), new Color(0.54f, 0.24f, 0.10f));
+        PaintShadedCircle(buf, s, new Vector2(0.48f, 0.48f), 0.17f, new Color(0.78f, 0.52f, 0.98f), new Color(0.38f, 0.18f, 0.62f));
+    }
+
+    private static void DrawBrush(Color[] buf, int s)
+    {
+        PaintShadedCapsule(buf, s, new Vector2(-0.64f, -0.64f), new Vector2(0.12f, 0.12f), 0.075f,
+            new Color(0.88f, 0.50f, 0.24f), new Color(0.48f, 0.22f, 0.10f));
+        PaintShadedEllipse(buf, s, new Vector2(0.40f, 0.40f), new Vector2(0.18f, 0.32f), -0.785f,
+            new Color(0.94f, 0.84f, 0.54f), new Color(0.62f, 0.48f, 0.22f));
+    }
+
+    private static void DrawArmorPiece(Color[] buf, int s, int slot, Color hi, Color lo)
+    {
+        if (slot == 0) // Helmet
+        {
+            PaintShadedRoundBox(buf, s, new Vector2(0f, 0.12f), new Vector2(0.54f, 0.48f), 0.26f, 0f, hi, lo);
+            PaintShadedRoundBox(buf, s, new Vector2(0f, -0.20f), new Vector2(0.24f, 0.22f), 0.05f, 0f, new Color(0.08f, 0.10f, 0.16f), Color.black);
+        }
+        else if (slot == 1) // Chestplate
+        {
+            PaintShadedRoundBox(buf, s, new Vector2(0f, -0.04f), new Vector2(0.44f, 0.60f), 0.14f, 0f, hi, lo);
+            PaintShadedEllipse(buf, s, new Vector2(-0.46f, 0.32f), new Vector2(0.22f, 0.24f), 0.3f, hi, lo);
+            PaintShadedEllipse(buf, s, new Vector2( 0.46f, 0.32f), new Vector2(0.22f, 0.24f), -0.3f, hi, lo);
+        }
+        else if (slot == 2) // Leggings
+        {
+            PaintShadedRoundBox(buf, s, new Vector2(0f, 0.42f), new Vector2(0.48f, 0.20f), 0.08f, 0f, hi, lo);
+            PaintShadedCapsule(buf, s, new Vector2(-0.24f, 0.34f), new Vector2(-0.30f, -0.58f), 0.17f, hi, lo);
+            PaintShadedCapsule(buf, s, new Vector2( 0.24f, 0.34f), new Vector2( 0.30f, -0.58f), 0.17f, hi, lo);
+        }
+        else // Boots
+        {
+            PaintShadedRoundBox(buf, s, new Vector2(-0.32f, -0.18f), new Vector2(0.24f, 0.34f), 0.10f, 0f, hi, lo);
+            PaintShadedRoundBox(buf, s, new Vector2( 0.32f, -0.18f), new Vector2(0.24f, 0.34f), 0.10f, 0f, hi, lo);
+        }
     }
 
     private static void DrawBow(Color[] buf, int s)
@@ -1061,21 +1334,38 @@ public static class EldaraItemIconFactory
         }
     }
 
-    private static void DrawApple(Color[] buf, int s)
+    private static void DrawApple(Color[] buf, int s, bool isGolden)
     {
+        if (isGolden)
+            PaintRadialGlow(buf, s, Vector2.zero, 0.85f, new Color(1.0f, 0.86f, 0.24f, 0.42f));
+
         // Tangkai & daun hijau segar di atas apel
         PaintShadedCapsule(buf, s, new Vector2(0.0f, 0.42f), new Vector2(0.08f, 0.74f), 0.05f,
             new Color(0.54f, 0.34f, 0.16f), new Color(0.28f, 0.16f, 0.06f));
         PaintShadedEllipse(buf, s, new Vector2(0.28f, 0.62f), new Vector2(0.24f, 0.12f), 0.42f,
             new Color(0.36f, 0.88f, 0.34f), new Color(0.14f, 0.48f, 0.16f));
-        // Badan buah apel rubi montok berkilau (2 cuping halus)
-        PaintShadedEllipse(buf, s, new Vector2(-0.18f, -0.06f), new Vector2(0.42f, 0.48f), 0.12f,
-            new Color(0.98f, 0.24f, 0.24f), new Color(0.56f, 0.06f, 0.09f));
-        PaintShadedEllipse(buf, s, new Vector2(0.18f, -0.06f), new Vector2(0.42f, 0.48f), -0.12f,
-            new Color(0.95f, 0.20f, 0.22f), new Color(0.52f, 0.05f, 0.08f));
+        // Badan buah apel rubi atau emas berkilau
+        Color hi = isGolden ? new Color(1.00f, 0.90f, 0.30f) : new Color(0.98f, 0.24f, 0.24f);
+        Color lo = isGolden ? new Color(0.64f, 0.42f, 0.06f) : new Color(0.56f, 0.06f, 0.09f);
+        PaintShadedEllipse(buf, s, new Vector2(-0.18f, -0.06f), new Vector2(0.42f, 0.48f), 0.12f, hi, lo);
+        PaintShadedEllipse(buf, s, new Vector2(0.18f, -0.06f), new Vector2(0.42f, 0.48f), -0.12f, hi * 0.96f, lo);
         // Sorotan kilau buah apel
         PaintShadedEllipse(buf, s, new Vector2(-0.26f, 0.16f), new Vector2(0.14f, 0.08f), 0.60f,
-            new Color(1f, 0.84f, 0.84f), new Color(1f, 0.56f, 0.56f));
+            Color.white, Color.Lerp(hi, Color.white, 0.4f));
+    }
+
+    private static void DrawGoldenDandelion(Color[] buf, int s)
+    {
+        PaintRadialGlow(buf, s, new Vector2(0f, 0.25f), 0.78f, new Color(1.0f, 0.86f, 0.22f, 0.44f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.06f, -0.72f), new Vector2(0.02f, 0.16f), 0.055f,
+            new Color(0.38f, 0.82f, 0.28f), new Color(0.16f, 0.44f, 0.12f));
+        for (int i = 0; i < 8; i++)
+        {
+            float a = (i / 8f) * Mathf.PI * 2f;
+            PaintShadedEllipse(buf, s, new Vector2(Mathf.Cos(a) * 0.26f, 0.28f + Mathf.Sin(a) * 0.26f),
+                new Vector2(0.20f, 0.12f), a, new Color(1.00f, 0.92f, 0.34f), new Color(0.76f, 0.52f, 0.08f));
+        }
+        PaintShadedCircle(buf, s, new Vector2(0f, 0.28f), 0.17f, new Color(1.0f, 0.76f, 0.18f), new Color(0.68f, 0.42f, 0.06f));
     }
 
     private static void DrawSapling(Color[] buf, int s, int species)
@@ -1130,15 +1420,183 @@ public static class EldaraItemIconFactory
         }
     }
 
-    private static void DrawGoldIngot(Color[] buf, int s)
+    private static void DrawIngot(Color[] buf, int s, Color hi, Color lo)
     {
-        PaintRadialGlow(buf, s, new Vector2(0f, 0.04f), 0.82f, new Color(1f, 0.82f, 0.22f, 0.30f));
-        // Batang emas 3D membulat (bevel emas berkilau)
-        PaintShadedRoundBox(buf, s, new Vector2(0f, -0.06f), new Vector2(0.66f, 0.34f), 0.14f, -0.22f,
-            new Color(0.95f, 0.70f, 0.12f), new Color(0.58f, 0.36f, 0.04f));
-        PaintShadedRoundBox(buf, s, new Vector2(-0.02f, 0.04f), new Vector2(0.54f, 0.22f), 0.11f, -0.22f,
-            new Color(1.00f, 0.94f, 0.50f), new Color(0.92f, 0.68f, 0.14f));
-        PaintShadedCapsule(buf, s, new Vector2(-0.28f, 0.16f), new Vector2(0.18f, 0.04f), 0.045f, Color.white, new Color(1f, 0.94f, 0.55f));
+        PaintRadialGlow(buf, s, new Vector2(0f, 0.04f), 0.80f, new Color(hi.r, hi.g, hi.b, 0.28f));
+        PaintShadedRoundBox(buf, s, new Vector2(0f, -0.06f), new Vector2(0.66f, 0.34f), 0.14f, -0.22f, hi, lo);
+        PaintShadedRoundBox(buf, s, new Vector2(-0.02f, 0.04f), new Vector2(0.54f, 0.22f), 0.11f, -0.22f, Color.Lerp(hi, Color.white, 0.42f), hi);
+        PaintShadedCapsule(buf, s, new Vector2(-0.28f, 0.16f), new Vector2(0.18f, 0.04f), 0.045f, Color.white, Color.Lerp(hi, Color.white, 0.3f));
+    }
+
+    private static void DrawNugget(Color[] buf, int s, Color hi, Color lo)
+    {
+        PaintShadedEllipse(buf, s, new Vector2(-0.18f, -0.10f), new Vector2(0.28f, 0.22f), 0.3f, hi, lo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.22f,  0.14f), new Vector2(0.26f, 0.20f), -0.4f, hi, lo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.04f, -0.24f), new Vector2(0.22f, 0.16f), 0.1f, hi * 0.95f, lo);
+    }
+
+    private static void DrawStick(Color[] buf, int s)
+    {
+        PaintShadedCapsule(buf, s, new Vector2(-0.62f, -0.62f), new Vector2(0.62f, 0.62f), 0.095f,
+            new Color(0.72f, 0.48f, 0.24f), new Color(0.36f, 0.20f, 0.09f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.40f, -0.26f), new Vector2(0.40f, 0.54f), 0.075f,
+            new Color(0.66f, 0.42f, 0.20f), new Color(0.32f, 0.18f, 0.08f));
+    }
+
+    private static void DrawPaper(Color[] buf, int s)
+    {
+        PaintShadedRoundBox(buf, s, Vector2.zero, new Vector2(0.56f, 0.68f), 0.12f, -0.08f,
+            new Color(0.98f, 0.96f, 0.90f), new Color(0.74f, 0.70f, 0.62f));
+        for (int i = -1; i <= 1; i++)
+            PaintShadedCapsule(buf, s, new Vector2(-0.32f, i * 0.22f), new Vector2(0.30f, i * 0.22f - 0.04f), 0.03f,
+                new Color(0.58f, 0.56f, 0.52f), new Color(0.42f, 0.40f, 0.36f));
+    }
+
+    private static void DrawBook(Color[] buf, int s)
+    {
+        PaintShadedRoundBox(buf, s, new Vector2(0.04f, -0.04f), new Vector2(0.54f, 0.66f), 0.10f, 0f,
+            new Color(0.95f, 0.92f, 0.84f), new Color(0.72f, 0.68f, 0.58f));
+        PaintShadedRoundBox(buf, s, new Vector2(-0.04f, 0.02f), new Vector2(0.52f, 0.64f), 0.10f, 0f,
+            new Color(0.72f, 0.42f, 0.20f), new Color(0.40f, 0.20f, 0.08f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.18f, 0.24f), new Vector2(0.24f, 0.24f), 0.045f,
+            new Color(0.96f, 0.80f, 0.30f), new Color(0.62f, 0.44f, 0.12f));
+    }
+
+    private static void DrawCubeBlock(Color[] buf, int s, Color hi, Color lo, bool border)
+    {
+        if (border)
+            PaintShadedRoundBox(buf, s, Vector2.zero, new Vector2(0.66f, 0.66f), 0.14f, 0f, lo, Color.Lerp(lo, Color.black, 0.35f));
+        PaintShadedRoundBox(buf, s, Vector2.zero, new Vector2(0.58f, 0.58f), 0.12f, 0f, hi, lo);
+        PaintShadedCapsule(buf, s, new Vector2(-0.42f, 0.36f), new Vector2(0.42f, 0.36f), 0.055f,
+            Color.Lerp(hi, Color.white, 0.32f), hi);
+    }
+
+    private static void DrawRod(Color[] buf, int s, Color hi, Color lo)
+    {
+        PaintRadialGlow(buf, s, Vector2.zero, 0.80f, new Color(hi.r, hi.g, hi.b, 0.34f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.62f, -0.62f), new Vector2(0.62f, 0.62f), 0.10f, hi, lo);
+        PaintShadedCircle(buf, s, new Vector2(0f, 0f), 0.18f, Color.white, hi);
+    }
+
+    private static void DrawOrb(Color[] buf, int s, Color hi, Color lo)
+    {
+        PaintRadialGlow(buf, s, Vector2.zero, 0.88f, new Color(hi.r, hi.g, hi.b, 0.40f));
+        PaintShadedCircle(buf, s, Vector2.zero, 0.56f, hi, lo);
+        PaintShadedEllipse(buf, s, new Vector2(-0.16f, 0.22f), new Vector2(0.20f, 0.10f), 0.45f, Color.white, hi);
+    }
+
+    private static void DrawDustPile(Color[] buf, int s, Color hi, Color lo)
+    {
+        PaintShadedEllipse(buf, s, new Vector2(0f, -0.20f), new Vector2(0.62f, 0.32f), 0f, hi, lo);
+        PaintShadedEllipse(buf, s, new Vector2(0f, 0.08f), new Vector2(0.40f, 0.28f), 0f, Color.Lerp(hi, Color.white, 0.22f), lo);
+    }
+
+    private static void DrawCookie(Color[] buf, int s)
+    {
+        PaintShadedCircle(buf, s, Vector2.zero, 0.58f, new Color(0.86f, 0.60f, 0.30f), new Color(0.54f, 0.32f, 0.12f));
+        Vector2[] chips = { new(-0.22f, 0.18f), new(0.24f, 0.22f), new(-0.08f, -0.24f), new(0.26f, -0.14f), new(0f, 0.04f) };
+        for (int i = 0; i < chips.Length; i++)
+            PaintShadedCircle(buf, s, chips[i], 0.08f, new Color(0.32f, 0.16f, 0.08f), new Color(0.16f, 0.08f, 0.04f));
+    }
+
+    private static void DrawCake(Color[] buf, int s)
+    {
+        PaintShadedRoundBox(buf, s, new Vector2(0f, -0.18f), new Vector2(0.68f, 0.36f), 0.12f, 0f,
+            new Color(0.88f, 0.62f, 0.32f), new Color(0.56f, 0.34f, 0.14f));
+        PaintShadedRoundBox(buf, s, new Vector2(0f, 0.12f), new Vector2(0.64f, 0.22f), 0.10f, 0f,
+            new Color(1.00f, 0.98f, 0.95f), new Color(0.84f, 0.80f, 0.76f));
+        PaintShadedCircle(buf, s, new Vector2(-0.22f, 0.36f), 0.10f, new Color(0.96f, 0.20f, 0.24f), new Color(0.58f, 0.06f, 0.08f));
+        PaintShadedCircle(buf, s, new Vector2( 0.20f, 0.36f), 0.10f, new Color(0.96f, 0.20f, 0.24f), new Color(0.58f, 0.06f, 0.08f));
+    }
+
+    private static void DrawBowlStew(Color[] buf, int s)
+    {
+        PaintShadedEllipse(buf, s, new Vector2(0f, -0.16f), new Vector2(0.64f, 0.42f), 0f,
+            new Color(0.64f, 0.40f, 0.20f), new Color(0.32f, 0.18f, 0.08f));
+        PaintShadedEllipse(buf, s, new Vector2(0f, 0.04f), new Vector2(0.54f, 0.24f), 0f,
+            new Color(0.48f, 0.84f, 0.38f), new Color(0.24f, 0.52f, 0.18f));
+    }
+
+    private static void DrawBundle(Color[] buf, int s)
+    {
+        PaintShadedEllipse(buf, s, new Vector2(0f, -0.12f), new Vector2(0.54f, 0.58f), 0f,
+            new Color(0.76f, 0.48f, 0.24f), new Color(0.42f, 0.24f, 0.10f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.32f, 0.26f), new Vector2(0.32f, 0.26f), 0.06f,
+            new Color(0.94f, 0.86f, 0.64f), new Color(0.64f, 0.52f, 0.30f));
+        PaintShadedEllipse(buf, s, new Vector2(0f, 0.46f), new Vector2(0.34f, 0.16f), 0f,
+            new Color(0.84f, 0.54f, 0.28f), new Color(0.50f, 0.28f, 0.12f));
+    }
+
+    private static void DrawNameTag(Color[] buf, int s)
+    {
+        PaintShadedRoundBox(buf, s, Vector2.zero, new Vector2(0.64f, 0.38f), 0.10f, 0.42f,
+            new Color(0.92f, 0.86f, 0.72f), new Color(0.62f, 0.54f, 0.40f));
+        PaintShadedCircle(buf, s, new Vector2(0.32f, 0.16f), 0.09f, new Color(0.76f, 0.80f, 0.88f), new Color(0.36f, 0.40f, 0.46f));
+    }
+
+    private static void DrawHarness(Color[] buf, int s)
+    {
+        PaintShadedRoundBox(buf, s, new Vector2(0f, -0.06f), new Vector2(0.64f, 0.44f), 0.16f, 0f,
+            new Color(0.76f, 0.44f, 0.22f), new Color(0.42f, 0.22f, 0.10f));
+        PaintShadedRoundBox(buf, s, new Vector2(-0.24f, 0.16f), new Vector2(0.18f, 0.14f), 0.04f, 0f,
+            new Color(0.72f, 0.94f, 1.0f), new Color(0.34f, 0.64f, 0.86f));
+        PaintShadedRoundBox(buf, s, new Vector2( 0.24f, 0.16f), new Vector2(0.18f, 0.14f), 0.04f, 0f,
+            new Color(0.72f, 0.94f, 1.0f), new Color(0.34f, 0.64f, 0.86f));
+    }
+
+    private static void DrawCompassClock(Color[] buf, int s, bool isCompass)
+    {
+        Color ringHi = isCompass ? new Color(0.84f, 0.88f, 0.94f) : new Color(1.00f, 0.84f, 0.24f);
+        Color ringLo = isCompass ? new Color(0.42f, 0.46f, 0.54f) : new Color(0.62f, 0.40f, 0.06f);
+        PaintShadedCircle(buf, s, Vector2.zero, 0.64f, ringHi, ringLo);
+        PaintShadedCircle(buf, s, Vector2.zero, 0.46f,
+            isCompass ? new Color(0.16f, 0.20f, 0.28f) : new Color(0.24f, 0.52f, 0.92f),
+            isCompass ? new Color(0.06f, 0.08f, 0.12f) : new Color(0.08f, 0.14f, 0.34f));
+        if (isCompass)
+            PaintShadedCapsule(buf, s, new Vector2(-0.18f, -0.18f), new Vector2(0.26f, 0.26f), 0.055f, new Color(1f, 0.24f, 0.24f), new Color(0.62f, 0.06f, 0.08f));
+        else
+            PaintShadedCircle(buf, s, new Vector2(0.12f, 0.16f), 0.14f, new Color(1.0f, 0.92f, 0.34f), new Color(0.92f, 0.64f, 0.12f));
+    }
+
+    private static void DrawRopeLead(Color[] buf, int s)
+    {
+        PaintCurvedArc(buf, s, new Vector2(-0.52f, 0.44f), new Vector2(0f, -0.44f), new Vector2(0.52f, 0.44f), 0.075f,
+            new Color(0.84f, 0.66f, 0.38f), new Color(0.48f, 0.34f, 0.16f));
+        PaintShadedCircle(buf, s, new Vector2(0f, 0.18f), 0.18f, new Color(0.88f, 0.70f, 0.42f), new Color(0.50f, 0.36f, 0.18f));
+    }
+
+    private static void DrawLantern(Color[] buf, int s, Color frameCol, Color flameCol)
+    {
+        PaintRadialGlow(buf, s, Vector2.zero, 0.80f, new Color(flameCol.r, flameCol.g, flameCol.b, 0.36f));
+        PaintCurvedArc(buf, s, new Vector2(-0.18f, 0.42f), new Vector2(0f, 0.72f), new Vector2(0.18f, 0.42f), 0.045f, frameCol, frameCol * 0.5f);
+        PaintShadedRoundBox(buf, s, new Vector2(0f, -0.06f), new Vector2(0.44f, 0.56f), 0.10f, 0f, frameCol, frameCol * 0.45f);
+        PaintShadedRoundBox(buf, s, new Vector2(0f, -0.06f), new Vector2(0.30f, 0.38f), 0.06f, 0f, flameCol, flameCol * 0.65f);
+    }
+
+    private static void DrawCampfire(Color[] buf, int s)
+    {
+        PaintRadialGlow(buf, s, new Vector2(0f, 0.18f), 0.78f, new Color(1.0f, 0.50f, 0.12f, 0.42f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.58f, -0.48f), new Vector2(0.58f, -0.26f), 0.10f, new Color(0.54f, 0.34f, 0.16f), new Color(0.28f, 0.16f, 0.06f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.58f, -0.26f), new Vector2(0.58f, -0.48f), 0.10f, new Color(0.54f, 0.34f, 0.16f), new Color(0.28f, 0.16f, 0.06f));
+        PaintTeardrop(buf, s, new Vector2(0f, 0.08f), 0.34f, 0.54f, new Color(1.0f, 0.42f, 0.08f), new Color(1.0f, 0.88f, 0.28f));
+    }
+
+    private static void DrawChest(Color[] buf, int s, Color hi, Color lo)
+    {
+        PaintShadedRoundBox(buf, s, Vector2.zero, new Vector2(0.66f, 0.58f), 0.12f, 0f, hi, lo);
+        PaintShadedCapsule(buf, s, new Vector2(-0.60f, 0.10f), new Vector2(0.60f, 0.10f), 0.045f, lo, Color.black);
+        PaintShadedRoundBox(buf, s, new Vector2(0f, 0.06f), new Vector2(0.14f, 0.18f), 0.04f, 0f,
+            new Color(0.94f, 0.88f, 0.74f), new Color(0.58f, 0.52f, 0.40f));
+    }
+
+    private static void DrawBed(Color[] buf, int s, Color blanketCol)
+    {
+        PaintShadedRoundBox(buf, s, new Vector2(0f, -0.24f), new Vector2(0.70f, 0.24f), 0.08f, 0f,
+            new Color(0.64f, 0.42f, 0.20f), new Color(0.36f, 0.22f, 0.10f));
+        PaintShadedRoundBox(buf, s, new Vector2(-0.42f, 0.04f), new Vector2(0.20f, 0.16f), 0.06f, 0f,
+            Color.white, new Color(0.76f, 0.78f, 0.84f));
+        PaintShadedRoundBox(buf, s, new Vector2(0.16f, 0.02f), new Vector2(0.48f, 0.20f), 0.08f, 0f,
+            blanketCol, blanketCol * 0.58f);
     }
 
     private static void DrawWoodLogs(Color[] buf, int s)

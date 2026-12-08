@@ -179,6 +179,10 @@ public class PauseMenuUI : MonoBehaviour
 
         if (EldaraSettingsPanelUI.ShouldBlockEscapeClose) return;
 
+        // Jika Konsol Command sedang terbuka (atau baru saja ditutup dengan ESC di frame ini), jangan buka Pause
+        if (!isPaused && (EldaraCommandConsoleUI.IsAnyOpen || EldaraCommandConsoleUI.ConsumedEscapeThisFrame))
+            return;
+
         bool toggle = false;
         var kb = Keyboard.current;
         if (kb != null)
@@ -363,19 +367,7 @@ public class PauseMenuUI : MonoBehaviour
         isQuitting = true;
         Debug.Log("[PauseMenuUI] Keluar dari permainan (QuitGame dikonfirmasi oleh pemain).");
         SaveSystem.TrySaveActiveWorld(showToast: false);
-        StartCoroutine(QuitAfterCloudFlushRoutine());
-    }
-
-    System.Collections.IEnumerator QuitAfterCloudFlushRoutine()
-    {
-        if (quitBtn != null)
-        {
-            var txt = quitBtn.GetComponentInChildren<Text>();
-            if (txt != null) txt.text = "↻   MENYIMPAN KE CLOUD...";
-        }
-
-        // Beri waktu singkat agar unggahan terakhir ke Firebase RTDB sempat selesai
-        yield return StartCoroutine(EldaraFirebaseRTDB.WaitForPendingUploadsRoutine(1.2f));
+        PlayerPrefs.Save();
 
         SetPaused(false);
         Time.timeScale = 1f;

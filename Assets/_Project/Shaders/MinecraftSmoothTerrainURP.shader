@@ -4,12 +4,17 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
     {
         _GrassMap      ("Grass Base Texture",      2D)              = "white" {}
         _BumpMap       ("Surface Normal Map",      2D)              = "bump"  {}
-        _BumpScale     ("Normal Scale",            Range(0.0, 2.0)) = 0.75
-        _Tiling        ("World Texture Scale",     Float)           = 0.07
-        _CliffColor    ("Cliff Stone Color",       Color)           = (0.44, 0.43, 0.41, 1.0)
-        _DeepCliffColor("Deep Strata Stone Color", Color)           = (0.29, 0.28, 0.27, 1.0)
-        _SnowColor     ("Alpine Snow Color",       Color)           = (0.94, 0.97, 1.0,  1.0)
-        _Smoothness    ("Base Smoothness",         Range(0.0, 0.5)) = 0.04
+        _SandMap       ("Sand & Pebbles Texture",  2D)              = "white" {}
+        _RockMap       ("Cliff Rock Texture",      2D)              = "white" {}
+        _RockBump      ("Cliff Rock Normal Map",   2D)              = "bump"  {}
+        _MossMap       ("Moss & Pale Soil Texture",2D)              = "white" {}
+        _BumpScale     ("Normal Scale",            Range(0.0, 2.0)) = 0.90
+        _RockBumpScale ("Cliff Normal Scale",      Range(0.0, 2.0)) = 1.15
+        _Tiling        ("World Texture Scale",     Float)           = 0.08
+        _CliffColor    ("Cliff Stone Color",       Color)           = (0.58, 0.56, 0.54, 1.0)
+        _DeepCliffColor("Deep Strata Stone Color", Color)           = (0.34, 0.33, 0.32, 1.0)
+        _SnowColor     ("Alpine Snow Color",       Color)           = (0.95, 0.98, 1.0,  1.0)
+        _Smoothness    ("Base Smoothness",         Range(0.0, 0.6)) = 0.06
     }
 
     SubShader
@@ -23,7 +28,7 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
         LOD 300
 
         // ─────────────────────────────────────────────────────────────────
-        //  PASS 0  —  Universal Forward  (Unity 6 URP 17.x + Forward+)
+        //  PASS 0  —  Universal Forward (Unity 6 URP 17.x + Forward+ HD)
         // ─────────────────────────────────────────────────────────────────
         Pass
         {
@@ -64,9 +69,8 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
                 float3 positionWS  : TEXCOORD0;
                 float3 normalWS    : TEXCOORD1;
                 float4 color       : COLOR;
-                float2 biomeData   : TEXCOORD2;
+                float2 biomeData   : TEXCOORD2; // x = nonGrassFactor, y = surfaceMaterialType (0=grass, 0.25=sand, 0.75=snow, 1.0=pale/moss)
                 half   fogFactor   : TEXCOORD3;
-                // Shadow coord hanya di-declare jika variant shadow aktif
                 #if defined(_MAIN_LIGHT_SHADOWS) || defined(_MAIN_LIGHT_SHADOWS_CASCADE) || defined(_MAIN_LIGHT_SHADOWS_SCREEN)
                 float4 shadowCoord : TEXCOORD4;
                 #endif
@@ -76,11 +80,20 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
 
             TEXTURE2D(_GrassMap); SAMPLER(sampler_GrassMap);
             TEXTURE2D(_BumpMap);  SAMPLER(sampler_BumpMap);
+            TEXTURE2D(_SandMap);  SAMPLER(sampler_SandMap);
+            TEXTURE2D(_RockMap);  SAMPLER(sampler_RockMap);
+            TEXTURE2D(_RockBump); SAMPLER(sampler_RockBump);
+            TEXTURE2D(_MossMap);  SAMPLER(sampler_MossMap);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _GrassMap_ST;
                 float4 _BumpMap_ST;
+                float4 _SandMap_ST;
+                float4 _RockMap_ST;
+                float4 _RockBump_ST;
+                float4 _MossMap_ST;
                 float  _BumpScale;
+                float  _RockBumpScale;
                 float  _Tiling;
                 float4 _CliffColor;
                 float4 _DeepCliffColor;
@@ -100,8 +113,17 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
                 float2 i = floor(p);
                 float2 f = frac(p);
                 f = f * f * (3.0 - 2.0 * f);
-                return lerp(lerp(Hash21(i), Hash21(i + float2(1,0)), f.x),
-                            lerp(Hash21(i + float2(0,1)), Hash21(i + float2(1,1)), f.x), f.y);
+                return lerp(lerp(Hash21(i), Hash21(i + float2(1, 0)), f.x),
+                            lerp(Hash21(i + float2(0, 1)), Hash21(i + float2(1, 1)), f.x), f.y);
+            }
+
+            float Fbm2(float2 p)
+            {
+                float v = 0.0;
+                v += ValueNoise(p) * 0.55;
+                v += ValueNoise(p * 2.13 + float2(17.1, 31.7)) * 0.30;
+                v += ValueNoise(p * 4.71 + float2(53.4, 11.9)) * 0.15;
+                return v;
             }
 
             Varyings vert(Attributes input)
@@ -121,8 +143,6 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
                 o.biomeData  = input.uv2;
                 o.fogFactor  = ComputeFogFactor(posInputs.positionCS.z);
 
-                // Hitung shadow coord di vertex agar fragment tidak perlu memanggil
-                // TransformWorldToShadowCoord (menghindari error Forward+ Unity 6)
                 #if defined(_MAIN_LIGHT_SHADOWS) || defined(_MAIN_LIGHT_SHADOWS_CASCADE) || defined(_MAIN_LIGHT_SHADOWS_SCREEN)
                 o.shadowCoord = GetShadowCoord(posInputs);
                 #endif
@@ -137,48 +157,141 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
 
                 float3 geomNormal = normalize(input.normalWS);
                 float3 pWS        = input.positionWS;
+                float  upDot      = saturate(geomNormal.y);
 
-                float2 uvXZ    = pWS.xz * _Tiling;
-                half3  grassTex = SAMPLE_TEXTURE2D(_GrassMap, sampler_GrassMap, uvXZ).rgb;
-                half3  bumpTS   = UnpackNormalScale(
-                                    SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uvXZ * 0.93),
-                                    _BumpScale);
+                // Dual-scale anti-tiling grass & detail sampling
+                float2 uvNear   = pWS.xz * _Tiling;
+                float2 uvFar    = pWS.xz * (_Tiling * 0.23) + float2(0.37, 0.71);
+                half3  grassA   = SAMPLE_TEXTURE2D(_GrassMap, sampler_GrassMap, uvNear).rgb;
+                half3  grassB   = SAMPLE_TEXTURE2D(_GrassMap, sampler_GrassMap, uvFar).rgb;
+                half3  grassTex = lerp(grassA, grassB, 0.36);
 
+                half3  bumpA    = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uvNear * 1.25), _BumpScale);
+                half3  bumpB    = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uvFar * 0.85), _BumpScale * 0.50);
+                half3  grassBump = normalize(bumpA + bumpB * 0.65);
+
+                // HD Pasir/Kerikil (Desert & Ocean) dan HD Lumut/Tanah (Pale Garden & Jungle)
+                float2 uvSandNear = pWS.xz * (_Tiling * 1.65);
+                float2 uvSandFar  = pWS.xz * (_Tiling * 0.42) + float2(0.19, 0.63);
+                half3  sandTex    = lerp(
+                    SAMPLE_TEXTURE2D(_SandMap, sampler_SandMap, uvSandNear).rgb,
+                    SAMPLE_TEXTURE2D(_SandMap, sampler_SandMap, uvSandFar).rgb,
+                    0.42);
+                half3  mossTex    = lerp(
+                    SAMPLE_TEXTURE2D(_MossMap, sampler_MossMap, uvSandNear * 0.90).rgb,
+                    SAMPLE_TEXTURE2D(_MossMap, sampler_MossMap, uvSandFar * 1.15).rgb,
+                    0.40);
+
+                // Multi-frequency organic micro-grain
+                float fbmLarge   = Fbm2(pWS.xz * 0.14);
+                float fbmFine    = Fbm2(pWS.xz * 1.35);
+                float microGrain = (fbmFine * 0.14 + fbmLarge * 0.10) - 0.12;
+
+                float nonGrassFactor = saturate(input.biomeData.x);
+                float matType        = saturate(input.biomeData.y);
+
+                float isSand = saturate(1.0 - abs(matType - 0.25) * 6.0) * nonGrassFactor;
+                float isSnow = saturate(1.0 - abs(matType - 0.75) * 6.0) * nonGrassFactor;
+                float isMoss = saturate(1.0 - abs(matType - 1.00) * 6.0);
+
+                // 1. Rumput bioma HD + detil kelopak sakura gugur organik 2-lapis di zona Cherry Grove
+                float macroShade     = lerp(0.86, 1.14, fbmLarge);
+                float3 texturedGrass = grassTex * input.color.rgb * macroShade;
+                float cherryMask     = saturate((input.color.r + input.color.b - input.color.g * 1.15 - 0.30) * 3.8) * (1.0 - nonGrassFactor);
+                if (cherryMask > 0.001)
+                {
+                    // Dua lapis kelopak sakura bundar-oval organik bertebaran lembut di atas rumput musim semi
+                    float2 pCellA = pWS.xz * 2.8;
+                    float2 iA = floor(pCellA);
+                    float2 fA = frac(pCellA) - float2(Hash21(iA + 1.3), Hash21(iA + 7.9)) * 0.65 - 0.175;
+                    float  dA = length(fA * float2(1.0, 1.45));
+                    float  petA = (1.0 - smoothstep(0.08, 0.20, dA)) * step(0.46, Hash21(iA + 19.7));
+
+                    float2 pCellB = pWS.xz * 5.6 + float2(13.4, 27.1);
+                    float2 iB = floor(pCellB);
+                    float2 fB = frac(pCellB) - float2(Hash21(iB + 3.1), Hash21(iB + 11.4)) * 0.65 - 0.175;
+                    float  dB = length(fB * float2(1.35, 1.0));
+                    float  petB = (1.0 - smoothstep(0.09, 0.24, dB)) * step(0.52, Hash21(iB + 41.2));
+
+                    float3 springMeadow = grassTex * float3(0.54, 0.90, 0.42) * macroShade;
+                    texturedGrass = lerp(texturedGrass, springMeadow, cherryMask * 0.28);
+                    texturedGrass = lerp(texturedGrass, float3(0.98, 0.56, 0.76), saturate(petA) * cherryMask * 0.82);
+                    texturedGrass = lerp(texturedGrass, float3(1.00, 0.82, 0.90), saturate(petB) * cherryMask * 0.78);
+                }
+
+                // 2. Permukaan Pasir Gurun & Pantai Ocean dengan tekstur Pobbles/Sand + ripple angin 3D
+                float ripplePhase = pWS.x * 2.2 + pWS.z * 1.35 + fbmLarge * 8.2;
+                float sandRipple  = sin(ripplePhase) * 0.5 + 0.5;
+                float sandSlopeN  = cos(ripplePhase) * 0.18 * isSand;
+                float sandLuma    = lerp(0.84, 1.16, dot(sandTex, float3(0.3, 0.59, 0.11)));
+                float3 sandSurface = input.color.rgb * sandLuma * (0.93 + sandRipple * 0.14);
+
+                // 3. Permukaan Pale Garden / Lumut Hutan dengan tekstur T_Goblin_Moss HD
+                float mossLuma    = lerp(0.76, 1.24, dot(mossTex, float3(0.3, 0.59, 0.11)));
+                float3 mossSurface = input.color.rgb * mossLuma * (0.94 + microGrain * 0.45);
+
+                float3 nonGrassCol = input.color.rgb * lerp(0.90, 1.10, dot(grassTex, float3(0.3, 0.59, 0.11)));
+                nonGrassCol = lerp(nonGrassCol, sandSurface, isSand);
+                nonGrassCol = lerp(nonGrassCol, mossSurface, isMoss);
+
+                float3 surfaceAlbedo = lerp(texturedGrass, nonGrassCol, nonGrassFactor);
+                surfaceAlbedo = lerp(surfaceAlbedo, mossSurface, isMoss * 0.48 * (1.0 - isSand));
+
+                // 4. Tebing Batu Triplanar HD dengan _RockMap & _RockBump (T_RockTrim_BaseColor + T_RockTrim_Normal)
+                float3 triWeights = abs(geomNormal);
+                triWeights = pow(triWeights, 4.0);
+                triWeights /= max(dot(triWeights, float3(1.0, 1.0, 1.0)), 0.0001);
+
+                float rockScale = _Tiling * 1.35;
+                half3 rockAlbX = SAMPLE_TEXTURE2D(_RockMap, sampler_RockMap, pWS.zy * rockScale).rgb;
+                half3 rockAlbY = SAMPLE_TEXTURE2D(_RockMap, sampler_RockMap, pWS.xz * rockScale).rgb;
+                half3 rockAlbZ = SAMPLE_TEXTURE2D(_RockMap, sampler_RockMap, pWS.xy * rockScale).rgb;
+                half3 triRockAlb = rockAlbX * triWeights.x + rockAlbY * triWeights.y + rockAlbZ * triWeights.z;
+
+                half3 rockNrmX = UnpackNormalScale(SAMPLE_TEXTURE2D(_RockBump, sampler_RockBump, pWS.zy * rockScale), _RockBumpScale);
+                half3 rockNrmY = UnpackNormalScale(SAMPLE_TEXTURE2D(_RockBump, sampler_RockBump, pWS.xz * rockScale), _RockBumpScale);
+                half3 rockNrmZ = UnpackNormalScale(SAMPLE_TEXTURE2D(_RockBump, sampler_RockBump, pWS.xy * rockScale), _RockBumpScale);
+
+                float strata    = sin(pWS.y * 1.05 + fbmLarge * 4.5) * 0.5 + 0.5;
+                float3 rockTint = lerp(_DeepCliffColor.rgb, _CliffColor.rgb, strata);
+                // Sesuaikan warna tebing agar menyatu dengan bioma sekitar (tebing batu pasir gurun keemasan vs tebing abu-abu)
+                float3 sandCliffTint = lerp(float3(0.56, 0.45, 0.28), float3(0.78, 0.65, 0.43), strata);
+                rockTint = lerp(rockTint, sandCliffTint, isSand * 0.85);
+                float3 rockCol = triRockAlb * rockTint * 1.55;
+
+                // Blend batu dipengaruhi kemiringan + detail tekstur batu (height-modulated transition, bukan gradien kabur!)
+                float slopeRaw  = 1.0 - smoothstep(0.42, 0.76, upDot);
+                float heightMod = clamp((dot(triRockAlb, float3(0.3, 0.59, 0.11)) - 0.45) * 0.55, -0.18, 0.18);
+                float rockMask  = saturate(slopeRaw + heightMod * slopeRaw * 2.0 + input.color.a);
+                float3 albedo   = lerp(surfaceAlbedo, rockCol, rockMask);
+
+                // Permukaan salju eksplisit jika ada
+                float snowCover = isSnow * smoothstep(0.52, 0.80, upDot);
+                albedo = lerp(albedo, _SnowColor.rgb * (0.95 + fbmFine * 0.06), snowCover);
+
+                // Perturbasi Normal Gabungan (Normal Rumput/Pasir vs Normal Triplanar Tebing Batu HD)
+                float3 groundNrmPerturb = float3(grassBump.x * 0.65 + sandSlopeN, 0.0, grassBump.y * 0.65 + sandSlopeN * 0.7);
+                float3 cliffNrmPerturb  = float3(
+                    rockNrmZ.x * triWeights.z + rockNrmY.x * triWeights.y,
+                    rockNrmX.y * triWeights.x * 0.35 + rockNrmZ.y * triWeights.z * 0.35,
+                    rockNrmX.x * triWeights.x + rockNrmY.y * triWeights.y
+                );
+                float3 totalPerturb = lerp(groundNrmPerturb, cliffNrmPerturb, rockMask);
                 float3 nWS = normalize(float3(
-                    geomNormal.x + bumpTS.x * 0.65,
-                    geomNormal.y < 0.0 ? geomNormal.y : max(geomNormal.y, 0.001),
-                    geomNormal.z + bumpTS.y * 0.65
+                    geomNormal.x + totalPerturb.x,
+                    geomNormal.y < 0.0 ? geomNormal.y : max(geomNormal.y + totalPerturb.y, 0.001),
+                    geomNormal.z + totalPerturb.z
                 ));
 
-                float microGrain = ValueNoise(pWS.xz * 1.6)  * 0.10
-                                 + ValueNoise(pWS.xz * 0.22) * 0.08
-                                 - 0.09;
+                // Smoothness dinamis per permukaan (pasir/batu matte alami, lumut agak lembap, rumput sedang)
+                float dynamicSmooth = _Smoothness;
+                dynamicSmooth = lerp(dynamicSmooth, 0.22, isMoss * (1.0 - rockMask));
+                dynamicSmooth = lerp(dynamicSmooth, 0.12, rockMask);
+                dynamicSmooth = lerp(dynamicSmooth, 0.03, isSand * (1.0 - rockMask));
 
-                // 1. Rumput bioma
-                float3 texturedGrass = grassTex * input.color.rgb;
+                // Ambient Occlusion cekungan alami
+                float cavityAO = lerp(0.82, 1.0, smoothstep(-9.0, 2.5, pWS.y));
 
-                // 2. Permukaan non-grass (pasir / salju / badlands)
-                float  lumaDetail       = lerp(0.90, 1.10, dot(grassTex, float3(0.3, 0.59, 0.11)));
-                float3 solidBiomeSurface = input.color.rgb * lumaDetail + microGrain * 0.35;
-                float  nonGrassFactor   = saturate(input.biomeData.x);
-                float3 surfaceAlbedo    = lerp(texturedGrass, solidBiomeSurface, nonGrassFactor);
-
-                // 3. Tebing batu berlapis otomatis di lereng curam
-                float  upDot   = saturate(geomNormal.y);
-                float  strata  = sin(pWS.y * 1.15 + ValueNoise(pWS.xz * 0.14) * 3.5) * 0.5 + 0.5;
-                float3 rockCol = lerp(_DeepCliffColor.rgb, _CliffColor.rgb, strata)
-                               * (0.92 + microGrain * 0.8);
-                float  slopeRock = 1.0 - smoothstep(0.46, 0.72, upDot);
-                float  rockMask  = saturate(max(slopeRock, input.color.a));
-                float3 albedo    = lerp(surfaceAlbedo, rockCol, rockMask);
-
-                // 4. Salju puncak gunung di utara
-                float northSnowMask = smoothstep(115.0, 210.0, pWS.z)
-                                    * smoothstep(18.0, 28.0, pWS.y)
-                                    * smoothstep(0.55, 0.80, upDot);
-                albedo = lerp(albedo, _SnowColor.rgb * (0.95 + microGrain * 0.3), northSnowMask);
-
-                // URP PBR Lighting — Unity 6 safe
                 InputData inputData;
                 ZERO_INITIALIZE(InputData, inputData);
                 inputData.positionWS              = pWS;
@@ -201,9 +314,9 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
                 surfaceData.albedo      = saturate(albedo);
                 surfaceData.metallic    = 0.0h;
                 surfaceData.specular    = half3(0, 0, 0);
-                surfaceData.smoothness  = _Smoothness;
+                surfaceData.smoothness  = (half)dynamicSmooth;
                 surfaceData.normalTS    = half3(0, 0, 1);
-                surfaceData.occlusion   = 1.0h;
+                surfaceData.occlusion   = (half)cavityAO;
                 surfaceData.alpha       = 1.0h;
 
                 half4 finalCol = UniversalFragmentPBR(inputData, surfaceData);
@@ -214,7 +327,7 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
         }
 
         // ─────────────────────────────────────────────────────────────────
-        //  PASS 1  —  Shadow Caster  (inline, tidak butuh include eksternal)
+        //  PASS 1  —  Shadow Caster
         // ─────────────────────────────────────────────────────────────────
         Pass
         {
@@ -283,7 +396,7 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
         }
 
         // ─────────────────────────────────────────────────────────────────
-        //  PASS 2  —  Depth Only  (inline)
+        //  PASS 2  —  Depth Only
         // ─────────────────────────────────────────────────────────────────
         Pass
         {
@@ -334,7 +447,7 @@ Shader "Eldara/MinecraftSmoothTerrainURP"
         }
 
         // ─────────────────────────────────────────────────────────────────
-        //  PASS 3  —  Depth Normals  (inline — dibutuhkan SSAO)
+        //  PASS 3  —  Depth Normals (SSAO)
         // ─────────────────────────────────────────────────────────────────
         Pass
         {

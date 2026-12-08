@@ -44,9 +44,10 @@ public class SaveData
 }
 
 /// <summary>
-/// Sistem Simpan & Muat per-dunia berbasis file JSON lokal (tanpa database).
-/// Setiap dunia yang dibuat di layar MAIN memiliki berkas save terpisah:
-///   Application.persistentDataPath/eldara_save_&lt;worldId&gt;.json
+/// Sistem Simpan &amp; Muat per-dunia berbasis file JSON lokal murni (tanpa cloud/Firebase).
+/// Lokasi penyimpanan mengikuti pilihan pemain di EldaraLocalStorage (ala Minecraft):
+/// - Internal Game (Aplikasi)        : folder internal game (ikut hilang jika game dihapus).
+/// - Internal HP / Laptop (Eksternal): Documents/Legenda Desa Eldara/Saves (tetap aman meski game dihapus).
 /// - Memuat otomatis saat pemain membuka kembali dunia yang sudah tersimpan.
 /// - Menyimpan otomatis berkala, saat kembali ke Menu Utama, saat keluar game,
 ///   atau kapan saja melalui tombol "Simpan Dunia" di Pause Menu / tombol F5.
@@ -329,13 +330,11 @@ public class SaveSystem : MonoBehaviour
             lastSaveUnscaledTime = Time.unscaledTime;
             EldaraWorldStore.UpdateActiveWorldSaveMeta(curDay, activeScene);
 
-            string cloudKey = activeWorld != null && !string.IsNullOrEmpty(activeWorld.id) ? activeWorld.id : "default";
-            EldaraFirebaseRTDB.UploadWorldSave(cloudKey, json);
-
-            Debug.Log($"[SaveSystem] Dunia '{d.worldName}' tersimpan lokal + antrean Firebase RTDB: {targetPath}");
+            string locLabel = EldaraLocalStorage.GetShortDisplayName(EldaraLocalStorage.Location);
+            Debug.Log($"[SaveSystem] Dunia '{d.worldName}' tersimpan lokal ({locLabel}): {targetPath}");
 
             if (showToast)
-                InventoryUI.ShowToast($"<color=#72F5A8>Dunia '{d.worldName}' tersimpan!</color> (Hari {curDay})");
+                InventoryUI.ShowToast($"<color=#72F5A8>Dunia '{d.worldName}' tersimpan ({locLabel})!</color> (Hari {curDay})");
 
             TriggerAutosaveBadge(d.worldName);
             return true;

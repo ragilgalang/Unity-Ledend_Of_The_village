@@ -8,24 +8,260 @@ namespace Eldara
 {
     /// <summary>
     /// Membangun lapisan kedalaman bawah tanah setebal 64 meter (Y = 0 s.d. -64m) ala dunia Minecraft
-    /// menggunakan dua lapisan alami:
-    /// 1. Lapisan Tanah (Dirt)  : Y = 0 s.d. ~ -10m
-    /// 2. Lapisan Batu  (Stone) : Y = ~ -10m s.d. -64m (lengkap dengan penutup dasar di Y = -64m)
-    /// Dilengkapi dinding tebing tepi dunia serta sekat penampang dalam agar tetap terlihat padat
-    /// baik dari luar batas peta maupun saat dipotong kamera Scene View (mode Iso/samping).
+    /// menggunakan dua komponen terpadu:
+    /// 1. 4 Dinding Tebing Tepi Luar + Alas Bedrock (Y = -64m): terlihat padat dari luar batas dunia.
+    /// 2. Penampang Padat Otomatis berbasis Heightmap (Eldara/UndergroundCrossSectionURP): saat kamera
+    ///    Scene View dalam mode Orthographic (Iso / Back / Front / Left / Right) memotong ke dalam dunia,
+    ///    area di bawah permukaan tanah tampil 100% padat berlapis (Tanah -> Batu -> Deepslate -> Bedrock)
+    ///    mengikuti kontur bukit &amp; danau tanpa sekat kisi segitiga dan tanpa ruang kosong berlubang.
     /// </summary>
+    [ExecuteAlways]
     public class WorldUndergroundDepth : MonoBehaviour
     {
         public const string RootObjectName = "--- UNDERGROUND DEPTH (64M) ---";
         public const float DefaultDepthMeters = 64f;
-        public const float DefaultDirtThickness = 10f;
+        public const float DefaultDirtThickness = 11f;
+        public const int CurrentMeshVersion = 4;
+
+        private const float HeightEncodeMin = -32f;
+        private const float HeightEncodeMax = 128f;
+        private const int HeightMapResolution = 128;
+
+        [SerializeField] public int meshVersion = CurrentMeshVersion;
+        [SerializeField] public Vector4 worldXZMinSize = new Vector4(-500f, -500f, 1000f, 1000f);
+        [SerializeField] public float surfaceBaseY = 0f;
+        [SerializeField] public float bottomY = -64f;
+        [SerializeField] public float dirtThickness = DefaultDirtThickness;
+        [SerializeField] public Shader crossSectionShader;
+
+        // Objek penampang padat runtime/editor (HideAndDontSave agar tidak mengotori Hierarchy / ukuran scene)
+        private GameObject runtimeSliceGo;
+        private Mesh runtimeSliceMesh;
+        private Material runtimeSliceMat;
+        private Texture2D runtimeHeightTex;
+        private Texture2D runtimeFallbackDirtTex;
+        private Texture2D runtimeFallbackStoneTex;
+
+        private void OnEnable()
+        {
+            RefreshCrossSectionSlice();
+        }
+
+        private void OnDisable()
+        {
+            CleanupCrossSectionSlice();
+        }
+
+        private void OnDestroy()
+        {
+            CleanupCrossSectionSlice();
+        }
+
+        public void RefreshCrossSectionSlice()
+        {
+            CleanupCrossSectionSlice();
+
+            // Penampang Orthographic ini hanya dipakai oleh Scene View di Editor — lewati saat Play Mode agar loading instan!
+            if (Application.isPlaying) return;
+
+            Shader sliceShader = crossSectionShader != null
+                ? crossSectionShader
+                : Shader.Find("Eldara/UndergroundCrossSectionURP");
+            if (sliceShader == null) return;
+            crossSectionShader = sliceShader;
+
+            float minX = worldXZMinSize.x;
+            float minZ = worldXZMinSize.y;
+            float sizeX = Mathf.Max(40f, worldXZMinSize.z);
+            float sizeZ = Mathf.Max(40f, worldXZMinSize.w);
+            float centerX = minX + sizeX * 0.5f;
+            float centerZ = minZ + sizeZ * 0.5f;
+
+            // 1. Bangun tekstur heightmap 256x256 dari fungsi permukaan asli scene
+            Func<float, float, float> sampler = ResolveActiveHeightSampler();
+            runtimeHeightTex = BakeHeightMapTexture(minX, minZ, sizeX, sizeZ, surfaceBaseY, sampler);
+
+            // 2. Ambil tekstur Dirt & Stone yang sama dengan dinding tepi luar agar warna & pola serasi 100%
+            Texture dirtTex = null;
+            Texture stoneTex = null;
+            var strataTr = transform.Find("Underground_Strata_Mesh");
+            var strataMr = strataTr != null ? strataTr.GetComponent<MeshRenderer>() : GetComponentInChildren<MeshRenderer>();
+            if (strataMr != null && strataMr.sharedMaterials != null)
+            {
+                if (strataMr.sharedMaterials.Length > 0 && strataMr.sharedMaterials[0] != null)
+                    dirtTex = ExtractMainTex(strataMr.sharedMaterials[0]);
+                if (strataMr.sharedMaterials.Length > 1 && strataMr.sharedMaterials[1] != null)
+                    stoneTex = ExtractMainTex(strataMr.sharedMaterials[1]);
+            }
+
+            if (dirtTex == null)
+            {
+                runtimeFallbackDirtTex = MakeProceduralNoiseTex(128, new Color(0.45f, 0.31f, 0.18f), new Color(0.34f, 0.23f, 0.13f), 71);
+                runtimeFallbackDirtTex.hideFlags = HideFlags.HideAndDontSave;
+                dirtTex = runtimeFallbackDirtTex;
+            }
+            if (stoneTex == null)
+            {
+                runtimeFallbackStoneTex = MakeProceduralNoiseTex(128, new Color(0.46f, 0.47f, 0.49f), new Color(0.32f, 0.33f, 0.35f), 137);
+                runtimeFallbackStoneTex.hideFlags = HideFlags.HideAndDontSave;
+                stoneTex = runtimeFallbackStoneTex;
+            }
+
+            // 3. Buat material penampang padat URP
+            runtimeSliceMat = new Material(sliceShader)
+            {
+                name = "M_UndergroundCrossSection_Runtime",
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            runtimeSliceMat.SetTexture("_DirtTex", dirtTex);
+            runtimeSliceMat.SetTexture("_StoneTex", stoneTex);
+            runtimeSliceMat.SetTexture("_HeightMap", runtimeHeightTex);
+            runtimeSliceMat.SetVector("_WorldXZ", new Vector4(minX, minZ, sizeX, sizeZ));
+            runtimeSliceMat.SetVector("_DepthParams", new Vector4(bottomY, dirtThickness, HeightEncodeMin, HeightEncodeMax));
+            runtimeSliceMat.SetVector("_TileParams", new Vector4(8f, 10f, 0f, 0f));
+
+            // 4. Buat 1 quad fullscreen (diproyeksikan tepat di near-plane kamera Orthographic oleh vertex shader)
+            runtimeSliceMesh = new Mesh
+            {
+                name = "Mesh_UndergroundCrossSectionQuad",
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            runtimeSliceMesh.SetVertices(new[]
+            {
+                new Vector3(-1f, -1f, 0f),
+                new Vector3( 1f, -1f, 0f),
+                new Vector3( 1f,  1f, 0f),
+                new Vector3(-1f,  1f, 0f)
+            });
+            runtimeSliceMesh.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+            runtimeSliceMesh.bounds = new Bounds(
+                new Vector3(centerX, (surfaceBaseY + bottomY) * 0.5f, centerZ),
+                new Vector3(sizeX + 1200f, 1200f, sizeZ + 1200f)
+            );
+
+            runtimeSliceGo = new GameObject("Underground_CrossSection_Slice")
+            {
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            runtimeSliceGo.transform.SetParent(transform, false);
+            runtimeSliceGo.transform.localPosition = Vector3.zero;
+            runtimeSliceGo.transform.localRotation = Quaternion.identity;
+            runtimeSliceGo.transform.localScale = Vector3.one;
+
+            var mf = runtimeSliceGo.AddComponent<MeshFilter>();
+            mf.sharedMesh = runtimeSliceMesh;
+
+            var mr = runtimeSliceGo.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = runtimeSliceMat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = LightProbeUsage.Off;
+            mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+
+        private void CleanupCrossSectionSlice()
+        {
+            DestroySafe(runtimeSliceGo);          runtimeSliceGo = null;
+            DestroySafe(runtimeSliceMesh);        runtimeSliceMesh = null;
+            DestroySafe(runtimeSliceMat);         runtimeSliceMat = null;
+            DestroySafe(runtimeHeightTex);        runtimeHeightTex = null;
+            DestroySafe(runtimeFallbackDirtTex);  runtimeFallbackDirtTex = null;
+            DestroySafe(runtimeFallbackStoneTex); runtimeFallbackStoneTex = null;
+        }
+
+        private static void DestroySafe(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
+
+        private static Texture ExtractMainTex(Material mat)
+        {
+            if (mat == null) return null;
+            if (mat.HasProperty("_BaseMap"))
+            {
+                var t = mat.GetTexture("_BaseMap");
+                if (t != null) return t;
+            }
+            if (mat.HasProperty("_MainTex"))
+                return mat.GetTexture("_MainTex");
+            return null;
+        }
+
+        private static Func<float, float, float> ResolveActiveHeightSampler()
+        {
+            var swampGen = FindFirstObjectByType<SwampBiomeGenerator>();
+            if (swampGen != null)
+                return (wx, wz) => swampGen.Height(wx, wz);
+
+            var scene = SceneManager.GetActiveScene();
+            if ((scene.IsValid() && scene.name.Contains("SampleScene")) ||
+                GameObject.Find(SmoothMinecraftWorldGenerator.TerrainRootName) != null)
+            {
+                return SmoothMinecraftWorldGenerator.SampleHeight;
+            }
+
+            return null;
+        }
+
+        private static Texture2D BakeHeightMapTexture(
+            float minX, float minZ, float sizeX, float sizeZ,
+            float fallbackY, Func<float, float, float> sampler)
+        {
+            int res = sampler != null ? HeightMapResolution : 4;
+            TextureFormat fmt = SystemInfo.SupportsTextureFormat(TextureFormat.RHalf)
+                ? TextureFormat.RHalf
+                : TextureFormat.RGBA32;
+
+            var tex = new Texture2D(res, res, fmt, mipChain: false, linear: true)
+            {
+                name = "Tex_UndergroundSurfaceHeight",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+
+            var cols = new Color[res * res];
+            float invRange = 1f / (HeightEncodeMax - HeightEncodeMin);
+            float denom = Mathf.Max(1f, res - 1);
+
+            for (int iz = 0; iz < res; iz++)
+            {
+                float wz = minZ + (iz / denom) * sizeZ;
+                int row = iz * res;
+                for (int ix = 0; ix < res; ix++)
+                {
+                    float wx = minX + (ix / denom) * sizeX;
+                    float h = sampler != null ? sampler(wx, wz) : fallbackY;
+                    float hNorm = Mathf.Clamp01((h - HeightEncodeMin) * invRange);
+                    cols[row + ix] = new Color(hNorm, hNorm, hNorm, 1f);
+                }
+            }
+
+            tex.SetPixels(cols);
+            tex.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            return tex;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void EnsureUndergroundAtRuntime()
         {
             var scene = SceneManager.GetActiveScene();
             if (!scene.IsValid() || scene.name == "MainMenu") return;
-            if (GameObject.Find(RootObjectName) != null) return;
+
+            var existing = GameObject.Find(RootObjectName);
+            if (existing != null)
+            {
+                var marker = existing.GetComponent<WorldUndergroundDepth>();
+                if (marker != null && marker.meshVersion >= CurrentMeshVersion) return;
+
+                var mr = existing.GetComponentInChildren<MeshRenderer>();
+                Material oldDirt = mr != null && mr.sharedMaterials != null && mr.sharedMaterials.Length > 0 ? mr.sharedMaterials[0] : null;
+                Material oldStone = mr != null && mr.sharedMaterials != null && mr.sharedMaterials.Length > 1 ? mr.sharedMaterials[1] : null;
+                BuildForActiveScene(oldDirt, oldStone, null);
+                return;
+            }
 
             BuildForActiveScene(null, null, null);
         }
@@ -88,6 +324,16 @@ namespace Eldara
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
 
+            // Pasang WorldUndergroundDepth SETELAH Underground_Strata_Mesh siap agar tekstur Dirt & Stone langsung tersalin ke penampang padat
+            var depthComp = root.AddComponent<WorldUndergroundDepth>();
+            depthComp.meshVersion = CurrentMeshVersion;
+            depthComp.worldXZMinSize = new Vector4(centerX - sizeX * 0.5f, centerZ - sizeZ * 0.5f, sizeX, sizeZ);
+            depthComp.surfaceBaseY = surfaceBaseY;
+            depthComp.bottomY = bottomY;
+            depthComp.dirtThickness = DefaultDirtThickness;
+            depthComp.crossSectionShader = Shader.Find("Eldara/UndergroundCrossSectionURP");
+            depthComp.RefreshCrossSectionSlice();
+
             // Collider dasar batuan induk (Bedrock) di Y = -64m agar ruang gua bawah tanah (Y = 0 s.d. -60m) bebas dijelajahi pemain
             var colGo = new GameObject("Underground_BedrockCollider");
             colGo.transform.SetParent(root.transform, false);
@@ -106,6 +352,12 @@ namespace Eldara
             {
                 float ws = Mathf.Max(50f, swampGen.worldSize);
                 return new Bounds(swampGen.transform.position, new Vector3(ws, 0f, ws));
+            }
+
+            if (GameObject.Find(SmoothMinecraftWorldGenerator.TerrainRootName) != null)
+            {
+                float full = SmoothMinecraftWorldGenerator.WorldHalfSize * 2f;
+                return new Bounds(Vector3.zero, new Vector3(full, 0f, full));
             }
 
             var groundGo = GameObject.Find("Ground");
@@ -134,8 +386,8 @@ namespace Eldara
         /// <summary>
         /// Menghasilkan 1 Mesh gabungan ringan dengan 2 submesh:
         /// Submesh 0 = Tanah (Dirt), Submesh 1 = Batu (Stone).
-        /// Mencakup 4 tebing batas luar peta, sekat penampang dalam (agar tampak padat saat kamera memotong di Scene View),
-        /// serta penutup plafon bawah permukaan, bidang transisi tanah-batu, dan dasar batu di Y = -64m.
+        /// Mencakup 4 tebing batas luar peta (resolusi tinggi mengikuti kontur bukit)
+        /// dan penutup dasar batu/bedrock di Y = -64m tanpa sekat kisi dalam yang memotong kamera.
         /// </summary>
         public static Mesh GenerateStrataMesh(
             float centerX, float centerZ, float sizeX, float sizeZ,
@@ -148,73 +400,43 @@ namespace Eldara
             float minZ = centerZ - sizeZ * 0.5f;
             float maxZ = centerZ + sizeZ * 0.5f;
 
-            // Jarak antar sekat penampang dalam: ~25m; dinding tepi luar memakai resolusi tinggi (setiap 2.5m) agar pas 100% dengan kontur bukit!
-            int ribsX = Mathf.Clamp(Mathf.RoundToInt(sizeX / 25f), 12, 40);
-            int ribsZ = Mathf.Clamp(Mathf.RoundToInt(sizeZ / 25f), 12, 40);
-            int innerSegsX = Mathf.Clamp(Mathf.RoundToInt(sizeX / 25f), 16, 40);
-            int innerSegsZ = Mathf.Clamp(Mathf.RoundToInt(sizeZ / 25f), 16, 40);
+            // Dinding tepi luar memakai resolusi tinggi (setiap ~2.5m) agar pas 100% dengan kontur bukit & lembah!
             int outerSegsX = Mathf.Clamp(Mathf.RoundToInt(sizeX / 2.5f), 64, 400);
             int outerSegsZ = Mathf.Clamp(Mathf.RoundToInt(sizeZ / 2.5f), 64, 400);
 
-            var verts = new List<Vector3>(49152);
-            var norms = new List<Vector3>(49152);
-            var uvs   = new List<Vector2>(49152);
-            var dirtTris  = new List<int>(65536);
-            var stoneTris = new List<int>(65536);
+            var verts = new List<Vector3>(16384);
+            var norms = new List<Vector3>(16384);
+            var uvs   = new List<Vector2>(16384);
+            var dirtTris  = new List<int>(24576);
+            var stoneTris = new List<int>(24576);
 
             const float dirtTileSize = 8f;
             const float stoneTileSize = 10f;
 
-            bool IsInsideCaveOrLakeCorridor(float x, float z)
+            float SampleTopY(float x, float z)
             {
-                if (!carveCaveZones) return false;
-                if (SmoothMinecraftWorldGenerator.EvaluateSurfaceOpeningSdf(x, z) < 28f) return true;
-
-                Vector2 p = new Vector2(x, z);
-                for (int c = 0; c < SmoothMinecraftWorldGenerator.CaveEntrances.Length; c++)
-                {
-                    var ce = SmoothMinecraftWorldGenerator.CaveEntrances[c];
-                    Vector2 caveMid = ce.entranceXZ + ce.inwardDirXZ * 32f;
-                    if ((p - caveMid).sqrMagnitude < 58f * 58f) return true;
-                }
-                for (int l = 0; l < SmoothMinecraftWorldGenerator.NaturalLakes.Length; l++)
-                {
-                    var lk = SmoothMinecraftWorldGenerator.NaturalLakes[l];
-                    float lr = lk.radius + 16f;
-                    if ((p - lk.centerXZ).sqrMagnitude < lr * lr) return true;
-                }
-                return false;
-            }
-
-            float SampleTopY(float x, float z, bool isOuterWall)
-            {
-                float top = heightSampler != null ? heightSampler(x, z) : surfaceBaseY;
-                if (isOuterWall) return top;
-
-                // PENTING: Sekat penampang DALAM wajib selalu berada di bawah permukaan tanah (<= -0.6m)
-                // agar garis lurus antar-titik sekat TIDAK PERNAH menembus keluar lereng bukit atau lembah jalan!
-                return Mathf.Min(top - 1.5f, -0.60f);
+                return heightSampler != null ? heightSampler(x, z) : surfaceBaseY;
             }
 
             float SampleDirtBottomY(float x, float z, float topY)
             {
-                // Gelombang organik halus (+/- 1.1m) pada batas tanah dan batu
-                float wave = Mathf.Sin(x * 0.045f + z * 0.031f) * 0.75f
-                           + Mathf.Cos(x * 0.11f - z * 0.085f) * 0.40f;
-                float b = topY - dirtThickness + wave;
-                return Mathf.Clamp(b, bottomY + 4f, topY - 2.5f);
+                // Batas tanah-batu horizontal stabil (tidak ikut membengkok tajam di bawah cekungan danau)
+                float strataRef = Mathf.Max(0f, topY * 0.30f);
+                float wave = Mathf.Sin(x * 0.045f + z * 0.031f) * 0.35f
+                           + Mathf.Cos(x * 0.11f - z * 0.085f) * 0.20f;
+                float b = strataRef - dirtThickness + wave;
+                return Mathf.Clamp(b, bottomY + 6f, topY);
             }
 
-            // Helper untuk membuat pita vertikal (Dirt di atas, Stone di bawah)
-            void AddVerticalSectionLine(bool alongX, float fixedCoord, bool isOuterMin, bool isOuterMax)
+            // Helper untuk membuat 4 dinding tebing tepi luar peta (Dirt di atas, Stone di bawah)
+            void AddOuterPerimeterWall(bool alongX, float fixedCoord)
             {
-                bool isOuter = isOuterMin || isOuterMax;
-                int segs = isOuter ? (alongX ? outerSegsX : outerSegsZ) : (alongX ? innerSegsX : innerSegsZ);
+                int segs = alongX ? outerSegsX : outerSegsZ;
                 float start = alongX ? minX : minZ;
                 float length = alongX ? sizeX : sizeZ;
 
-                // Normal sedikit diarahkan ke atas agar semua sisi tebing tetap mendapat cahaya matahari & langit secara merata
-                Vector3 nFrontHoriz = alongX ? Vector3.back : Vector3.left;
+                // Normal akurat sesuai winding Unity left-handed (+X x -Y = -Z; +Z x -Y = +X)
+                Vector3 nFrontHoriz = alongX ? Vector3.back : Vector3.right;
                 Vector3 nBackHoriz  = -nFrontHoriz;
                 Vector3 nFront = (nFrontHoriz + Vector3.up * 0.48f).normalized;
                 Vector3 nBack  = (nBackHoriz  + Vector3.up * 0.48f).normalized;
@@ -233,7 +455,7 @@ namespace Eldara
                         float wx = alongX ? run : fixedCoord;
                         float wz = alongX ? fixedCoord : run;
 
-                        float topY = SampleTopY(wx, wz, isOuter);
+                        float topY = SampleTopY(wx, wz);
                         float midY = SampleDirtBottomY(wx, wz, topY);
 
                         verts.Add(new Vector3(wx, topY, wz));
@@ -246,19 +468,6 @@ namespace Eldara
 
                     for (int i = 0; i < segs; i++)
                     {
-                        if (!isOuter)
-                        {
-                            float x0 = alongX ? (start + (i / (float)segs) * length) : fixedCoord;
-                            float z0 = alongX ? fixedCoord : (start + (i / (float)segs) * length);
-                            float x1 = alongX ? (start + ((i + 1) / (float)segs) * length) : fixedCoord;
-                            float z1 = alongX ? fixedCoord : (start + ((i + 1) / (float)segs) * length);
-                            float mx = (x0 + x1) * 0.5f;
-                            float mz = (z0 + z1) * 0.5f;
-                            if (IsInsideCaveOrLakeCorridor(mx, mz) ||
-                                IsInsideCaveOrLakeCorridor(x0, z0) ||
-                                IsInsideCaveOrLakeCorridor(x1, z1)) continue;
-                        }
-
                         int a = baseDirt + i * 2;
                         int b = a + 1;
                         int c = a + 2;
@@ -284,7 +493,7 @@ namespace Eldara
                         float wx = alongX ? run : fixedCoord;
                         float wz = alongX ? fixedCoord : run;
 
-                        float topY = SampleTopY(wx, wz, isOuter);
+                        float topY = SampleTopY(wx, wz);
                         float midY = SampleDirtBottomY(wx, wz, topY);
 
                         verts.Add(new Vector3(wx, midY, wz));
@@ -297,19 +506,6 @@ namespace Eldara
 
                     for (int i = 0; i < segs; i++)
                     {
-                        if (!isOuter)
-                        {
-                            float x0 = alongX ? (start + (i / (float)segs) * length) : fixedCoord;
-                            float z0 = alongX ? fixedCoord : (start + (i / (float)segs) * length);
-                            float x1 = alongX ? (start + ((i + 1) / (float)segs) * length) : fixedCoord;
-                            float z1 = alongX ? fixedCoord : (start + ((i + 1) / (float)segs) * length);
-                            float mx = (x0 + x1) * 0.5f;
-                            float mz = (z0 + z1) * 0.5f;
-                            if (IsInsideCaveOrLakeCorridor(mx, mz) ||
-                                IsInsideCaveOrLakeCorridor(x0, z0) ||
-                                IsInsideCaveOrLakeCorridor(x1, z1)) continue;
-                        }
-
                         int a = baseStone + i * 2;
                         int b = a + 1;
                         int c = a + 2;
@@ -328,19 +524,11 @@ namespace Eldara
                 }
             }
 
-            // Garis melintang sumbu X (Z tetap: dari minZ ke maxZ, termasuk dinding Selatan & Utara)
-            for (int r = 0; r <= ribsZ; r++)
-            {
-                float z = Mathf.Lerp(minZ, maxZ, r / (float)ribsZ);
-                AddVerticalSectionLine(true, z, r == 0, r == ribsZ);
-            }
-
-            // Garis melintang sumbu Z (X tetap: dari minX ke maxX, termasuk dinding Barat & Timur)
-            for (int r = 0; r <= ribsX; r++)
-            {
-                float x = Mathf.Lerp(minX, maxX, r / (float)ribsX);
-                AddVerticalSectionLine(false, x, r == 0, r == ribsX);
-            }
+            // Hanya 4 dinding batas luar dunia (Selatan, Utara, Barat, Timur) — bersih tanpa kisi sekat di dalam tanah!
+            AddOuterPerimeterWall(true,  minZ);
+            AddOuterPerimeterWall(true,  maxZ);
+            AddOuterPerimeterWall(false, minX);
+            AddOuterPerimeterWall(false, maxX);
 
             // Helper bidang horizontal
             void AddHorizontalCap(float yLevel, bool faceUp, List<int> targetTris, float tileSize, Vector3 customNormal)
@@ -370,17 +558,7 @@ namespace Eldara
                 }
             }
 
-            if (!carveCaveZones)
-            {
-                float ceilingY = heightSampler != null ? -1.25f : (surfaceBaseY - 0.04f);
-                AddHorizontalCap(ceilingY, false, dirtTris, dirtTileSize, Vector3.up * 0.35f + Vector3.back * 0.93f);
-
-                float midCapY = surfaceBaseY - dirtThickness;
-                AddHorizontalCap(midCapY, true, stoneTris, stoneTileSize, Vector3.up);
-                AddHorizontalCap(midCapY, false, dirtTris, dirtTileSize, Vector3.up * 0.35f + Vector3.forward * 0.93f);
-            }
-
-            // Penutup dasar Batu di Y = -64m (menghadap atas & bawah sehingga tertutup rapat dari bawah peta)
+            // Penutup dasar Batu/Bedrock di Y = -64m (menghadap atas & bawah sehingga tertutup rapat dari bawah peta)
             AddHorizontalCap(bottomY, true, stoneTris, stoneTileSize, Vector3.up);
             AddHorizontalCap(bottomY, false, stoneTris, stoneTileSize, (Vector3.down + Vector3.up * 0.2f).normalized);
 

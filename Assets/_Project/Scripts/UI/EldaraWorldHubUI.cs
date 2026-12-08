@@ -56,10 +56,11 @@ public class EldaraWorldHubUI : MonoBehaviour
     GameObject hubRealmsView;
     GameObject hubServersView;
     GameObject infoBannerGo;
+    TextMeshProUGUI infoBannerText;
     Transform worldsGridParent;
     TextMeshProUGUI worldsCountSubLabel;
-    Image cloudPillBg;
-    TextMeshProUGUI cloudPillLabel;
+    Image storagePillBg;
+    TextMeshProUGUI storagePillLabel;
     GameObject hubToastGo;
     TextMeshProUGUI hubToastText;
     float hubToastTimer;
@@ -211,8 +212,8 @@ public class EldaraWorldHubUI : MonoBehaviour
         ui.onBackToMainMenu = onBackToMainMenu;
         ui.onLaunchWorld = onLaunchWorld;
         ui.BuildLayout();
-        EldaraFirebaseRTDB.OnStatusChanged += ui.HandleCloudStatusChanged;
-        ui.RefreshCloudStatusPill();
+        EldaraLocalStorage.OnStorageLocationChanged += ui.HandleStorageLocationChanged;
+        ui.RefreshStorageIndicator();
         return ui;
     }
 
@@ -223,16 +224,8 @@ public class EldaraWorldHubUI : MonoBehaviour
         if (hubScreen != null) hubScreen.SetActive(true);
         pendingDeleteConfirm = false;
         SelectHubTab(HubTab.Worlds);
+        RefreshStorageIndicator();
         RebuildWorldCards();
-        RefreshCloudStatusPill();
-
-        // Otomatis sinkronkan daftar dunia dengan Firebase RTDB saat layar MAIN dibuka
-        EldaraFirebaseRTDB.SyncWorldsWithCloud((ok, msg) =>
-        {
-            if (this == null || !gameObject.activeInHierarchy) return;
-            RefreshCloudStatusPill();
-            if (ok) RebuildWorldCards();
-        });
     }
 
     public void HandleEscape()
@@ -278,7 +271,7 @@ public class EldaraWorldHubUI : MonoBehaviour
 
     void OnDestroy()
     {
-        EldaraFirebaseRTDB.OnStatusChanged -= HandleCloudStatusChanged;
+        EldaraLocalStorage.OnStorageLocationChanged -= HandleStorageLocationChanged;
         foreach (var kv in thumbCache)
         {
             if (kv.Value != null) Destroy(kv.Value);
@@ -286,41 +279,40 @@ public class EldaraWorldHubUI : MonoBehaviour
         thumbCache.Clear();
     }
 
-    void HandleCloudStatusChanged(CloudSyncState state, string msg)
+    void HandleStorageLocationChanged(EldaraStorageLocation next)
     {
-        RefreshCloudStatusPill();
+        if (this == null) return;
+        RefreshStorageIndicator();
+        if (gameObject.activeInHierarchy)
+            RebuildWorldCards();
     }
 
-    void RefreshCloudStatusPill()
+    void RefreshStorageIndicator()
     {
-        if (cloudPillBg == null || cloudPillLabel == null) return;
-        switch (EldaraFirebaseRTDB.State)
+        var loc = EldaraLocalStorage.Location;
+        bool isExternal = loc == EldaraStorageLocation.DeviceExternal;
+
+        if (infoBannerText != null)
         {
-            case CloudSyncState.Connected:
-                cloudPillBg.color = new Color(0.16f, 0.42f, 0.24f, 0.92f);
-                cloudPillLabel.text = "●  Firebase RTDB Terhubung";
-                cloudPillLabel.color = new Color(0.72f, 0.98f, 0.78f, 1f);
-                break;
-            case CloudSyncState.Syncing:
-                cloudPillBg.color = new Color(0.20f, 0.34f, 0.56f, 0.92f);
-                cloudPillLabel.text = "↻  Menyinkronkan Cloud...";
-                cloudPillLabel.color = new Color(0.82f, 0.92f, 1.00f, 1f);
-                break;
-            case CloudSyncState.Offline:
-                cloudPillBg.color = new Color(0.34f, 0.32f, 0.24f, 0.90f);
-                cloudPillLabel.text = "○  Mode Offline (Lokal)";
-                cloudPillLabel.color = ColAccentGold;
-                break;
-            case CloudSyncState.Error:
-                cloudPillBg.color = new Color(0.46f, 0.20f, 0.22f, 0.92f);
-                cloudPillLabel.text = "⚠  RTDB Perlu Cek Koneksi";
-                cloudPillLabel.color = new Color(1.00f, 0.80f, 0.80f, 1f);
-                break;
-            default:
-                cloudPillBg.color = ColCardBg;
-                cloudPillLabel.text = "↻  Sinkron Firebase RTDB";
-                cloudPillLabel.color = ColTextSecondary;
-                break;
+            infoBannerText.text = isExternal
+                ? "Penyimpanan: Internal HP / Laptop (Eksternal)  •  Data dunia tersimpan di folder perangkat dan TIDAK hilang meski game dihapus."
+                : "Penyimpanan: Internal Game (Aplikasi)  •  Jika game dihapus / di-uninstall, semua data dunia di lokasi ini akan ikut hilang.";
+        }
+
+        if (storagePillBg != null && storagePillLabel != null)
+        {
+            if (isExternal)
+            {
+                storagePillBg.color = new Color(0.15f, 0.42f, 0.25f, 0.94f);
+                storagePillLabel.text = "Simpan: Internal HP / Laptop  ⇄";
+                storagePillLabel.color = new Color(0.76f, 0.99f, 0.82f, 1f);
+            }
+            else
+            {
+                storagePillBg.color = new Color(0.34f, 0.28f, 0.17f, 0.94f);
+                storagePillLabel.text = "Simpan: Internal Game  ⇄";
+                storagePillLabel.color = ColAccentGold;
+            }
         }
     }
 
@@ -482,15 +474,15 @@ public class EldaraWorldHubUI : MonoBehaviour
         bLe.preferredHeight = 62f;
         infoBannerGo = banner.gameObject;
 
-        var bannerTxt = MakeTMP("BannerMsg", banner.transform,
-            "Semua dunia tersimpan lokal & otomatis disinkronkan ke Firebase RTDB agar aman dan siap dilanjutkan kapan saja.",
-            17f, ColTextSecondary, FontStyles.Normal, TextAlignmentOptions.Center);
-        var btRt = bannerTxt.rectTransform;
+        infoBannerText = MakeTMP("BannerMsg", banner.transform,
+            EldaraLocalStorage.GetBehaviorSummary(EldaraLocalStorage.Location),
+            16.5f, ColTextSecondary, FontStyles.Normal, TextAlignmentOptions.Center);
+        var btRt = infoBannerText.rectTransform;
         btRt.anchorMin = Vector2.zero;
         btRt.anchorMax = Vector2.one;
         btRt.offsetMin = new Vector2(46f, 6f);
         btRt.offsetMax = new Vector2(-56f, -6f);
-        bannerTxt.raycastTarget = false;
+        infoBannerText.raycastTarget = false;
 
         var closeBtnImg = MakeImage("DismissBannerBtn", banner.transform, new Color(1f, 1f, 1f, 0.09f), EldaraItemIconFactory.GetCircleSprite(), Image.Type.Simple);
         var cbRt = closeBtnImg.rectTransform;
@@ -524,30 +516,32 @@ public class EldaraWorldHubUI : MonoBehaviour
         Stretch(worldsCountSubLabel.rectTransform, 14f, 0f);
         worldsCountSubLabel.raycastTarget = false;
 
-        // Pill status & tombol sinkronisasi manual Firebase RTDB
-        cloudPillBg = MakeImage("CloudStatusPill", actionRow.transform, ColCardBg, EldaraItemIconFactory.GetFlatCapsuleSprite(), Image.Type.Sliced);
-        var cpRt = cloudPillBg.rectTransform;
+        // Pill lokasi penyimpanan lokal ala Minecraft (klik untuk beralih Internal Game <-> Internal HP/Laptop)
+        storagePillBg = MakeImage("StorageLocationPill", actionRow.transform, ColCardBg, EldaraItemIconFactory.GetFlatCapsuleSprite(), Image.Type.Sliced);
+        var cpRt = storagePillBg.rectTransform;
         cpRt.anchorMin = cpRt.anchorMax = new Vector2(0f, 0.5f);
         cpRt.pivot = new Vector2(0f, 0.5f);
         cpRt.anchoredPosition = new Vector2(374f, 0f);
-        cpRt.sizeDelta = new Vector2(284f, 46f);
-        var cpBtn = cloudPillBg.gameObject.AddComponent<Button>();
-        cpBtn.targetGraphic = cloudPillBg;
+        cpRt.sizeDelta = new Vector2(328f, 46f);
+        var cpBtn = storagePillBg.gameObject.AddComponent<Button>();
+        cpBtn.targetGraphic = storagePillBg;
         cpBtn.onClick.AddListener(() =>
         {
-            ShowInlineToast($"Menyinkronkan akun {EldaraFirebaseRTDB.PlayerId} dengan Firebase RTDB...");
-            EldaraFirebaseRTDB.SyncWorldsWithCloud((ok, msg) =>
+            var next = EldaraLocalStorage.IsDeviceExternal
+                ? EldaraStorageLocation.AppInternal
+                : EldaraStorageLocation.DeviceExternal;
+            if (EldaraLocalStorage.TrySetLocation(next, out string msg))
             {
-                if (this == null) return;
-                RefreshCloudStatusPill();
-                if (ok) RebuildWorldCards();
-                ShowInlineToast(msg);
-            });
+                RefreshStorageIndicator();
+                RebuildWorldCards();
+                if (infoBannerGo != null) infoBannerGo.SetActive(true);
+            }
+            ShowInlineToast(msg);
         });
 
-        cloudPillLabel = MakeTMP("CloudLabel", cloudPillBg.transform, "↻  Sinkron Firebase RTDB", 15f, ColTextSecondary, FontStyles.Bold, TextAlignmentOptions.Center);
-        Stretch(cloudPillLabel.rectTransform, 14f, 0f);
-        cloudPillLabel.raycastTarget = false;
+        storagePillLabel = MakeTMP("StorageLabel", storagePillBg.transform, "Simpan: Internal Game  ⇄", 15f, ColAccentGold, FontStyles.Bold, TextAlignmentOptions.Center);
+        Stretch(storagePillLabel.rectTransform, 14f, 0f);
+        storagePillLabel.raycastTarget = false;
 
         // Tombol hijau besar membulat: "+ Buat dunia baru"
         var createBtn = MakeRoundedPillButton("CreateNewWorldBtn", actionRow.transform, "+  Buat dunia baru",
@@ -670,16 +664,79 @@ public class EldaraWorldHubUI : MonoBehaviour
             Destroy(worldsGridParent.GetChild(i).gameObject);
 
         var worlds = EldaraWorldStore.GetAllWorlds();
+        string locShort = EldaraLocalStorage.GetShortDisplayName(EldaraLocalStorage.Location);
         if (hubTabLabels[0] != null)
             hubTabLabels[0].text = $"Dunia ({worlds.Count})";
         if (worldsCountSubLabel != null)
             worldsCountSubLabel.text = worlds.Count > 0
-                ? $"{worlds.Count} dunia tersimpan  •  Klik kartu untuk bermain"
-                : "Belum ada dunia — buat dunia pertamamu!";
+                ? $"{worlds.Count} dunia di {locShort}  •  Klik untuk main"
+                : $"0 dunia di {locShort}  •  Buat baru atau salin";
+
+        if (worlds.Count == 0)
+        {
+            BuildEmptyStorageHelperCard(worldsGridParent);
+            return;
+        }
 
         for (int i = 0; i < worlds.Count; i++)
         {
             BuildWorldCard(worldsGridParent, worlds[i]);
+        }
+    }
+
+    void BuildEmptyStorageHelperCard(Transform parent)
+    {
+        var loc = EldaraLocalStorage.Location;
+        var otherLoc = loc == EldaraStorageLocation.DeviceExternal
+            ? EldaraStorageLocation.AppInternal
+            : EldaraStorageLocation.DeviceExternal;
+        int otherCount = EldaraLocalStorage.CountWorldsInLocation(otherLoc);
+
+        var cardSprite = EldaraItemIconFactory.GetRoundedPanelSprite(20, false, true, new Color(1f, 1f, 1f, 0.14f));
+        var cardImg = MakeImage("EmptyStorageCard", parent, ColCardBg, cardSprite, Image.Type.Sliced);
+
+        var vlg = cardImg.gameObject.AddComponent<VerticalLayoutGroup>();
+        vlg.padding = new RectOffset(24, 24, 28, 24);
+        vlg.spacing = 12f;
+        vlg.childAlignment = TextAnchor.MiddleCenter;
+        vlg.childControlWidth = true;
+        vlg.childControlHeight = true;
+        vlg.childForceExpandWidth = true;
+        vlg.childForceExpandHeight = false;
+
+        var title = MakeTMP("Title", cardImg.transform,
+            $"Belum ada dunia di {EldaraLocalStorage.GetShortDisplayName(loc)}",
+            19.5f, ColAccentGold, FontStyles.Bold, TextAlignmentOptions.Center);
+        title.textWrappingMode = TextWrappingModes.Normal;
+        AddFixedHeight(title.gameObject, 52f);
+
+        string descStr = otherCount > 0
+            ? $"Terdapat {otherCount} dunia di {EldaraLocalStorage.GetShortDisplayName(otherLoc)}. Salin ke lokasi ini atau buat dunia baru."
+            : "Klik '+ Buat dunia baru' di kanan atas untuk memulai petualangan di lokasi penyimpanan ini.";
+        var desc = MakeTMP("Desc", cardImg.transform, descStr, 15f, ColTextSecondary, FontStyles.Normal, TextAlignmentOptions.Center);
+        desc.textWrappingMode = TextWrappingModes.Normal;
+        AddFixedHeight(desc.gameObject, 74f);
+
+        var btnRow = new GameObject("BtnRow", typeof(RectTransform));
+        btnRow.transform.SetParent(cardImg.transform, false);
+        AddFixedHeight(btnRow, 48f);
+
+        if (otherCount > 0)
+        {
+            var copyBtn = MakeRoundedPillButton("CopyFromOtherBtn", btnRow.transform,
+                $"Salin {otherCount} Dunia ke Sini", ColAccentGreen, Color.white, 16f, () =>
+                {
+                    EldaraLocalStorage.CopyWorldsBetween(otherLoc, loc, out _, out string msg);
+                    RebuildWorldCards();
+                    ShowInlineToast(msg);
+                });
+            Center(copyBtn.GetComponent<RectTransform>(), new Vector2(260f, 44f), Vector2.zero);
+        }
+        else
+        {
+            var newBtn = MakeRoundedPillButton("CreateFirstBtn", btnRow.transform,
+                "+  Buat Dunia Baru", ColAccentGreen, Color.white, 16f, () => OpenCreateOrEdit(null, isNew: true));
+            Center(newBtn.GetComponent<RectTransform>(), new Vector2(230f, 44f), Vector2.zero);
         }
     }
 
@@ -743,7 +800,7 @@ public class EldaraWorldHubUI : MonoBehaviour
         Stretch(modeTxt.rectTransform, 8f, 0f);
         modeTxt.raycastTarget = false;
 
-        bool hasSavedProgress = EldaraWorldStore.HasSaveFile(world.id) || world.hasCloudSave;
+        bool hasSavedProgress = EldaraWorldStore.HasSaveFile(world.id);
 
         // Label kecil "▶ Lanjut" / "▶ Mulai" di pojok kanan atas thumbnail
         Color playBadgeCol = hasSavedProgress

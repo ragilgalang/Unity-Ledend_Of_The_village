@@ -17,7 +17,8 @@ public class EldaraSettingsPanelUI : MonoBehaviour
         Controls,
         Video,
         Hud,
-        Audio
+        Audio,
+        Storage
     }
 
     // Palet modern kontras lembut (Header terang + Sidebar gelap + Kartu membulat elegan)
@@ -183,6 +184,14 @@ public class EldaraSettingsPanelUI : MonoBehaviour
     PillToggleCtrl showPlayerNamesToggle;
     PillToggleCtrl showAutosaveIconToggle;
 
+    // Kontrol Penyimpanan Lokal (Internal Game vs Internal HP / Laptop ala Minecraft)
+    SegmentedSelectorCtrl storageLocationSelector;
+    TextMeshProUGUI storageStatusTitleText;
+    TextMeshProUGUI storageStatusDetailText;
+    TextMeshProUGUI storageCopyBtnText;
+    TextMeshProUGUI storageOpenFolderBtnText;
+    string lastStorageFeedbackMsg;
+
     /// <summary>Membuat panel Pengaturan modern di bawah parent Canvas dan mengembalikan komponennya.</summary>
     public static EldaraSettingsPanelUI Create(Transform parent, Action onClose)
     {
@@ -200,6 +209,7 @@ public class EldaraSettingsPanelUI : MonoBehaviour
     void OnDisable()
     {
         CancelListening();
+        lastStorageFeedbackMsg = null;
     }
 
     void Update()
@@ -297,7 +307,60 @@ public class EldaraSettingsPanelUI : MonoBehaviour
         showPlayerNamesToggle?.SetWithoutNotify(EldaraVideoSettings.ShowPlayerNames, instantToggles);
         showAutosaveIconToggle?.SetWithoutNotify(EldaraVideoSettings.ShowAutosaveIcon, instantToggles);
 
+        RefreshStorageControls();
         RefreshKeybindLabels();
+    }
+
+    void RefreshStorageControls()
+    {
+        var loc = EldaraLocalStorage.Location;
+
+        storageLocationSelector?.SetSelectedWithoutNotify((int)loc);
+
+        int appCount = EldaraLocalStorage.CountWorldsInLocation(EldaraStorageLocation.AppInternal);
+        int extCount = EldaraLocalStorage.CountWorldsInLocation(EldaraStorageLocation.DeviceExternal);
+        string activePath = EldaraLocalStorage.GetActiveSaveDirectory();
+        bool canSwitch = EldaraLocalStorage.CanChangeLocationNow;
+
+        if (storageStatusTitleText != null)
+        {
+            storageStatusTitleText.text = loc == EldaraStorageLocation.DeviceExternal
+                ? "Aktif: Internal HP / Laptop (Aman saat game dihapus)"
+                : "Aktif: Internal Game (Ikut hilang jika game dihapus)";
+            storageStatusTitleText.color = loc == EldaraStorageLocation.DeviceExternal
+                ? new Color(0.56f, 0.96f, 0.68f, 1f)
+                : ColAccentGold;
+        }
+
+        if (storageStatusDetailText != null)
+        {
+            string lockNote = canSwitch
+                ? ""
+                : "\n<color=#FFD275>• Kembali ke Menu Utama untuk mengubah lokasi penyimpanan.</color>";
+            string feedbackLine = string.IsNullOrEmpty(lastStorageFeedbackMsg)
+                ? ""
+                : $"\n<color=#8AE8FF>• {lastStorageFeedbackMsg}</color>";
+            storageStatusDetailText.text =
+                $"Folder aktif: {activePath}\n" +
+                $"Terdeteksi: {appCount} dunia di Internal Game  •  {extCount} dunia di Internal HP / Laptop" +
+                lockNote + feedbackLine;
+        }
+
+        if (storageCopyBtnText != null)
+        {
+            storageCopyBtnText.text = loc == EldaraStorageLocation.DeviceExternal
+                ? "Salin ke Internal Game"
+                : "Salin ke HP / Laptop";
+        }
+
+        if (storageOpenFolderBtnText != null)
+        {
+#if UNITY_ANDROID || UNITY_IOS
+            storageOpenFolderBtnText.text = "Lihat Jalur";
+#else
+            storageOpenFolderBtnText.text = "Buka Folder";
+#endif
+        }
     }
 
     void BuildLayout()
@@ -439,6 +502,10 @@ public class EldaraSettingsPanelUI : MonoBehaviour
         AddSidebarSpacer(sidebar.transform, 10f);
         AddSidebarGroupHeader(sidebar.transform, "SUARA");
         AddSidebarTab(sidebar.transform, Category.Audio, "Audio", "audio", new Color(0.56f, 0.36f, 0.88f, 1f));
+
+        AddSidebarSpacer(sidebar.transform, 10f);
+        AddSidebarGroupHeader(sidebar.transform, "PENYIMPANAN");
+        AddSidebarTab(sidebar.transform, Category.Storage, "Penyimpanan", "storage", new Color(0.16f, 0.62f, 0.56f, 1f));
 
         // Petunjuk singkat di bagian bawah sidebar
         var spacer = new GameObject("FlexSpacer", typeof(RectTransform), typeof(LayoutElement));
@@ -948,9 +1015,96 @@ public class EldaraSettingsPanelUI : MonoBehaviour
             });
 
         // ═══════════════════════════════════════════════════════════════════
-        //  5. ATUR ULANG KE DEFAULT (muncul di semua tab, mereset kategori aktif)
+        //  5. PENYIMPANAN LOKAL (ALA MINECRAFT: INTERNAL GAME vs HP / LAPTOP)
+        // ═══════════════════════════════════════════════════════════════════
+        AddSectionHeading(Category.Storage, "PENYIMPANAN & DATA DUNIA");
+
+        storageLocationSelector = AddSegmentedRow(
+            Category.Storage,
+            "Lokasi Penyimpanan File",
+            "Internal Game ikut terhapus jika game dihapus. Internal HP / Laptop tetap aman meski game dihapus.",
+            new[] { "Internal Game", "Internal HP / Laptop" },
+            396f,
+            idx =>
+            {
+                var targetLoc = idx == 1
+                    ? EldaraStorageLocation.DeviceExternal
+                    : EldaraStorageLocation.AppInternal;
+                EldaraLocalStorage.TrySetLocation(targetLoc, out string msg);
+                lastStorageFeedbackMsg = msg;
+                RefreshStorageControls();
+            });
+
+        // Kartu informasi live lokasi folder aktif + jumlah dunia di kedua lokasi
+        AddStorageInfoCard();
+
+        storageCopyBtnText = AddActionButtonRow(
+            Category.Storage,
+            "Salin Cadangan Dunia ke Lokasi Lain",
+            "Salin seluruh profil dunia & progres tersimpan dari lokasi aktif ke lokasi penyimpanan satunya.",
+            "Salin ke HP / Laptop",
+            220f,
+            () =>
+            {
+                var src = EldaraLocalStorage.Location;
+                var dst = src == EldaraStorageLocation.DeviceExternal
+                    ? EldaraStorageLocation.AppInternal
+                    : EldaraStorageLocation.DeviceExternal;
+                EldaraLocalStorage.CopyWorldsBetween(src, dst, out _, out string msg);
+                lastStorageFeedbackMsg = msg;
+                RefreshStorageControls();
+            },
+            onlyWhenCategoryDirect: true);
+
+        storageOpenFolderBtnText = AddActionButtonRow(
+            Category.Storage,
+            "Folder Penyimpanan Lokal Aktif",
+            "Buka folder lokasi file JSON save dunia aktif di perangkat (Explorer / Finder di Laptop/PC).",
+            "Buka Folder",
+            176f,
+            () =>
+            {
+                EldaraLocalStorage.OpenActiveFolderInExplorer(out string msg);
+                lastStorageFeedbackMsg = msg;
+                RefreshStorageControls();
+            },
+            onlyWhenCategoryDirect: true);
+
+        // ═══════════════════════════════════════════════════════════════════
+        //  6. ATUR ULANG KE DEFAULT (muncul di semua tab, mereset kategori aktif)
         // ═══════════════════════════════════════════════════════════════════
         AddResetRow();
+    }
+
+    void AddStorageInfoCard()
+    {
+        var cardSprite = EldaraItemIconFactory.GetRoundedPanelSprite(16, withTopGloss: false, withBorder: true, borderCol: ColCardBorder);
+        var card = MakeImage("Row_StorageInfo", contentRt, new Color(0.16f, 0.175f, 0.22f, 1f), cardSprite, Image.Type.Sliced);
+        card.gameObject.AddComponent<LayoutElement>().preferredHeight = 148f;
+
+        var vlg = card.gameObject.AddComponent<VerticalLayoutGroup>();
+        vlg.padding = new RectOffset(24, 24, 16, 16);
+        vlg.spacing = 6f;
+        vlg.childControlWidth = true;
+        vlg.childControlHeight = true;
+        vlg.childForceExpandWidth = true;
+        vlg.childForceExpandHeight = false;
+
+        storageStatusTitleText = MakeTMP("StorageTitle", card.transform,
+            "Aktif: Internal Game", 17.5f, ColAccentGold, FontStyles.Bold, TextAlignmentOptions.MidlineLeft, useShadow: false);
+        storageStatusTitleText.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
+
+        storageStatusDetailText = MakeTMP("StorageDetail", card.transform,
+            "", 14f, ColTextSecondary, FontStyles.Normal, TextAlignmentOptions.TopLeft, useShadow: false);
+        storageStatusDetailText.textWrappingMode = TextWrappingModes.Normal;
+        storageStatusDetailText.gameObject.AddComponent<LayoutElement>().preferredHeight = 84f;
+
+        categorizedItems.Add(new CategorizedItem
+        {
+            category = Category.Storage,
+            go = card.gameObject,
+            isHeader = false
+        });
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1524,6 +1678,12 @@ public class EldaraSettingsPanelUI : MonoBehaviour
         {
             AudioListener.volume = 1f;
             PlayerPrefs.SetFloat("eldara_volume", 1f);
+        }
+
+        if (activeCategory == Category.Storage && EldaraLocalStorage.CanChangeLocationNow)
+        {
+            EldaraLocalStorage.TrySetLocation(EldaraStorageLocation.AppInternal, out string msg);
+            lastStorageFeedbackMsg = msg;
         }
 
         PlayerPrefs.Save();

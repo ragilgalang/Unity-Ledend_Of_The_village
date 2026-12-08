@@ -59,12 +59,7 @@ public class WeatherSystem : MonoBehaviour
 
     void Update()
     {
-        if (EldaraWorldStore.WeatherCyclePaused)
-        {
-            if (currentWeather != WeatherType.Clear)
-                currentWeather = WeatherType.Clear;
-        }
-        else
+        if (!EldaraWorldStore.WeatherCyclePaused)
         {
             weatherTimer += Time.deltaTime;
             if (weatherTimer >= nextChangeDuration)

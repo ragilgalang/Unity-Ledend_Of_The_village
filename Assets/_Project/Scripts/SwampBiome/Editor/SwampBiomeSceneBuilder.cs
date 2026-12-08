@@ -22,15 +22,9 @@ public static class SwampBiomeSceneBuilder
     [InitializeOnLoadMethod]
     static void AutoRegisterBuildScene()
     {
-        RegisterSceneInBuildSettings(ScenePath);
-        EditorApplication.delayCall += () =>
-        {
-            if (!File.Exists(ScenePath) && !EditorApplication.isPlayingOrWillChangePlaymode)
-            {
-                BuildScene(false);
-                Debug.Log("[SwampBiomeSceneBuilder] Scene SwampBiome otomatis dibuat dan tersimpan di " + ScenePath);
-            }
-        };
+        if (File.Exists(ScenePath))
+            RegisterSceneInBuildSettings(ScenePath);
+        // Jangan pernah auto-build scene SwampBiome 188MB secara diam-diam saat reload Editor.
     }
 
     [MenuItem("Eldara/Rebuild Swamp Biome (Ukuran Luas 200m Baru)", priority = 1)]

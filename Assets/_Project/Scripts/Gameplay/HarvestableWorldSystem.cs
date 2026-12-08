@@ -110,9 +110,9 @@ public class HarvestableWorldSystem : MonoBehaviour
         if (player == null) player = FindFirstObjectByType<PlayerController>();
         if (player == null || player.inputLocked) { ResetHarvestProgress(); return; }
 
-        // Jika pemain memegang Busur Pemburu, tombol mouse difokuskan untuk memanah
+        // Jika pemain memegang Busur / Crossbow, tombol mouse difokuskan untuk memanah
         string heldId = HotbarHUD.Instance != null ? HotbarHUD.Instance.SelectedItemId : null;
-        if (heldId == "bow_hunter")
+        if (EldaraMinecraftCatalog.IsRangedBow(heldId))
         {
             ResetHarvestProgress();
             return;
@@ -323,7 +323,7 @@ public class HarvestableWorldSystem : MonoBehaviour
             }
 
             if (n.StartsWith("boulder") || n.Contains("naturalboulder") || n.Contains("ore") ||
-                n.Contains("bijih") || n.Contains("hoodoo") ||
+                n.Contains("bijih") || n.Contains("hoodoo") || n.Contains("icespike") || n.Contains("crystal") ||
                 (n.Contains("rock") && !n.Contains("trim") && !n.Contains("curb")))
             {
                 // Jika Boulder_0 adalah anak dari NaturalBoulderCluster, tambang langsung batu individunya agar terasa realistis!
@@ -368,13 +368,14 @@ public class HarvestableWorldSystem : MonoBehaviour
         switch (kind)
         {
             case HarvestKind.Tree:
-                if (heldId == "axe_iron") return 1.05f;
-                return 3.0f;
+                return EldaraMinecraftCatalog.IsAxe(heldId)
+                    ? EldaraMinecraftCatalog.GetAxeChopDuration(heldId)
+                    : 3.0f;
 
             case HarvestKind.Rock:
-                if (heldId == "pickaxe_crystal") return 0.78f;
-                if (heldId == "pickaxe_iron")    return 1.15f;
-                return 3.4f;
+                return EldaraMinecraftCatalog.IsPickaxe(heldId)
+                    ? EldaraMinecraftCatalog.GetPickaxeMineDuration(heldId)
+                    : 3.4f;
 
             case HarvestKind.Bush:
                 return 0.32f;
@@ -418,14 +419,14 @@ public class HarvestableWorldSystem : MonoBehaviour
         switch (kind)
         {
             case HarvestKind.Tree:
-                return heldId == "axe_iron"
+                return EldaraMinecraftCatalog.IsAxe(heldId)
                     ? "[Tahan Klik Kiri] Tebang dengan Kapak (Cepat!)"
                     : "[Tahan Klik Kiri] Tebang Pohon (Pakai Kapak 3x lebih cepat)";
 
             case HarvestKind.Rock:
-                return (heldId == "pickaxe_iron" || heldId == "pickaxe_crystal")
-                    ? "[Tahan Klik Kiri] Tambang Batu & Bijih Besi"
-                    : "[Tahan Klik Kiri] Pecahkan Batu (Pakai Beliung untuk Bijih Besi & Emas)";
+                return EldaraMinecraftCatalog.IsPickaxe(heldId)
+                    ? "[Tahan Klik Kiri] Tambang Batu, Tembaga & Bijih Besi"
+                    : "[Tahan Klik Kiri] Pecahkan Batu (Pakai Beliung untuk Bijih Tembaga, Besi & Emas)";
 
             case HarvestKind.Bush:
                 return "[Klik Kiri] Cari Benih Gandum & Daun Obat";
@@ -502,11 +503,10 @@ public class HarvestableWorldSystem : MonoBehaviour
             bool isOakTree = species == PlantedSapling.TreeSpecies.Oak || species == PlantedSapling.TreeSpecies.AutumnOak;
             bool gotApple  = isOakTree && Random.value < 0.10f;
 
-            if (heldId == "axe_iron" && Inventory.Instance != null)
-                Inventory.Instance.DamageDurability("axe_iron", 0.015f);
+            if (EldaraMinecraftCatalog.IsAxe(heldId) && Inventory.Instance != null)
+                Inventory.Instance.DamageDurability(heldId, 0.015f);
 
             if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.55f);
-            HotbarHUD.AddExperience(15f);
 
             EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.TreeFall, 0.78f);
             EldaraGameplayFx.SpawnBurst(hitPt + Vector3.up * 0.8f,
@@ -517,14 +517,16 @@ public class HarvestableWorldSystem : MonoBehaviour
         }
         else if (kind == HarvestKind.Rock)
         {
-            bool hasPick = heldId == "pickaxe_iron" || heldId == "pickaxe_crystal";
-            bool crystalPick = heldId == "pickaxe_crystal";
+            bool hasPick = EldaraMinecraftCatalog.IsPickaxe(heldId);
+            int pickTier = EldaraMinecraftCatalog.GetTierRank(heldId);
+            bool crystalPick = pickTier >= 6;
             var caveOrePickup = target.GetComponentInParent<ResourcePickup>();
 
             int stoneQty = hasPick ? Random.Range(3, 5) : Random.Range(2, 4);
             int addedStone = caveOrePickup != null ? Mathf.Max(1, stoneQty - 1) : stoneQty;
-            int ironQty  = hasPick && Random.value < (crystalPick ? 0.75f : 0.55f) ? Random.Range(1, 3) : 0;
-            int goldQty  = hasPick && Random.value < (crystalPick ? 0.30f : 0.18f) ? 1 : 0;
+            int copperQty = hasPick && Random.value < (crystalPick ? 0.65f : 0.45f) ? Random.Range(1, 3) : 0;
+            int ironQty   = hasPick && Random.value < (crystalPick ? 0.75f : 0.55f) ? Random.Range(1, 3) : 0;
+            int goldQty   = hasPick && pickTier >= 3 && Random.value < (crystalPick ? 0.30f : 0.18f) ? 1 : 0;
 
             if (Inventory.Instance != null)
             {
@@ -539,10 +541,11 @@ public class HarvestableWorldSystem : MonoBehaviour
                 else
                 {
                     Inventory.Instance.Add("stone", addedStone);
-                    if (ironQty > 0) Inventory.Instance.Add("iron_ore", ironQty);
-                    if (goldQty > 0) Inventory.Instance.Add("gold_ingot", goldQty);
+                    if (copperQty > 0) Inventory.Instance.Add("copper_ore", copperQty);
+                    if (ironQty > 0)   Inventory.Instance.Add("iron_ore", ironQty);
+                    if (goldQty > 0)   Inventory.Instance.Add("gold_ore", goldQty);
                 }
-                if (hasPick) Inventory.Instance.DamageDurability(heldId, 0.016f);
+                if (hasPick) Inventory.Instance.DamageDurability(heldId, crystalPick ? 0.010f : 0.016f);
             }
             if (QuestManager.Instance != null)
             {
@@ -550,7 +553,6 @@ public class HarvestableWorldSystem : MonoBehaviour
                 if (caveOrePickup == null && ironQty > 0) QuestManager.Instance.Report(QuestObjective.Type.Collect, "iron_ore", ironQty);
             }
             if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.60f);
-            HotbarHUD.AddExperience(hasPick ? 18f : 10f);
 
             EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.RockBreak, 0.76f);
             EldaraGameplayFx.SpawnBurst(hitPt,
@@ -569,7 +571,6 @@ public class HarvestableWorldSystem : MonoBehaviour
                 if (gotHerb) Inventory.Instance.Add("rare_herb", 1);
             }
             if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.20f);
-            HotbarHUD.AddExperience(6f);
 
             EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.CropHarvest, 0.65f);
             EldaraGameplayFx.SpawnBurst(hitPt,

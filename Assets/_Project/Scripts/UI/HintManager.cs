@@ -27,7 +27,7 @@ public class HintManager : MonoBehaviour
             DayNightCycle.Instance.OnPhaseChanged += p =>
             {
                 if (p == TimePhase.Dusk)  Show("dusk",  "Senja tiba. Kembali ke desa dan siapkan pertahanan!");
-                if (p == TimePhase.Night) Show("night", "Malam hari: goblin dan serigala turun. Klik kiri untuk menyerang.");
+                if (p == TimePhase.Night) Show("night", "Malam hari: goblin mulai bermunculan. Klik kiri untuk menyerang.");
                 if (p == TimePhase.Dawn)  Show("dawn",  "Fajar. Gunakan siang untuk membangun (B) dan menyelesaikan quest.");
             };
         }

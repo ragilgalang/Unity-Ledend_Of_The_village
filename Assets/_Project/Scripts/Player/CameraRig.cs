@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 public enum CameraMode { FirstPerson, ThirdBack, ThirdFront }
@@ -85,16 +86,21 @@ public class CameraRig : MonoBehaviour
 
     void Update()
     {
-        if (!EldaraSettingsPanelUI.IsRebindingKey && Time.timeScale > 0.001f &&
+        if (!EldaraSettingsPanelUI.IsRebindingKey && !EldaraCommandConsoleUI.IsAnyOpen && Time.timeScale > 0.001f &&
             EldaraInputBindings.WasPressedThisFrame(ControlAction.TogglePerspective))
         {
             CycleMode();
         }
 
-        // Kunci kursor saat pemain mengklik layar game jika kursor belum terkunci (hanya jika gameplay aktif, bukan pause/dialog)
+        // Kunci kursor saat pemain mengklik layar game jika kursor belum terkunci (hanya jika gameplay aktif, bukan pause/dialog/command/tombol HUD)
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
         {
-            if (Time.timeScale > 0.001f && (DialogueManager.Instance == null || !DialogueManager.Instance.IsActive) && (InventoryUI.Instance == null || !InventoryUI.Instance.IsOpen))
+            bool pointerOnUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+            if (!pointerOnUi && Time.timeScale > 0.001f &&
+                (DialogueManager.Instance == null || !DialogueManager.Instance.IsActive) &&
+                (InventoryUI.Instance == null || !InventoryUI.Instance.IsOpen) &&
+                (EldaraCraftingUI.Instance == null || !EldaraCraftingUI.Instance.IsOpen) &&
+                !EldaraCommandConsoleUI.IsAnyOpen)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;

@@ -228,6 +228,42 @@ public class EldaraWorldDrop : MonoBehaviour
                 break;
             }
 
+            case "egg":
+                Prim(PrimitiveType.Sphere, visualRoot, Vector3.zero, Vector3.zero, new Vector3(0.18f, 0.24f, 0.18f),
+                    EldaraGameplayFx.CreateLitMaterial(new Color(0.95f, 0.89f, 0.78f), 0.55f));
+                break;
+
+            case "wool":
+            {
+                var woolMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.95f, 0.93f, 0.88f), 0.12f);
+                Prim(PrimitiveType.Sphere, visualRoot, Vector3.zero, Vector3.zero, new Vector3(0.24f, 0.20f, 0.24f), woolMat);
+                Prim(PrimitiveType.Sphere, visualRoot, new Vector3( 0.08f, 0.06f,  0.04f), Vector3.zero, Vector3.one * 0.14f, woolMat);
+                Prim(PrimitiveType.Sphere, visualRoot, new Vector3(-0.08f, 0.05f, -0.05f), Vector3.zero, Vector3.one * 0.13f, woolMat);
+                break;
+            }
+
+            case "feather":
+                Prim(PrimitiveType.Capsule, visualRoot, Vector3.zero, new Vector3(0f, 0f, 45f), new Vector3(0.06f, 0.18f, 0.03f),
+                    EldaraGameplayFx.CreateLitMaterial(new Color(0.96f, 0.95f, 0.92f), 0.25f));
+                break;
+
+            case "raw_beef":
+            case "raw_mutton":
+            case "raw_porkchop":
+            case "raw_chicken":
+            case "cooked_beef":
+            case "cooked_mutton":
+            case "cooked_porkchop":
+            case "cooked_chicken":
+            case "leather":
+            {
+                var meatDef = ItemDatabase.Get(itemId);
+                Color mc = meatDef != null ? meatDef.iconColor : new Color(0.84f, 0.26f, 0.26f);
+                Prim(PrimitiveType.Sphere, visualRoot, Vector3.zero, new Vector3(0f, 20f, 12f), new Vector3(0.26f, 0.11f, 0.20f),
+                    EldaraGameplayFx.CreateLitMaterial(mc, 0.30f));
+                break;
+            }
+
             default:
                 var def = ItemDatabase.Get(itemId);
                 Color c = def != null ? def.iconColor : Color.white;

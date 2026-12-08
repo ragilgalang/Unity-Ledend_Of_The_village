@@ -214,7 +214,10 @@ public class GoblinAI : MonoBehaviour, IDamageable
     void Die()
     {
         Current = State.Dead;
-        agent.enabled = false;
+        if (agent != null) agent.enabled = false;
+        HotbarHUD.AddExperience(20f);
+        EldaraGameplayFx.SpawnBurst(transform.position + Vector3.up * 0.8f,
+            new Color(0.45f, 1.00f, 0.38f), new Color(0.95f, 0.96f, 0.45f), 12, 2.5f, 0.08f, 0.6f);
         Destroy(gameObject, 8f);
     }
 

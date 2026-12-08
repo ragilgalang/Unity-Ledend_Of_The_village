@@ -92,8 +92,8 @@ public class AnimalController : Interactable
 
     void Awake()
     {
-        // Kucing tetap dinonaktifkan kecuali diaktifkan kembali
-        if (animalType == AnimalType.Cat)
+        // Kucing dan Serigala dinonaktifkan dari dunia permainan
+        if (animalType == AnimalType.Cat || animalType == AnimalType.Wolf)
         {
             Destroy(gameObject);
             return;

@@ -4,8 +4,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 /// <summary>
-/// Dinding batas tak terlihat di tepi peta 1000 x 1000 m (Ground = ±500 m).
-/// Menggantikan "pohon pembatas" hijau-kuning di ±490 m pada SetupMegaExpansion().
+/// Dinding batas tak terlihat di tepi peta 2100 x 2100 m (Ground = ±1050 m).
+/// Menggantikan "pohon pembatas" lama.
 /// Tidak ada MeshRenderer, hanya 4 BoxCollider — nol beban render.
 /// </summary>
 public static partial class SceneSetupTool
@@ -13,11 +13,11 @@ public static partial class SceneSetupTool
     const string OuterBoundaryName = "--- MAP BOUNDARY (OUTER) ---";
 
     /// <summary>
-    /// half = jarak sisi DALAM dinding dari pusat peta (495 m = 5 m sebelum tepi Ground).
-    /// height = tinggi dinding (60 m, tidak bisa dilompati).
+    /// half = jarak sisi DALAM dinding dari pusat peta (1040 m = 10 m sebelum tepi terrain).
+    /// height = tinggi dinding (120 m, tidak bisa dilompati).
     /// </summary>
-    static GameObject BuildMapBoundaryWalls(Transform parent = null, float half = 495f,
-                                            float height = 60f, float thickness = 4f)
+    static GameObject BuildMapBoundaryWalls(Transform parent = null, float half = 890f,
+                                            float height = 120f, float thickness = 6f)
     {
         var old = GameObject.Find(OuterBoundaryName);
         while (old != null) { Object.DestroyImmediate(old); old = GameObject.Find(OuterBoundaryName); }
@@ -84,11 +84,11 @@ public static partial class SceneSetupTool
 
         BuildMapBoundaryWalls(mega ? mega.transform : null);
         EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
-        Debug.Log($"[Eldara] {removed} pohon pembatas dihapus, dinding tak terlihat dipasang di ±495 m.");
+        Debug.Log($"[Eldara] {removed} pohon pembatas dihapus, dinding tak terlihat dipasang di ±1040 m.");
 
         if (!Application.isBatchMode)
             EditorUtility.DisplayDialog("Selesai",
-                $"{removed} pohon pembatas dihapus.\nDinding tak terlihat terpasang di tepi peta (±495 m).", "OK");
+                $"{removed} pohon pembatas dihapus.\nDinding tak terlihat terpasang di tepi peta (±1040 m).", "OK");
     }
 }
 #endif

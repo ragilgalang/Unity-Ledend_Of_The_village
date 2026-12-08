@@ -294,8 +294,6 @@ public class HotbarHUD : MonoBehaviour
         {
             boundInventory = Inventory.Instance;
             boundInventory.OnChanged += RefreshSlotsFromInventory;
-            boundInventory.OnItemAdded += HandleItemAddedXp;
-            boundInventory.OnItemUsed += HandleItemUsedXp;
         }
     }
 
@@ -304,20 +302,8 @@ public class HotbarHUD : MonoBehaviour
         if (boundInventory != null)
         {
             boundInventory.OnChanged -= RefreshSlotsFromInventory;
-            boundInventory.OnItemAdded -= HandleItemAddedXp;
-            boundInventory.OnItemUsed -= HandleItemUsedXp;
             boundInventory = null;
         }
-    }
-
-    private void HandleItemAddedXp(string id, int qty)
-    {
-        AddExperience(Mathf.Clamp(qty * 6f, 6f, 24f));
-    }
-
-    private void HandleItemUsedXp(string id, int qty)
-    {
-        AddExperience(5f);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -696,12 +682,13 @@ public class HotbarHUD : MonoBehaviour
         if (playerHealth == null) BindPlayerHealth();
         if (playerHunger == null) BindPlayerHunger();
 
-        // Sembunyikan Hotbar dengan mulus saat Dialog, Pause Menu, Tas, atau Kerajinan terbuka
+        // Sembunyikan Hotbar dengan mulus saat Dialog, Pause Menu, Tas, Kerajinan, atau Konsol Command terbuka
         bool hiddenByOverlay =
             (DialogueManager.Instance != null && DialogueManager.Instance.IsActive) ||
             (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) ||
             (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
-            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen);
+            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen) ||
+            EldaraCommandConsoleUI.IsAnyOpen;
 
         if (rootGroup != null)
         {

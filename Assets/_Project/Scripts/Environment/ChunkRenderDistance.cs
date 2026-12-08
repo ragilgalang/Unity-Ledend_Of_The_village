@@ -51,9 +51,30 @@ public class ChunkRenderDistance : MonoBehaviour
     // Daftar semua chunk grid terdaftar: koordinat -> daftar GameObject chunk (bisa dari rumput, pohon hutan, dll.)
     readonly Dictionary<Vector2Int, List<GameObject>> registeredChunks = new Dictionary<Vector2Int, List<GameObject>>();
 
+    struct TerrainChunkTarget
+    {
+        public MeshRenderer renderer;
+        public Vector2 centerXZ;
+        public float halfDiagonal;
+    }
+
+    struct LakeTarget
+    {
+        public GameObject lakeObject;
+        public Vector2 centerXZ;
+        public float radius;
+    }
+
+    readonly List<TerrainChunkTarget> terrainChunkTargets = new List<TerrainChunkTarget>();
+    readonly List<LakeTarget> naturalLakeTargets = new List<LakeTarget>();
+
     void OnEnable()
     {
         Instance = this;
+#if UNITY_EDITOR
+        // Jangan scan ribuan objek & chunk saat Edit Mode domain reload (Update() juga tidak aktif di Edit Mode)
+        if (!Application.isPlaying) return;
+#endif
         if (Application.isPlaying && PlayerPrefs.HasKey("eldara_chunk_distance"))
         {
             renderDistance = Mathf.Clamp(PlayerPrefs.GetInt("eldara_chunk_distance", renderDistance), 2, 12);
@@ -104,15 +125,24 @@ public class ChunkRenderDistance : MonoBehaviour
 
         if (syncFogDistance && RenderSettings.fog)
         {
-            // Jaga jarak pandang kabut tetap luas (minimal 380m) agar bukit & pegunungan megah di sekeliling desa
-            // selalu terlihat jelas walaupun Jarak Render Chunk rumput/pohon disetel 2 Chunk (50m) untuk hemat FPS!
-            float chunkDist = renderDistance * chunkSize;
-            float fogEnd = Mathf.Max(420f, chunkDist * 2.5f);
-            float fogStart = Mathf.Max(110f, fogEnd * 0.35f);
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = fogStart;
-            RenderSettings.fogEndDistance = fogEnd;
+            ApplyFogDistance();
         }
+    }
+
+    float ComputeEffectiveFogEnd()
+    {
+        float chunkDist = renderDistance * chunkSize;
+        return Mathf.Max(420f, chunkDist * 2.5f);
+    }
+
+    void ApplyFogDistance()
+    {
+        if (!syncFogDistance || !RenderSettings.fog) return;
+        float fogEnd = ComputeEffectiveFogEnd();
+        float fogStart = Mathf.Max(110f, fogEnd * 0.35f);
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogStartDistance = fogStart;
+        RenderSettings.fogEndDistance = fogEnd;
     }
 
     /// <summary>
@@ -122,6 +152,46 @@ public class ChunkRenderDistance : MonoBehaviour
     public void AutoDiscoverChunks()
     {
         registeredChunks.Clear();
+        terrainChunkTargets.Clear();
+        naturalLakeTargets.Clear();
+
+        // 0. Daftarkan seluruh chunk mesh terrain 150m (--- MINECRAFT SMOOTH TERRAIN ---) & danau alami (--- MINECRAFT NATURAL LAKES ---)
+        var terrainRoot = GameObject.Find(Eldara.SmoothMinecraftWorldGenerator.TerrainRootName);
+        if (terrainRoot != null)
+        {
+            for (int i = 0; i < terrainRoot.transform.childCount; i++)
+            {
+                var ch = terrainRoot.transform.GetChild(i);
+                var mr = ch.GetComponent<MeshRenderer>();
+                if (mr == null) continue;
+                Bounds b = mr.bounds;
+                float halfDiag = Mathf.Sqrt(b.extents.x * b.extents.x + b.extents.z * b.extents.z);
+                terrainChunkTargets.Add(new TerrainChunkTarget
+                {
+                    renderer = mr,
+                    centerXZ = new Vector2(b.center.x, b.center.z),
+                    halfDiagonal = halfDiag
+                });
+            }
+        }
+
+        var lakesRoot = GameObject.Find(Eldara.SmoothMinecraftWorldGenerator.LakesRootName);
+        if (lakesRoot != null)
+        {
+            for (int i = 0; i < lakesRoot.transform.childCount; i++)
+            {
+                var ch = lakesRoot.transform.GetChild(i);
+                var mr = ch.GetComponent<MeshRenderer>();
+                float rad = mr != null ? Mathf.Max(mr.bounds.extents.x, mr.bounds.extents.z) : 35f;
+                Vector3 p = ch.position;
+                naturalLakeTargets.Add(new LakeTarget
+                {
+                    lakeObject = ch.gameObject,
+                    centerXZ = new Vector2(p.x, p.z),
+                    radius = rad
+                });
+            }
+        }
 
         string[] containerNames = { "--- WILDERNESS ---", "--- VILLAGE SURROUNDING FOREST ---", "--- GRASS FIELDS ---", "--- MINECRAFT BIOME FLORA ---", "--- JUNGLE BIOME ---", "Jungle_Biome" };
         foreach (var cName in containerNames)
@@ -203,6 +273,11 @@ public class ChunkRenderDistance : MonoBehaviour
             looseItems.Add(ch);
         }
 
+        if (looseItems.Count == 0) return;
+
+        var rendBuf = new List<Renderer>(4);
+        var instancedMats = new HashSet<Material>();
+
         for (int i = 0; i < looseItems.Count; i++)
         {
             var item = looseItems[i];
@@ -219,23 +294,24 @@ public class ChunkRenderDistance : MonoBehaviour
 
             item.SetParent(chunkTr, true);
 
-            // Optimasi draw call & shadow cascade saat kamera menoleh kiri-kanan
-            var rends = item.GetComponentsInChildren<Renderer>(true);
-            for (int r = 0; r < rends.Length; r++)
+            // Optimasi draw call & shadow cascade tanpa alokasi array per objek
+            rendBuf.Clear();
+            item.GetComponentsInChildren(true, rendBuf);
+            bool disableShadow = isGrassContainer || item.name.Contains("Grass") || item.name.Contains("Flower");
+            for (int r = 0; r < rendBuf.Count; r++)
             {
-                var mr = rends[r];
+                var mr = rendBuf[r];
                 if (mr == null) continue;
 
-                if (isGrassContainer || item.name.Contains("Grass") || item.name.Contains("Flower"))
+                if (disableShadow && mr.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
                 {
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
 
-                var mats = mr.sharedMaterials;
-                for (int m = 0; m < mats.Length; m++)
+                var mat = mr.sharedMaterial;
+                if (mat != null && instancedMats.Add(mat) && !mat.enableInstancing)
                 {
-                    if (mats[m] != null && !mats[m].enableInstancing)
-                        mats[m].enableInstancing = true;
+                    mat.enableInstancing = true;
                 }
             }
         }
@@ -281,9 +357,16 @@ public class ChunkRenderDistance : MonoBehaviour
         });
     }
 
+    public void PruneNullZones()
+    {
+        expansionZones.RemoveAll(z => z == null || z.zoneObject == null);
+    }
+
     public void ClearRegistry()
     {
         registeredChunks.Clear();
+        terrainChunkTargets.Clear();
+        naturalLakeTargets.Clear();
         expansionZones.Clear();
         lastChunkX = int.MinValue;
         lastChunkZ = int.MinValue;
@@ -293,11 +376,14 @@ public class ChunkRenderDistance : MonoBehaviour
 
     public void UpdateAll(bool force = false)
     {
+        ApplyFogDistance();
+
         Vector3 viewerPos = GetViewerPosition();
+        Vector2 viewerXZ = new Vector2(viewerPos.x, viewerPos.z);
         int currentChunkX = Mathf.FloorToInt(viewerPos.x / chunkSize);
         int currentChunkZ = Mathf.FloorToInt(viewerPos.z / chunkSize);
 
-        // 1. Update Grid Chunks (Pohon, semak, rumput)
+        // 1. Update Grid Chunks (Pohon, semak, rumput 25m)
         var toRemove = new List<Vector2Int>();
         foreach (var kvp in registeredChunks)
         {
@@ -306,7 +392,7 @@ public class ChunkRenderDistance : MonoBehaviour
 
             int dx = Mathf.Abs(kvp.Key.x - currentChunkX);
             int dz = Mathf.Abs(kvp.Key.y - currentChunkZ);
-            bool shouldBeActive = dx <= renderDistance && dz <= renderDistance;
+            bool shouldBeActive = !Application.isPlaying || (dx <= renderDistance && dz <= renderDistance);
 
             for (int i = list.Count - 1; i >= 0; i--)
             {
@@ -319,7 +405,36 @@ public class ChunkRenderDistance : MonoBehaviour
         }
         foreach (var k in toRemove) registeredChunks.Remove(k);
 
-        // 2. Update Zona-Zona Ekspansi Besar
+        // 2. Update Culling Mesh Terrain 150m di luar jarak pandang kabut (hanya saat Play Mode; collider tetap aman)
+        float fogEnd = ComputeEffectiveFogEnd();
+        float terrainCullRadius = fogEnd + 140f;
+        for (int i = terrainChunkTargets.Count - 1; i >= 0; i--)
+        {
+            var t = terrainChunkTargets[i];
+            if (t.renderer == null) { terrainChunkTargets.RemoveAt(i); continue; }
+            bool show = !Application.isPlaying ||
+                        (Vector2.Distance(viewerXZ, t.centerXZ) - t.halfDiagonal <= terrainCullRadius);
+            if (force || t.renderer.enabled != show)
+            {
+                t.renderer.enabled = show;
+            }
+        }
+
+        // 3. Update Danau & Laguna Bioma Jauh (hemat water shader + AI ikan di luar jarak pandang)
+        float lakeCullRadius = fogEnd + 90f;
+        for (int i = naturalLakeTargets.Count - 1; i >= 0; i--)
+        {
+            var l = naturalLakeTargets[i];
+            if (l.lakeObject == null) { naturalLakeTargets.RemoveAt(i); continue; }
+            bool show = !Application.isPlaying ||
+                        (Vector2.Distance(viewerXZ, l.centerXZ) - l.radius <= lakeCullRadius);
+            if (force || l.lakeObject.activeSelf != show)
+            {
+                l.lakeObject.SetActive(show);
+            }
+        }
+
+        // 4. Update Zona-Zona Ekspansi Besar
         for (int i = expansionZones.Count - 1; i >= 0; i--)
         {
             var z = expansionZones[i];
@@ -330,7 +445,7 @@ public class ChunkRenderDistance : MonoBehaviour
             }
 
             float dist = Vector3.Distance(viewerPos, z.center);
-            bool active = dist <= z.activationRadius;
+            bool active = !Application.isPlaying || dist <= z.activationRadius;
 
             if (force || z.zoneObject.activeSelf != active)
             {

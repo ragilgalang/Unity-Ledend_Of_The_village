@@ -55,8 +55,8 @@ namespace Eldara
                      + 0.05f * Mathf.Cos(angle * 3f - 0.7f);
             }
 
-            // 1. Permukaan Air Danau Jernih di Y = 0.025m (dasar danau memakai cekungan terrain 3D sedalam -5.60m!)
-            BuildOrganicLakeDisc(riverRoot.transform, "Lake_WaterSurface", matWater, radiusX + 0.25f, radiusZ + 0.25f, 0.025f, 0.025f, LakeRadiusMul);
+            // 1. Permukaan Air Danau Jernih di Y = 0.025m (menutup penuh sampai bibir rumput pantai ld = 1.08 tanpa celah kering!)
+            BuildOrganicLakeDisc(riverRoot.transform, "Lake_WaterSurface", matWater, radiusX * EldaraLakeLayout.WaterRimLd, radiusZ * EldaraLakeLayout.WaterRimLd, 0.025f, 0.025f, LakeRadiusMul);
 
             // Batu-batu kerikil, batu besar, & rumpun rumput air melambai di dasar cekungan danau yang dalam
             var rng = new System.Random(2026);
@@ -64,54 +64,70 @@ namespace Eldara
             for (int r = 0; r < 38; r++)
             {
                 float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
-                float frac = Mathf.Sqrt((float)rng.NextDouble()) * 0.80f;
+                float frac = Mathf.Sqrt((float)rng.NextDouble()) * 0.68f;
                 float mul = LakeRadiusMul(ang) * frac;
                 float rx = Mathf.Cos(ang) * radiusX * mul;
                 float rz = Mathf.Sin(ang) * radiusZ * mul;
                 float rs = 0.42f + (float)rng.NextDouble() * 0.78f;
-                float bedY = SmoothMinecraftWorldGenerator.SampleHeight(riverCenter.x + rx, riverCenter.z + rz) - riverCenter.y;
+                float bedY = SmoothMinecraftWorldGenerator.SampleMeshSurfaceHeight(riverCenter.x + rx, riverCenter.z + rz) - riverCenter.y;
                 Material bMat = (bedY < -2.6f) ? matDeepStone : matStone;
                 Part(PrimitiveType.Sphere, "LakeBedBoulder", riverRoot.transform, bMat,
-                    new Vector3(rx, bedY + rs * 0.06f, rz), new Vector3(rs * 1.35f, rs * 0.46f, rs * 1.12f), false,
+                    new Vector3(rx, bedY - rs * 0.04f, rz), new Vector3(rs * 1.35f, rs * 0.46f, rs * 1.12f), false,
                     new Vector3(((float)rng.NextDouble() - 0.5f) * 14f, (float)rng.NextDouble() * 360f, ((float)rng.NextDouble() - 0.5f) * 14f));
             }
 
             // Rumpun tanaman air (rumput sungai / kelp organik melambai) di dasar danau dalam
             BuildDeepLakeUnderwaterFlora(riverRoot.transform, riverCenter, radiusX, radiusZ, LakeRadiusMul, rng);
 
-            // 2. Bebatuan & Alang-alang Alami Mengelilingi Garis Pantai Danau (kecuali jalur jalan Z=0)
+            // 2. Bebatuan & Alang-alang Alami Mengelilingi Garis Pantai Danau (tepat di tanah tepi ld >= 1.11 agar 100% menapak & tidak pernah melayang!)
             const int shorePts = 36;
             for (int s = 0; s < shorePts; s++)
             {
                 float ang = (s / (float)shorePts) * Mathf.PI * 2f;
                 float mul = LakeRadiusMul(ang);
-                float sx = Mathf.Cos(ang) * (radiusX + 0.55f) * mul;
-                float sz = Mathf.Sin(ang) * (radiusZ + 0.55f) * mul;
+                float dirX = Mathf.Cos(ang);
+                float dirZ = Mathf.Sin(ang);
+                float sx = dirX * radiusX * 1.115f * mul;
+                float sz = dirZ * radiusZ * 1.115f * mul;
 
-                // Kosongkan jalur jembatan jalan raya barat (Z sekitar -3.4 .. +3.4), dermaga timur, & dermaga Pondok Danau barat
-                if (Mathf.Abs(sz) < 3.4f) continue;
-                if (sx > 0f && Mathf.Abs(sz + 12f) < 3.0f) continue;
+                // Kosongkan jalur jembatan jalan raya barat (Z sekitar -3.6 .. +3.6), dermaga timur, & dermaga Pondok Danau barat
+                if (Mathf.Abs(sz) < 3.6f) continue;
+                if (sx > 0f && Mathf.Abs(sz + 12f) < 3.2f) continue;
                 if (sx < 0f && sz > -22.5f && sz < -12.5f) continue;
 
-                // Gugus batu tepi danau
+                // Gugus batu tepi danau — tanam kuat ke permukaan terrain aktual (cek sisi tepi & sisi dalam agar bebas celah)
                 if (s % 2 == 0 || rng.NextDouble() < 0.60)
                 {
-                    float bs = 0.50f + (float)rng.NextDouble() * 0.60f;
+                    float bs = 0.50f + (float)rng.NextDouble() * 0.56f;
+                    float wx = riverCenter.x + sx;
+                    float wz = riverCenter.z + sz;
+                    float groundY = SmoothMinecraftWorldGenerator.SampleMeshSurfaceHeight(wx, wz) - riverCenter.y;
+                    float innerY  = SmoothMinecraftWorldGenerator.SampleMeshSurfaceHeight(wx - dirX * (bs * 0.55f), wz - dirZ * (bs * 0.55f)) - riverCenter.y;
+                    float anchorY = Mathf.Min(groundY, innerY + 0.12f);
+                    // Jika tanah tepi kebetulan turun terlalu curam, geser sedikit lebih ke darat
+                    if (anchorY < -0.25f)
+                    {
+                        sx = dirX * radiusX * 1.15f * mul;
+                        sz = dirZ * radiusZ * 1.15f * mul;
+                        anchorY = SmoothMinecraftWorldGenerator.SampleMeshSurfaceHeight(riverCenter.x + sx, riverCenter.z + sz) - riverCenter.y;
+                    }
                     Part(PrimitiveType.Sphere, $"LakeShoreBoulder_{s}", riverRoot.transform, matStone,
-                        new Vector3(sx, -0.04f, sz), new Vector3(bs * 1.30f, bs * 0.55f, bs * 1.10f), true,
-                        new Vector3((float)rng.NextDouble() * 14f, ang * Mathf.Rad2Deg, (float)rng.NextDouble() * 14f));
+                        new Vector3(sx, anchorY - bs * 0.08f, sz), new Vector3(bs * 1.30f, bs * 0.55f, bs * 1.10f), true,
+                        new Vector3((float)rng.NextDouble() * 10f, ang * Mathf.Rad2Deg, (float)rng.NextDouble() * 10f));
                 }
 
-                // Rumpun alang-alang tepi danau
+                // Rumpun alang-alang tepi danau — menancap ke ketinggian permukaan tanah sebenarnya
                 if (rng.NextDouble() < 0.50)
                 {
                     for (int k = 0; k < 3; k++)
                     {
-                        float rx = sx + ((float)rng.NextDouble() - 0.5f) * 0.85f;
-                        float rz = sz + ((float)rng.NextDouble() - 0.5f) * 0.85f;
+                        float rx = sx + ((float)rng.NextDouble() - 0.5f) * 0.70f;
+                        float rz = sz + ((float)rng.NextDouble() - 0.5f) * 0.70f;
+                        float reedGroundY = SmoothMinecraftWorldGenerator.SampleMeshSurfaceHeight(riverCenter.x + rx, riverCenter.z + rz) - riverCenter.y;
+                        if (reedGroundY < -0.45f) continue;
                         float rh = 0.50f + (float)rng.NextDouble() * 0.42f;
                         Part(PrimitiveType.Cylinder, "LakeReed", riverRoot.transform, matReed,
-                            new Vector3(rx, rh * 0.38f, rz), new Vector3(0.055f, rh * 0.45f, 0.055f), false,
+                            new Vector3(rx, reedGroundY + rh * 0.34f, rz), new Vector3(0.055f, rh * 0.48f, 0.055f), false,
                             new Vector3(((float)rng.NextDouble() - 0.5f) * 14f, 0f, ((float)rng.NextDouble() - 0.5f) * 14f));
                     }
                 }
@@ -122,9 +138,9 @@ namespace Eldara
             BuildArchedRiverBridge(riverRoot.transform, bridgeSpanX, 4.6f, matTimber, matDeck);
 
             // 4. Dermaga Kayu Nelayan (Fishing Pier) di Tepi Timur Danau (Z = -12m)
-            float dockAngle = Mathf.Atan2(-12f / radiusZ, 1f);
-            float dockShoreX = Mathf.Cos(dockAngle) * radiusX * LakeRadiusMul(dockAngle);
-            BuildFishingDock(riverRoot.transform, new Vector3(dockShoreX - 0.3f, 0f, -12f), matTimber, matDeck);
+            // Pangkal dermaga dihitung presisi di bibir cekungan (ld = 1.07) oleh EldaraLakeLayout agar sama persis dengan titik berdiri nelayan
+            float dockShoreX = EldaraLakeLayout.EastDockLocalX();
+            BuildFishingDock(riverRoot.transform, new Vector3(dockShoreX, 0f, EldaraLakeLayout.EastDockWorldZ), matTimber, matDeck);
 
             // 5. Perahu Sampan Kayu Tertambat Rapi di Samping Dermaga
             Material matBoatWood = MakeMat("BoatWood", shader, new Color(0.64f, 0.45f, 0.26f), 0.22f);
@@ -292,7 +308,7 @@ namespace Eldara
             for (int i = 0; i < 36; i++)
             {
                 float ang  = (float)rng.NextDouble() * Mathf.PI * 2f;
-                float frac = 0.14f + Mathf.Sqrt((float)rng.NextDouble()) * 0.64f;
+                float frac = 0.14f + Mathf.Sqrt((float)rng.NextDouble()) * 0.56f;
                 float mul  = radiusMulFn(ang) * frac;
                 float kx   = Mathf.Cos(ang) * radiusX * mul;
                 float kz   = Mathf.Sin(ang) * radiusZ * mul;
@@ -300,8 +316,9 @@ namespace Eldara
                 float bedY = SmoothMinecraftWorldGenerator.SampleHeight(riverCenter.x + kx, riverCenter.z + kz) - riverCenter.y;
                 if (bedY > -1.25f) continue; // Hanya tumbuh di area cukup dalam
 
-                float availHeight = Mathf.Max(0.6f, (-bedY) - 0.55f);
-                float hScale = Mathf.Min(availHeight, 0.90f + (float)rng.NextDouble() * 1.45f);
+                float availHeight = Mathf.Max(0.6f, (-bedY) - 0.65f);
+                float deepBonus = bedY < -4.5f ? 0.85f : 0f;
+                float hScale = Mathf.Min(availHeight, 1.00f + deepBonus + (float)rng.NextDouble() * 1.85f);
                 float wScale = 0.78f + (float)rng.NextDouble() * 0.45f;
 
                 var go = new GameObject($"RiverSeagrass_{i + 1}");
@@ -484,13 +501,19 @@ namespace Eldara
             var boxW = transW.AddComponent<BoxCollider>();
             boxW.size = new Vector3(1.8f, 0.10f, widthZ);
 
-            // 5. Tiang pancang jembatan menancap penuh hingga dasar danau -5.60m (ujung atas rapi di bawah papan dek!)
+            // 5. Tiang pancang jembatan otomatis mengikuti kedalaman dasar danau baru (menancap 0.9m ke tanah dasar, ujung atas rapi di bawah dek!)
+            Vector3 lakeOrigin = parent.position;
+            float pileTopY = deckY - 0.06f;
             foreach (float px in new[] { -midLen * 0.42f, 0f, midLen * 0.42f })
             {
                 foreach (float pz in new[] { -widthZ * 0.44f, widthZ * 0.44f })
                 {
+                    float bedLocalY = SmoothMinecraftWorldGenerator.SampleHeight(lakeOrigin.x + px, lakeOrigin.z + pz) - lakeOrigin.y;
+                    float pileBottomY = Mathf.Min(bedLocalY - 0.90f, -2.5f);
+                    float halfH = (pileTopY - pileBottomY) * 0.5f;
+                    float centerY = (pileTopY + pileBottomY) * 0.5f;
                     Part(PrimitiveType.Cylinder, "BridgePiling", bridge.transform, matTimber,
-                        new Vector3(px, -2.92f, pz), new Vector3(0.30f, 3.28f, 0.30f), false);
+                        new Vector3(px, centerY, pz), new Vector3(0.30f, halfH, 0.30f), false);
                 }
             }
 
@@ -544,13 +567,19 @@ namespace Eldara
             // Papan dermaga menjorok 4.5 meter ke atas air sungai
             Part(PrimitiveType.Cube, "Dock_Platform", dock.transform, matDeck, new Vector3(-2.0f, 0.26f, 0f), new Vector3(4.6f, 0.16f, 2.8f), true);
 
-            // Tiang pancang kayu menancap penuh ke lereng dasar danau yang lebih dalam (ujung atas rapi di bawah papan dermaga!)
+            // Tiang pancang kayu otomatis menancap penuh ke lereng dasar danau baru (ujung atas rapi di bawah papan dermaga!)
+            Vector3 dockWorldBase = parent.position + localPos;
+            float dockPileTopY = 0.22f;
             foreach (float px in new[] { -0.4f, -2.2f, -4.0f })
             {
                 foreach (float pz in new[] { -1.2f, 1.2f })
                 {
+                    float bedLocalY = SmoothMinecraftWorldGenerator.SampleHeight(dockWorldBase.x + px, dockWorldBase.z + pz) - dockWorldBase.y;
+                    float pileBottomY = Mathf.Min(bedLocalY - 0.85f, -2.2f);
+                    float halfH = (dockPileTopY - pileBottomY) * 0.5f;
+                    float centerY = (dockPileTopY + pileBottomY) * 0.5f;
                     Part(PrimitiveType.Cylinder, "DockPiling", dock.transform, matTimber,
-                        new Vector3(px, -2.20f, pz), new Vector3(0.24f, 2.40f, 0.24f), false);
+                        new Vector3(px, centerY, pz), new Vector3(0.24f, halfH, 0.24f), false);
                 }
             }
 

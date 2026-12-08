@@ -633,12 +633,9 @@ public static partial class SceneSetupTool
         SpawnNPC(root, "NPC_PenjelajahRimba", jungleArrival.position + new Vector3(4.5f, -1.1f, 2f),
             Quaternion.Euler(0f, -120f, 0f), Color.white,
             "Syukurlah ada orang lain! Kuil di utara dijaga makhluk rimba yang kuat. " +
-            "Ikuti jalan batu kuno itu, tapi hati-hati dengan serigala belantara. Portal kembali ada di belakangmu.");
+            "Ikuti jalan batu kuno itu, dan tetap waspada. Portal kembali ada di belakangmu.");
 
-        // Satwa & musuh elite
-        AnimalAssetSetup.SpawnWolf(C + new Vector3(-30f, 0f, 20f),  Quaternion.Euler(0f, 60f, 0f),   root, "Serigala Belantara 1");
-        AnimalAssetSetup.SpawnWolf(C + new Vector3( 32f, 0f, 10f),  Quaternion.Euler(0f, -100f, 0f), root, "Serigala Belantara 2");
-        AnimalAssetSetup.SpawnWolf(C + new Vector3( 10f, 0f, 90f),  Quaternion.Euler(0f, 180f, 0f),  root, "Serigala Belantara 3");
+        // Musuh elite
         SpawnEnemyMarker(root, "Elite_JungleGuardian_1", templeCenter + new Vector3(-12f, 0f, -22f));
         SpawnEnemyMarker(root, "Elite_JungleGuardian_2", templeCenter + new Vector3( 12f, 0f, -22f));
         SpawnEnemyMarker(root, "Elite_JungleGuardian_3", templeCenter + new Vector3(  0f, 0f, -32f));

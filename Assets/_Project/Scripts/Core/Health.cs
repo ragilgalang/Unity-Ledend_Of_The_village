@@ -36,5 +36,13 @@ public class Health : MonoBehaviour, IDamageable
         Current = Mathf.Clamp(value, 0f, max);
         OnChanged?.Invoke(Current, max);
     }
+
+    public void ForceKill()
+    {
+        if (IsDead) return;
+        Current = 0f;
+        OnChanged?.Invoke(0f, max);
+        OnDied?.Invoke(this);
+    }
 }
 

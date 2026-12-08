@@ -203,8 +203,8 @@ public class InventoryUI : MonoBehaviour
             return;
         }
 
-        // Jangan izinkan buka inventory saat Pause Menu aktif
-        if (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused)
+        // Jangan izinkan buka inventory saat Pause Menu atau Konsol Command aktif
+        if ((PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) || EldaraCommandConsoleUI.IsAnyOpen)
         {
             if (isOpen) SetOpen(false);
             return;

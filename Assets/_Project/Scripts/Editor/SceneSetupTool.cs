@@ -124,10 +124,10 @@ public static partial class SceneSetupTool
 
         SetupWorldObjects(slavicMat);
         SetupFaunaAndAnimals();
-        // Zona ekspansi luar lama (kuil semen utara & dermaga kotak barat) dinonaktifkan agar dunia terpusat dan rapi di Desa Eldara
+        // Zona ekspansi luar lama & arena Jungle terpisah dinonaktifkan karena 5 Bioma HD (termasuk Jungle) sudah menyatu mulus di dunia utama
         // SetupExpandedWorld(slavicMat, grassTuftMat);
         // SetupMegaExpansion(slavicMat, grassTuftMat);
-        SetupJungleBiome(slavicMat, grassTuftMat);
+        // SetupJungleBiome(slavicMat, grassTuftMat);
         SetupGoblinPortal(slavicMat);
         SetupOceanPortal(slavicMat);
         SetupZoneTriggers();
@@ -2325,7 +2325,6 @@ public static partial class SceneSetupTool
 
         BuildNaturalForest(natureRoot.transform, barkMat, birchBarkMat, summerLeafMat, springLeafMat, autumnLeafMat, slavicMat, bushModels, rockModels);
         PopulateDenseVillageForest(saveScene: false);
-        BuildMapBoundaryWalls(natureRoot.transform, half: 160f, height: 60f);
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -2352,21 +2351,9 @@ public static partial class SceneSetupTool
             RealisticFlowerBuilder.FlowerColor.WhiteDaisy
         };
 
-        // 1. BORDIR RUMPUT TEBAL & BUNGA MENGIKUTI GARIS PANTAI DANAU DESA (-62, 0)
-        for (int s = 0; s < 48; s++)
-        {
-            float ang = (s / 48f) * Mathf.PI * 2f;
-            float mul = 1f + 0.08f * Mathf.Sin(ang * 2f + 0.4f) + 0.05f * Mathf.Cos(ang * 3f - 0.7f);
-            float sx = -62f + Mathf.Cos(ang) * 16.0f * mul;
-            float sz = Mathf.Sin(ang) * 35.6f * mul;
-            if (Mathf.Abs(sz) < 4.5f) continue; // celah jembatan
-            if (sx > -62f && Mathf.Abs(sz + 12f) < 3.4f) continue; // celah dermaga nelayan timur
-            if (sx < -62f && sz > -22.5f && sz < -12.5f) continue; // celah dermaga Pondok Danau barat
-
-            RealisticGrassBuilder.BuildGrassClump(new Vector3(sx, 0, sz), 12, 1.3f, grassRoot.transform, grassMat);
-            var colShore = (s % 2 == 0) ? RealisticFlowerBuilder.FlowerColor.SkyBluebell : RealisticFlowerBuilder.FlowerColor.WhiteDaisy;
-            RealisticFlowerBuilder.BuildFlowerClump(new Vector3(sx, 0, sz), 5, 1.0f, flowerRoot.transform, colShore);
-        }
+        // 1. TAMAN BUNGA & RUMPUT TEPI DANAU DESA (-62, 0): tata letak organik (tepi rumput + drift bunga berkelompok + bunga tunggal jarang)
+        //    di atas tanah datar kering (di luar bibir cekungan air), bebas jembatan, dermaga, & spot berdiri nelayan.
+        EldaraLakeShoreDecorator.Build(flowerRoot.transform, grassRoot.transform, grassMat);
 
         // 2. TAMAN BUNGA & RUMPUT MEMBINGKAI ALUN-ALUN PUSAT (R = 11.2m)
         // 4 Lengkungan bunga elegan di tiap kuadran alun-alun (menjaga 4 poros jalan utama bersih)
@@ -2727,11 +2714,12 @@ public static partial class SceneSetupTool
         SpawnVillageRooster(new Vector3(31f, 0f, 7f), 135f, "Rooster_Jago_Pengrajin", Eldara.RoosterClip.Walk);
         SpawnVillageRooster(new Vector3(4.2f, 0f, -45f), -120f, "Rooster_Jago_Gerbang", Eldara.RoosterClip.Crow);
 
-        AnimalAssetSetup.SpawnWolf(new Vector3(2f, 0f, 72f), Quaternion.Euler(0, 180f, 0), faunaRoot.transform, "Serigala Rimba Alpha");
-        AnimalAssetSetup.SpawnWolf(new Vector3(-78f, 0f, 20f), Quaternion.Euler(0, 90f, 0), faunaRoot.transform, "Serigala Rimba Barat");
-        AnimalAssetSetup.SpawnWolf(new Vector3(78f, 0f, 20f), Quaternion.Euler(0, -90f, 0), faunaRoot.transform, "Serigala Rimba Timur");
-
         AnimalAssetSetup.SpawnEagle(new Vector3(0f, 28f, 0f), faunaRoot.transform);
+
+        // Ternak tidak lagi di-bake ke file scene (hemat ~155 MB tekstur tertanam) karena EldaraLivestockSpawner
+        // otomatis memunculkan semua kawanan ternak di RAM saat Play Mode (AfterSceneLoad).
+        var oldPastures = GameObject.Find(EldaraLivestockSpawner.RootObjectName);
+        if (oldPastures != null) Object.DestroyImmediate(oldPastures);
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -2841,9 +2829,6 @@ public static partial class SceneSetupTool
                     float gz = Random.Range(158f, 215f);
                     RealisticGrassBuilder.BuildGrassClump(new Vector3(gx, 0, gz), 10, 4f, northRoot.transform, grassMat);
                 }
-
-            AnimalAssetSetup.SpawnWolf(new Vector3(-15f, 0f, 175f), Quaternion.Euler(0, 45f, 0), northRoot.transform, "Serigala Gunung Barat");
-            AnimalAssetSetup.SpawnWolf(new Vector3( 20f, 0f, 188f), Quaternion.Euler(0, -130f, 0), northRoot.transform, "Serigala Gunung Timur");
         }
 
         // ZONA SELATAN
@@ -3084,9 +3069,6 @@ public static partial class SceneSetupTool
                     if (gx > 168f && Mathf.Abs(gz) < 20f) continue;
                     RealisticGrassBuilder.BuildGrassClump(new Vector3(gx, 0, gz), 7, 3f, eastRoot.transform, grassMat);
                 }
-
-            AnimalAssetSetup.SpawnWolf(new Vector3(158f, 0f, -38f), Quaternion.Euler(0, -90f, 0), eastRoot.transform, "Serigala Tambang Utara");
-            AnimalAssetSetup.SpawnWolf(new Vector3(160f, 0f,  35f), Quaternion.Euler(0, -130f, 0), eastRoot.transform, "Serigala Tambang Selatan");
         }
 
         Vector3[] extraSpawns = {
@@ -3484,9 +3466,6 @@ public static partial class SceneSetupTool
                 new Color(0.4f, 0.6f, 0.8f),
                 "Kuil Dewa Laut ini sudah berdiri ribuan tahun. Hormati tempat ini, wahai pengembara.");
 
-            AnimalAssetSetup.SpawnWolf(seaCenter + new Vector3(38f, 0f, -8f),
-                Quaternion.Euler(0, 90f, 0), seaRoot.transform, "Penjaga Kuil Barat");
-
             SpawnEnemyMarker(seaRoot.transform, "Elite_SeaGuardian_1", seaCenter + new Vector3(-8f, 10f, -8f));
             SpawnEnemyMarker(seaRoot.transform, "Elite_SeaGuardian_2", seaCenter + new Vector3( 8f, 10f,  8f));
         }
@@ -3615,9 +3594,6 @@ public static partial class SceneSetupTool
                 fireCenter + new Vector3(-25f, 0f, -5f), Quaternion.Euler(0, 90f, 0),
                 new Color(0.9f, 0.4f, 0.2f),
                 "Ngarai Api hanya untuk yang terkuat! Balikkan langkahmu, pengembara lemah!");
-
-            AnimalAssetSetup.SpawnWolf(fireCenter + new Vector3(-28f, 0f, 8f),
-                Quaternion.Euler(0, 90f, 0), fireRoot.transform, "Serigala Api");
 
             SpawnEnemyMarker(fireRoot.transform, "Elite_FireDemon_1", fireCenter + new Vector3( 5f, 0f, 10f));
             SpawnEnemyMarker(fireRoot.transform, "Elite_FireDemon_2", fireCenter + new Vector3(-5f, 0f, 10f));

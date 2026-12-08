@@ -17,7 +17,7 @@ using System.Collections.Generic;
 public static class RealisticTreeBuilder
 {
     public enum TreeSeason { Summer, Autumn, Spring, Winter }
-    public enum TreeType { Oak, Pine, Birch, AutumnOak }
+    public enum TreeType { Oak, Pine, Birch, AutumnOak, Cherry, PaleOak }
 
     private static readonly Dictionary<string, (Mesh trunk, Mesh foliage)> MeshCache = 
         new Dictionary<string, (Mesh, Mesh)>();
@@ -47,7 +47,149 @@ public static class RealisticTreeBuilder
         return BuildTreeInternal(position, scale, parent, barkMat, leafMat, TreeType.AutumnOak);
     }
 
+    public static GameObject BuildCherryTree(Vector3 position, float scale, Transform parent, Material barkMat = null, Material leafMat = null)
+    {
+        return BuildTreeInternal(position, scale, parent, barkMat, leafMat, TreeType.Cherry);
+    }
+
+    public static GameObject BuildPaleOakTree(Vector3 position, float scale, Transform parent, Material barkMat = null, Material leafMat = null)
+    {
+        return BuildTreeInternal(position, scale, parent, barkMat, leafMat, TreeType.PaleOak);
+    }
+
     private const string TreeMeshFolder = "Assets/_Project/Art/ProceduralTrees";
+    private static readonly Dictionary<(TreeType, int), (Mesh trunk, Mesh foliage)> runtimeTreeMeshCache =
+        new Dictionary<(TreeType, int), (Mesh trunk, Mesh foliage)>();
+
+    public static int RebuildBloatedFoliageMeshes()
+    {
+        EnsureTreeMeshFolder();
+        int rebuiltCount = 0;
+
+        AssetDatabase.StartAssetEditing();
+        try
+        {
+            foreach (TreeType type in System.Enum.GetValues(typeof(TreeType)))
+            {
+                for (int variantIndex = 1; variantIndex <= 3; variantIndex++)
+                {
+                    string trunkAssetPath   = $"{TreeMeshFolder}/Mesh_Trunk_{type}_v{variantIndex}.asset";
+                    string foliageAssetPath = $"{TreeMeshFolder}/Mesh_Foliage_{type}_v{variantIndex}.asset";
+
+                    var existingTrunk   = AssetDatabase.LoadAssetAtPath<Mesh>(trunkAssetPath);
+                    var existingFoliage = AssetDatabase.LoadAssetAtPath<Mesh>(foliageAssetPath);
+
+                    // Mesh daun lama yang membengkak (~23 MB / >70.000 vertex) dibangun ulang jadi versi ramping HD (~2-3 MB)
+                    bool trunkNeedsFix   = existingTrunk == null || existingTrunk.bounds.min.y > -0.95f;
+                    bool foliageNeedsFix = existingFoliage == null || existingFoliage.vertexCount == 0 || existingFoliage.vertexCount > 70000;
+                    if (!trunkNeedsFix && !foliageNeedsFix)
+                    {
+                        runtimeTreeMeshCache[(type, variantIndex)] = (existingTrunk, existingFoliage);
+                        continue;
+                    }
+
+                    int seed = (variantIndex * 17) + (int)type * 31;
+                    var (newTrunk, newFoliage) = GenerateTreeMeshes(type, seed);
+
+                    if (existingTrunk == null)
+                    {
+                        AssetDatabase.CreateAsset(newTrunk, trunkAssetPath);
+                        existingTrunk = newTrunk;
+                    }
+                    else if (trunkNeedsFix)
+                    {
+                        EditorUtility.CopySerialized(newTrunk, existingTrunk);
+                        Object.DestroyImmediate(newTrunk);
+                        EditorUtility.SetDirty(existingTrunk);
+                    }
+                    else
+                    {
+                        Object.DestroyImmediate(newTrunk);
+                    }
+
+                    if (existingFoliage == null)
+                    {
+                        AssetDatabase.CreateAsset(newFoliage, foliageAssetPath);
+                        existingFoliage = newFoliage;
+                    }
+                    else if (foliageNeedsFix)
+                    {
+                        EditorUtility.CopySerialized(newFoliage, existingFoliage);
+                        Object.DestroyImmediate(newFoliage);
+                        EditorUtility.SetDirty(existingFoliage);
+                    }
+                    else
+                    {
+                        Object.DestroyImmediate(newFoliage);
+                    }
+
+                    runtimeTreeMeshCache[(type, variantIndex)] = (existingTrunk, existingFoliage);
+                    rebuiltCount++;
+                }
+            }
+        }
+        finally
+        {
+            AssetDatabase.StopAssetEditing();
+        }
+
+        if (rebuiltCount > 0)
+        {
+            AssetDatabase.SaveAssets();
+        }
+        return rebuiltCount;
+    }
+
+    public static void ForceRebuildTreeTypeMeshes(TreeType type)
+    {
+        EnsureTreeMeshFolder();
+        AssetDatabase.StartAssetEditing();
+        try
+        {
+            for (int variantIndex = 1; variantIndex <= 3; variantIndex++)
+            {
+                string trunkAssetPath   = $"{TreeMeshFolder}/Mesh_Trunk_{type}_v{variantIndex}.asset";
+                string foliageAssetPath = $"{TreeMeshFolder}/Mesh_Foliage_{type}_v{variantIndex}.asset";
+
+                var existingTrunk   = AssetDatabase.LoadAssetAtPath<Mesh>(trunkAssetPath);
+                var existingFoliage = AssetDatabase.LoadAssetAtPath<Mesh>(foliageAssetPath);
+
+                int seed = (variantIndex * 17) + (int)type * 31;
+                var (newTrunk, newFoliage) = GenerateTreeMeshes(type, seed);
+
+                if (existingTrunk == null)
+                {
+                    AssetDatabase.CreateAsset(newTrunk, trunkAssetPath);
+                    existingTrunk = newTrunk;
+                }
+                else
+                {
+                    EditorUtility.CopySerialized(newTrunk, existingTrunk);
+                    Object.DestroyImmediate(newTrunk);
+                    EditorUtility.SetDirty(existingTrunk);
+                }
+
+                if (existingFoliage == null)
+                {
+                    AssetDatabase.CreateAsset(newFoliage, foliageAssetPath);
+                    existingFoliage = newFoliage;
+                }
+                else
+                {
+                    EditorUtility.CopySerialized(newFoliage, existingFoliage);
+                    Object.DestroyImmediate(newFoliage);
+                    EditorUtility.SetDirty(existingFoliage);
+                }
+
+                runtimeTreeMeshCache[(type, variantIndex)] = (existingTrunk, existingFoliage);
+            }
+        }
+        finally
+        {
+            AssetDatabase.StopAssetEditing();
+        }
+        AssetDatabase.SaveAssets();
+    }
 
     public static void RegenerateAllTrunkMeshesWithRoots()
     {
@@ -64,21 +206,39 @@ public static class RealisticTreeBuilder
                 var existingTrunk = AssetDatabase.LoadAssetAtPath<Mesh>(trunkAssetPath);
                 var existingFoliage = AssetDatabase.LoadAssetAtPath<Mesh>(foliageAssetPath);
 
-                // Jika mesh batang sudah berakar dalam (min.y <= -1.2f) dan foliage sudah ada, lewati
-                if (existingTrunk != null && existingFoliage != null && existingTrunk.bounds.min.y <= -1.2f)
+                // Jika mesh batang sudah berakar dalam (min.y <= -0.95f) dan foliage sudah ada, lewati
+                if (existingTrunk != null && existingFoliage != null && existingTrunk.bounds.min.y <= -0.95f)
+                {
+                    runtimeTreeMeshCache[(type, variantIndex)] = (existingTrunk, existingFoliage);
                     continue;
+                }
 
                 int seed = (variantIndex * 17) + (int)type * 31;
                 var (newTrunk, newFoliage) = GenerateTreeMeshes(type, seed);
 
                 if (existingTrunk == null)
+                {
                     AssetDatabase.CreateAsset(newTrunk, trunkAssetPath);
+                    existingTrunk = AssetDatabase.LoadAssetAtPath<Mesh>(trunkAssetPath);
+                }
                 else
+                {
                     EditorUtility.CopySerialized(newTrunk, existingTrunk);
+                    Object.DestroyImmediate(newTrunk);
+                    EditorUtility.SetDirty(existingTrunk);
+                }
 
                 if (existingFoliage == null)
+                {
                     AssetDatabase.CreateAsset(newFoliage, foliageAssetPath);
+                    existingFoliage = AssetDatabase.LoadAssetAtPath<Mesh>(foliageAssetPath);
+                }
+                else
+                {
+                    Object.DestroyImmediate(newFoliage);
+                }
 
+                runtimeTreeMeshCache[(type, variantIndex)] = (existingTrunk, existingFoliage);
                 anyUpdated = true;
             }
         }
@@ -86,7 +246,6 @@ public static class RealisticTreeBuilder
         if (anyUpdated)
         {
             AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
         }
     }
 
@@ -135,6 +294,12 @@ public static class RealisticTreeBuilder
 
     private static (Mesh trunk, Mesh foliage) GetOrCreateTreeMeshes(TreeType type, int variantIndex)
     {
+        if (runtimeTreeMeshCache.TryGetValue((type, variantIndex), out var cached) &&
+            cached.trunk != null && cached.foliage != null)
+        {
+            return cached;
+        }
+
         EnsureTreeMeshFolder();
 
         string trunkAssetPath = $"{TreeMeshFolder}/Mesh_Trunk_{type}_v{variantIndex}.asset";
@@ -143,8 +308,9 @@ public static class RealisticTreeBuilder
         var trunkMesh = AssetDatabase.LoadAssetAtPath<Mesh>(trunkAssetPath);
         var foliageMesh = AssetDatabase.LoadAssetAtPath<Mesh>(foliageAssetPath);
 
-        if (trunkMesh && foliageMesh && trunkMesh.bounds.min.y <= -1.2f)
+        if (trunkMesh != null && foliageMesh != null && trunkMesh.bounds.min.y <= -0.95f)
         {
+            runtimeTreeMeshCache[(type, variantIndex)] = (trunkMesh, foliageMesh);
             return (trunkMesh, foliageMesh);
         }
 
@@ -159,6 +325,8 @@ public static class RealisticTreeBuilder
         else
         {
             EditorUtility.CopySerialized(genTrunk, trunkMesh);
+            Object.DestroyImmediate(genTrunk);
+            EditorUtility.SetDirty(trunkMesh);
         }
 
         if (foliageMesh == null)
@@ -169,9 +337,16 @@ public static class RealisticTreeBuilder
         else if (foliageMesh.vertexCount == 0)
         {
             EditorUtility.CopySerialized(genFoliage, foliageMesh);
+            Object.DestroyImmediate(genFoliage);
+            EditorUtility.SetDirty(foliageMesh);
+        }
+        else
+        {
+            Object.DestroyImmediate(genFoliage);
         }
 
         AssetDatabase.SaveAssets();
+        runtimeTreeMeshCache[(type, variantIndex)] = (trunkMesh, foliageMesh);
         return (trunkMesh, foliageMesh);
     }
 
@@ -182,6 +357,8 @@ public static class RealisticTreeBuilder
         string treeName = type == TreeType.Oak ? "Realistic_Oak_Tree"
                         : type == TreeType.Birch ? "Realistic_Birch_Tree"
                         : type == TreeType.Pine ? "Realistic_Pine_Tree"
+                        : type == TreeType.Cherry ? "Cherry_Blossom_Tree"
+                        : type == TreeType.PaleOak ? "Pale_Oak_Tree"
                         : "Realistic_Autumn_Oak";
 
         // Material fallback jika null
@@ -286,6 +463,24 @@ public static class RealisticTreeBuilder
         new Color(0.05f, 0.18f, 0.05f)
     };
 
+    private static readonly Color[] PaletteCherry = new Color[]
+    {
+        new Color(0.84f, 0.22f, 0.45f), // kelopak mawar bagian dalam tajuk
+        new Color(0.95f, 0.40f, 0.62f), // pink sakura cerah khas Cherry Grove
+        new Color(0.99f, 0.56f, 0.74f), // pink pastel lembut
+        new Color(1.00f, 0.72f, 0.84f), // ujung kelopak merah muda berkilau mentari
+        new Color(1.00f, 0.86f, 0.92f), // kilau putih-merah muda bunga mekar penuh
+        new Color(0.74f, 0.16f, 0.38f)  // bayangan kuntum sakura pekat
+    };
+
+    private static readonly Color[] PalettePaleOak = new Color[]
+    {
+        new Color(0.24f, 0.26f, 0.25f),
+        new Color(0.32f, 0.35f, 0.33f),
+        new Color(0.42f, 0.45f, 0.43f),
+        new Color(0.28f, 0.31f, 0.29f)
+    };
+
     private static (Mesh trunk, Mesh foliage) GenerateTreeMeshes(TreeType type, int seed)
     {
         var prevRandomState = Random.state;
@@ -307,15 +502,19 @@ public static class RealisticTreeBuilder
         Color[] palette = (type == TreeType.AutumnOak) ? PaletteAutumn
                         : (type == TreeType.Birch) ? PaletteSpring
                         : (type == TreeType.Pine) ? PalettePine
+                        : (type == TreeType.Cherry) ? PaletteCherry
+                        : (type == TreeType.PaleOak) ? PalettePaleOak
                         : PaletteSummer;
 
-        float trunkLength = type == TreeType.Pine ? 4.8f : (type == TreeType.Birch ? 3.6f : 3.4f);
-        float trunkRadius = type == TreeType.Pine ? 0.24f : (type == TreeType.Birch ? 0.20f : 0.28f);
-        float leafSize    = type == TreeType.Pine ? 0.22f : 0.32f;
-        float leafDensity = type == TreeType.Pine ? 0.85f : 1.0f;
+        float trunkLength = type == TreeType.Pine ? 4.8f : (type == TreeType.Birch ? 3.6f : (type == TreeType.Cherry ? 3.35f : 3.5f));
+        float trunkRadius = type == TreeType.Pine ? 0.24f : (type == TreeType.Birch ? 0.20f : (type == TreeType.PaleOak ? 0.34f : (type == TreeType.Cherry ? 0.31f : 0.28f)));
+        float leafSize    = type == TreeType.Pine ? 0.29f : (type == TreeType.Cherry ? 0.50f : 0.40f);
+        float leafDensity = type == TreeType.Pine ? 0.85f : (type == TreeType.Cherry ? 1.24f : 1.0f);
 
         Vector3 startPos = Vector3.zero;
-        Vector3 initialDir = new Vector3(Random.Range(-0.04f, 0.04f), 1.0f, Random.Range(-0.04f, 0.04f)).normalized;
+        Vector3 initialDir = type == TreeType.Cherry
+            ? new Vector3(Random.Range(-0.14f, 0.14f), 1.0f, Random.Range(-0.14f, 0.14f)).normalized
+            : new Vector3(Random.Range(-0.04f, 0.04f), 1.0f, Random.Range(-0.04f, 0.04f)).normalized;
 
         Vector3 crownCenter = new Vector3(0, trunkLength * 1.6f, 0);
 
@@ -389,7 +588,7 @@ public static class RealisticTreeBuilder
         new Vector2(0.20f, 1.00f)  // Level 2
     };
 
-    private const int LEAF_PER_POINT = 6;
+    private const int LEAF_PER_POINT = 4;
     private const int MAX_LEVEL = 3;
 
     private static void GrowBranch(
@@ -422,13 +621,23 @@ public static class RealisticTreeBuilder
             pts.Add(p);
             radii.Add(r);
 
-            float wobble = (level == 0) ? 0.10f : 0.22f;
+            float wobble = (level == 0) ? (treeType == TreeType.PaleOak ? 0.14f : 0.10f) : (treeType == TreeType.PaleOak ? 0.26f : 0.22f);
             float up = (level < 2) ? 0.03f : 0.07f;
 
             if (treeType == TreeType.Pine && level > 0)
             {
                 // Cabang pinus condong sedikit mendatar & melengkung ke bawah
                 up = -0.04f;
+            }
+            else if (treeType == TreeType.Cherry && level == 1)
+            {
+                // Dahan utama sakura melengkung anggun melebar membentuk payung
+                up = 0.05f;
+            }
+            else if (treeType == TreeType.Cherry && level >= 2)
+            {
+                // Ranting sakura menyebar luas dan sedikit menjuntai (weeping sakura alami)
+                up = -0.025f;
             }
 
             d = (d + RandVec() * wobble + Vector3.up * up).normalized;
@@ -509,10 +718,17 @@ public static class RealisticTreeBuilder
                     angleMin = 65f;
                     angleMax = 82f;
                 }
+                else if (treeType == TreeType.Cherry && level == 0)
+                {
+                    // Percabangan garpu lebar khas pohon Cherry Blossom
+                    angleMin = 54f;
+                    angleMax = 78f;
+                }
 
                 float aRad = Random.Range(angleMin, angleMax) * Mathf.Deg2Rad;
                 Vector3 cd = (tdir * Mathf.Cos(aRad) + perp * Mathf.Sin(aRad)).normalized;
-                float clen = ChildLength[level + 1] * Random.Range(0.75f, 1.15f) * (1.15f - 0.4f * f);
+                float cherryReach = (treeType == TreeType.Cherry && level <= 1) ? 1.18f : 1.0f;
+                float clen = ChildLength[level + 1] * cherryReach * Random.Range(0.75f, 1.15f) * (1.15f - 0.4f * f);
                 float crad = radii[idx] * 0.55f;
 
                 GrowBranch(
@@ -640,9 +856,9 @@ public static class RealisticTreeBuilder
         // tanpa melewati startPos ke atas agar tidak z-fighting / hitam dengan batang utama.
         var corePts = new List<Vector3>(5)
         {
-            startPos - dir * 1.15f,
-            startPos - dir * 0.65f,
-            startPos - dir * 0.25f,
+            startPos - dir * 1.28f,
+            startPos - dir * 0.72f,
+            startPos - dir * 0.28f,
             startPos - dir * 0.05f,
             startPos + dir * 0.02f
         };
@@ -661,7 +877,7 @@ public static class RealisticTreeBuilder
     //  DEDAUNAN ANATOMIS BOTANI 3D BERURAT (PORTING add_leaf() BLENDER)
     // ─────────────────────────────────────────────────────────────────────
 
-    private const int LEAF_ROWS = 6;
+    private const int LEAF_ROWS = 3;
 
     private static void AddLeaf(
         List<Vector3> verts, List<Vector3> norms, List<Color> cols, List<Vector2> uvs, List<int> tris,
@@ -738,21 +954,13 @@ public static class RealisticTreeBuilder
             int[] a = rows[i];
             int[] b = rows[i + 1];
 
-            // Quad Kiri: (a[0], a[1], b[1], b[0])
-            // Sisi Depan
+            // Shader Eldara/RealisticFoliage sudah Cull Off (two-sided di GPU), sehingga cukup 1 sisi segitiga
+            // (hemat 50% jumlah segitiga tanpa mengurangi tampilan rimbun sedikit pun!)
             tris.Add(a[0]); tris.Add(b[1]); tris.Add(a[1]);
             tris.Add(a[0]); tris.Add(b[0]); tris.Add(b[1]);
-            // Sisi Belakang (Double-Sided)
-            tris.Add(a[0]); tris.Add(a[1]); tris.Add(b[1]);
-            tris.Add(a[0]); tris.Add(b[1]); tris.Add(b[0]);
 
-            // Quad Kanan: (a[1], a[2], b[2], b[1])
-            // Sisi Depan
             tris.Add(a[1]); tris.Add(b[2]); tris.Add(a[2]);
             tris.Add(a[1]); tris.Add(b[1]); tris.Add(b[2]);
-            // Sisi Belakang (Double-Sided)
-            tris.Add(a[1]); tris.Add(a[2]); tris.Add(b[2]);
-            tris.Add(a[1]); tris.Add(b[2]); tris.Add(b[1]);
         }
     }
 }

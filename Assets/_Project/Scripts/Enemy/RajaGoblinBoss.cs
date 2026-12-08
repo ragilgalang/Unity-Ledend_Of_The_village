@@ -98,6 +98,10 @@ public class RajaGoblinBoss : MonoBehaviour
         dead = true;
         agent.enabled = false;
         if (anim) anim.SetTrigger("Die");
+        HotbarHUD.AddExperience(150f);
+        EldaraGameplayFx.SpawnBurst(transform.position + Vector3.up * 1.4f,
+            new Color(0.42f, 1.00f, 0.38f), new Color(1.00f, 0.90f, 0.32f), 28, 4.2f, 0.12f, 0.9f);
+        InventoryUI.ShowToast("<color=#68FF8A>Raja Goblin Dikalahkan! +150 XP</color>");
         if (GameManager.Instance) GameManager.Instance.BossDefeated = true;
         QuestManager.Instance?.Report(QuestObjective.Type.Kill, "raja_goblin");
         Destroy(gameObject, 6f);

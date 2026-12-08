@@ -399,7 +399,6 @@ public class PlantedSapling : Interactable
         sway.swayIntensity = Species == TreeSpecies.Pine ? 1.5f : 2.2f;
         sway.swaySpeed = 1.05f;
 
-        HotbarHUD.AddExperience(12f);
         Destroy(gameObject);
     }
 

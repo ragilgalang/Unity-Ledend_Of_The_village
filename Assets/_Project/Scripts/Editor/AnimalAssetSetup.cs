@@ -413,66 +413,64 @@ public static class AnimalAssetSetup
 
     public static GameObject SpawnWolf(Vector3 position, Quaternion rotation, Transform parent, string wolfName = "Serigala Rimba")
     {
-        PreflightSetup();
+        // Serigala telah dinonaktifkan dari seluruh scene desa & bioma.
+        return null;
+    }
 
-        var modelPrefab = LoadAnimalModel("Wolf");
-        if (!modelPrefab) return null;
+    [MenuItem("Eldara/Dunia/Hapus Semua Serigala di Scene", priority = 17)]
+    public static void RemoveAllWolvesMenu()
+    {
+        if (Application.isPlaying)
+        {
+            EditorUtility.DisplayDialog("Hentikan Play Mode", "Silakan keluar dari Play Mode terlebih dahulu.", "OK");
+            return;
+        }
+        int removed = RemoveAllWolvesInActiveScene();
+        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        if (removed > 0 && scene.IsValid() && scene.isLoaded)
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+            UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+        }
+        Debug.Log($"[AnimalAssetSetup] {removed} objek Serigala dihapus dari scene '{scene.name}'.");
+    }
 
-        var wolfRoot = new GameObject($"Animal_{wolfName.Replace(" ", "_")}");
-        wolfRoot.transform.SetParent(parent);
-        wolfRoot.transform.position = position;
-        wolfRoot.transform.rotation = rotation;
+    public static int RemoveAllWolvesInActiveScene()
+    {
+        int removed = 0;
+        var toDelete = new System.Collections.Generic.HashSet<GameObject>();
 
-        var visual = Object.Instantiate(modelPrefab, wolfRoot.transform);
-        visual.name = "Visual";
-        visual.transform.localPosition = Vector3.zero;
-        // Rotasi Y = 180 derajat agar kepala/moncong serigala menghadap lurus ke Z-forward (+Z maju Unity)
-        visual.transform.localRotation = Quaternion.Euler(0, 180f, 0);
-        // Skala realistis serigala: panjang ~1.2m, tinggi ~0.80m
-        visual.transform.localScale = Vector3.one * 0.165f;
+        foreach (var ac in Object.FindObjectsByType<AnimalController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (ac == null) continue;
+            if (ac.animalType == AnimalController.AnimalType.Wolf ||
+                ac.name.IndexOf("Serigala", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
+                ac.name.IndexOf("Wolf", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                toDelete.Add(ac.gameObject);
+            }
+        }
 
-        ApplyAnimalMaterials(visual, "Wolf");
+        // Tangkap juga penjaga/objek serigala bernama khusus (misal Animal_Penjaga_Kuil_Barat yang memakai model Wolf)
+        foreach (var tr in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        {
+            if (tr == null) continue;
+            string n = tr.name;
+            if (n.StartsWith("Animal_Serigala", System.StringComparison.OrdinalIgnoreCase) ||
+                n == "Animal_Penjaga_Kuil_Barat")
+            {
+                toDelete.Add(tr.gameObject);
+            }
+        }
 
-        // Hubungkan Animator Controller & Avatar
-        var anim = visual.GetComponent<Animator>();
-        if (!anim) anim = visual.AddComponent<Animator>();
-        anim.applyRootMotion = false;
-        var avatar = LoadAnimalAvatar("Wolf");
-        if (avatar != null) anim.avatar = avatar;
-        var ac = GetAnimatorController("Wolf");
-        if (ac != null) anim.runtimeAnimatorController = ac;
+        foreach (var go in toDelete)
+        {
+            if (go == null) continue;
+            Object.DestroyImmediate(go);
+            removed++;
+        }
 
-        // Collider proporsional (horizontal Z sepanjang tubuh 4 kaki)
-        var col = wolfRoot.AddComponent<CapsuleCollider>();
-        col.center = new Vector3(0, 0.38f, 0);
-        col.radius = 0.28f;
-        col.height = 0.95f;
-        col.direction = 2;
-
-        // NavMeshAgent proporsional
-        var agent = wolfRoot.AddComponent<NavMeshAgent>();
-        agent.baseOffset = 0f;
-        agent.radius = 0.30f;
-        agent.height = 0.75f;
-        agent.speed = 2.6f;
-        agent.acceleration = 8.0f;
-        agent.angularSpeed = 260.0f;
-        agent.stoppingDistance = 0.45f;
-
-        // AI Controller
-        var ctrl = wolfRoot.AddComponent<AnimalController>();
-        ctrl.animalType = AnimalController.AnimalType.Wolf;
-        ctrl.animalName = wolfName;
-        ctrl.wanderRadius = 14.0f;
-        ctrl.moveSpeed = 2.4f;
-        ctrl.acceleration = 4.2f;
-        ctrl.turnSpeed = 220f;
-        ctrl.turnSmoothness = 4.5f;
-        ctrl.clipWalkSpeed = 2.2f;
-        ctrl.petMessage = "Auuu! Serigala rimba menatapmu tajam dari sela rimbunnya pepohonan.";
-        ctrl.canFollowPlayer = false;
-
-        return wolfRoot;
+        return removed;
     }
 
     public static GameObject SpawnEagle(Vector3 flightCenter, Transform parent)
@@ -528,6 +526,29 @@ public static class AnimalAssetSetup
         ctrl.swimSpeed = 1.3f;
 
         return fishRoot;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  MENU EDITOR HEWAN TERNAK ORGANIK (SAPI, DOMBA, BABI, AYAM)
+    // ─────────────────────────────────────────────────────────────────────
+    [MenuItem("Eldara/Hewan Ternak/Bangun Kawanan Ternak (Sapi, Domba, Babi, Ayam)", false, 40)]
+    public static void BuildLivestockInActiveScene()
+    {
+        int count = EldaraLivestockSpawner.SpawnAllHerds(destroyExisting: true);
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene());
+        Debug.Log($"<color=#72F5A8>[AnimalAssetSetup] Berhasil membangun {count} hewan ternak realistis non-kotak di scene aktif!</color>");
+    }
+
+    [MenuItem("Eldara/Hewan Ternak/Hapus Semua Hewan Ternak", false, 41)]
+    public static void ClearLivestockInActiveScene()
+    {
+        var root = GameObject.Find(EldaraLivestockSpawner.RootObjectName);
+        if (root != null)
+        {
+            Object.DestroyImmediate(root);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene());
+            Debug.Log("[AnimalAssetSetup] Seluruh kawanan ternak dihapus dari scene aktif.");
+        }
     }
 }
 #endif

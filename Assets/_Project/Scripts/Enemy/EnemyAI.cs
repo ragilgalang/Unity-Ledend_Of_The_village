@@ -49,6 +49,9 @@ public class EnemyAI : MonoBehaviour
         dead = true;
         agent.enabled = false;
         if (anim) anim.SetTrigger("Die");
+        HotbarHUD.AddExperience(22f);
+        EldaraGameplayFx.SpawnBurst(transform.position + Vector3.up * 0.8f,
+            new Color(0.45f, 1.00f, 0.38f), new Color(0.95f, 0.96f, 0.45f), 12, 2.5f, 0.08f, 0.6f);
         QuestManager.Instance?.Report(QuestObjective.Type.Kill, enemyId);
         Destroy(gameObject, 3f);
     }

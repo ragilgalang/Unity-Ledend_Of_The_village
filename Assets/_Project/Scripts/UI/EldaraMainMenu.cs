@@ -36,6 +36,7 @@ public class EldaraMainMenu : MonoBehaviour
     RectTransform         loadingBarFill;
     Texture2D             bgTex;
     bool                  isStarting = false;
+    float                 nextSuppressCheckTime = 0f;
 
     // ───────────────────────────────────────────────────────────────────────
     //  INISIALISASI
@@ -103,7 +104,11 @@ public class EldaraMainMenu : MonoBehaviour
 
     void Update()
     {
-        SuppressGameplayHUD();
+        if (!isStarting && Time.unscaledTime >= nextSuppressCheckTime)
+        {
+            nextSuppressCheckTime = Time.unscaledTime + 0.5f;
+            SuppressGameplayHUD();
+        }
 
         // Dukungan Keyboard: Tekan Enter, Space, atau E langsung memulai petualangan
         var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -161,8 +166,8 @@ public class EldaraMainMenu : MonoBehaviour
         canvasGO.AddComponent<GraphicRaycaster>();
         var root = canvasGO.transform;
 
-        // ── 1. BACKGROUND PEMANDANGAN DESA ──
-        bgTex = GenerateVillageBackground(1920, 1080);
+        // ── 1. BACKGROUND PEMANDANGAN DESA (960x540 bilinear = 4x lebih cepat masuk Main Menu!) ──
+        bgTex = GenerateVillageBackground(960, 540);
         var bgRaw = MakeRawImage("Background", root, bgTex);
         Stretch(bgRaw.rectTransform);
         bgRaw.raycastTarget = false;
@@ -1015,8 +1020,9 @@ public class EldaraMainMenu : MonoBehaviour
     {
         if (isStarting) return;
         isStarting = true;
+        Time.timeScale = 1f;
 
-        bool hasSave = world != null && (EldaraWorldStore.HasSaveFile(world.id) || world.hasCloudSave);
+        bool hasSave = world != null && EldaraWorldStore.HasSaveFile(world.id);
         if (world != null)
         {
             EldaraWorldStore.SetActiveWorld(world);
@@ -1053,13 +1059,14 @@ public class EldaraMainMenu : MonoBehaviour
         if (loadingPanel != null) loadingPanel.SetActive(true);
 
         var activeWorld = EldaraWorldStore.ActiveWorld;
-        bool hasSave = activeWorld != null && (EldaraWorldStore.HasSaveFile(activeWorld.id) || activeWorld.hasCloudSave);
+        bool hasSave = activeWorld != null && EldaraWorldStore.HasSaveFile(activeWorld.id);
         string worldTitle = activeWorld != null ? activeWorld.worldName.ToUpperInvariant() : "DESA ELDARA";
         string worldDisplay = activeWorld != null ? activeWorld.worldName : "Desa Eldara";
+        string storageTag = EldaraLocalStorage.GetShortDisplayName(EldaraLocalStorage.Location);
         if (loadingTitleLabel != null) loadingTitleLabel.text = $"MEMASUKI {worldTitle}...";
         UpdateLoadingUI(0.05f, hasSave
-            ? $"Menyinkronkan progres '{worldDisplay}' dari Firebase RTDB..."
-            : $"Menyiapkan dunia baru '{worldDisplay}'...");
+            ? $"Memuat progres '{worldDisplay}' dari {storageTag}..."
+            : $"Menyiapkan dunia baru '{worldDisplay}' di {storageTag}...");
 
         string[] tips = new string[]
         {
@@ -1074,42 +1081,48 @@ public class EldaraMainMenu : MonoBehaviour
         // Tunggu 1 frame agar GPU sempat merender tampilan loading screen
         yield return null;
 
-        // 1B. Sinkronkan berkas save dunia terbaru dari Firebase RTDB sebelum memuat scene (aman jika offline)
-        if (activeWorld != null && EldaraFirebaseRTDB.IsCloudEnabled)
+        // 2. Load scene secara Asynchronous (aman dari null, tidak looping aktivasi, & tidak membekukan game)
+        string sceneToLoad = targetScene;
+        if (string.IsNullOrEmpty(sceneToLoad) || !Application.CanStreamedLevelBeLoaded(sceneToLoad))
+            sceneToLoad = "SampleScene";
+
+        AsyncOperation op = SceneManager.LoadSceneAsync(sceneToLoad);
+        if (op == null && sceneToLoad != "SampleScene")
+            op = SceneManager.LoadSceneAsync("SampleScene");
+
+        if (op == null)
         {
-            string localPath = EldaraWorldStore.GetSaveFilePath(activeWorld.id);
-            yield return StartCoroutine(EldaraFirebaseRTDB.DownloadWorldSaveIfNewerRoutine(activeWorld.id, localPath, 3.5f));
-            if (EldaraWorldStore.HasSaveFile(activeWorld.id))
-                PlayerPrefs.SetInt("LoadSave", 1);
+            Debug.LogError($"[EldaraMainMenu] Gagal memuat scene '{sceneToLoad}'. Pastikan SampleScene terdaftar di Build Settings.");
+            isStarting = false;
+            if (loadingPanel != null) loadingPanel.SetActive(false);
+            if (mainPanel != null) mainPanel.SetActive(true);
+            yield break;
         }
 
-        // 2. Load scene secara Asynchronous (tidak membekukan OS / game)
-        AsyncOperation op = SceneManager.LoadSceneAsync(targetScene);
         op.allowSceneActivation = false;
-
         float displayProgress = 0.05f;
+        bool activated = false;
 
         while (!op.isDone)
         {
-            // Unity AsyncOperation.progress bernilai 0.0 sampai 0.9 selama loading asset
             float targetProgress = Mathf.Clamp01(op.progress / 0.9f);
 
-            while (displayProgress < targetProgress)
+            if (displayProgress < targetProgress)
             {
-                displayProgress = Mathf.MoveTowards(displayProgress, targetProgress, Time.unscaledDeltaTime * 1.8f);
+                displayProgress = Mathf.MoveTowards(displayProgress, targetProgress, Mathf.Max(0.02f, Time.unscaledDeltaTime * 2.4f));
                 string status = displayProgress < 0.45f ? "Memuat bangunan & vegetasi desa..." :
                                 displayProgress < 0.85f ? "Menyinkronkan pencahayaan & cuaca..." :
                                                           "Menyiapkan kedatangan pemain...";
                 UpdateLoadingUI(displayProgress, status);
-                yield return null;
             }
 
-            // Saat loading internal Unity mencapai 90% (sudah selesai di-deserialize)
-            if (op.progress >= 0.9f)
+            // Aktifkan scene tepat satu kali saat pemuatan mencapai 90% (bebas loop macet!)
+            if (!activated && op.progress >= 0.9f)
             {
+                activated = true;
                 displayProgress = 1f;
                 UpdateLoadingUI(1f, "Selamat datang di Desa Eldara!");
-                yield return new WaitForSecondsRealtime(0.2f);
+                yield return null;
                 op.allowSceneActivation = true;
             }
 

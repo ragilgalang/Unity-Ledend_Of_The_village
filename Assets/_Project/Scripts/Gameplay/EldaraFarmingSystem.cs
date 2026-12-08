@@ -94,7 +94,7 @@ public class EldaraFarmingSystem : MonoBehaviour
         if (cam == null) { HidePreview(); return; }
 
         string heldId = HotbarHUD.Instance != null ? HotbarHUD.Instance.SelectedItemId : null;
-        bool holdingHoe     = heldId == "hoe_iron";
+        bool holdingHoe     = EldaraMinecraftCatalog.IsHoe(heldId);
         bool holdingSeeds   = heldId == "wheat_seeds";
         bool holdingWater   = heldId == "water_bucket";
         bool holdingSapling = PlantedSapling.IsSaplingItemId(heldId);
@@ -252,9 +252,10 @@ public class EldaraFarmingSystem : MonoBehaviour
         EldaraGameplayFx.SpawnBurst(pos + Vector3.up * 0.14f,
             new Color(0.42f, 0.28f, 0.15f), new Color(0.24f, 0.16f, 0.08f), 16, 2.8f, 0.09f, 1.3f);
 
-        if (Inventory.Instance != null) Inventory.Instance.DamageDurability("hoe_iron", 0.012f);
+        string heldHoe = HotbarHUD.Instance != null ? HotbarHUD.Instance.SelectedItemId : null;
+        if (!EldaraMinecraftCatalog.IsHoe(heldHoe)) heldHoe = "hoe_iron";
+        if (Inventory.Instance != null) Inventory.Instance.DamageDurability(heldHoe, 0.012f);
         if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.35f);
-        HotbarHUD.AddExperience(4f);
     }
 
     private void PerformPlantSapling(string saplingItemId, Vector3 pos, Vector3 normal)
@@ -269,7 +270,6 @@ public class EldaraFarmingSystem : MonoBehaviour
         EldaraGameplayFx.SpawnBurst(pos + Vector3.up * 0.2f,
             new Color(0.32f, 0.78f, 0.26f), new Color(0.42f, 0.28f, 0.14f), 14, 2.5f, 0.08f, 1.1f);
 
-        HotbarHUD.AddExperience(6f);
         InventoryUI.ShowToast($"<color=#7CFF88>Menanam {PlantedSapling.GetDisplayName(species)}!</color> Siram Ember Air untuk cepat tumbuh.");
     }
 

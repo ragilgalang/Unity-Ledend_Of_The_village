@@ -132,7 +132,7 @@ public class PlayerHeldToolVisual : MonoBehaviour
         if (swingTimer > 0f) swingTimer = Mathf.Max(0f, swingTimer - dt);
         if (equipTimer > 0f) equipTimer = Mathf.Max(0f, equipTimer - dt);
 
-        bool holdingBow = currentShownItemId == "bow_hunter";
+        bool holdingBow = EldaraMinecraftCatalog.IsRangedBow(currentShownItemId);
         bool drawingBow = PlayerCombat.Instance != null && PlayerCombat.Instance.IsDrawingBow;
         float bowCharge = drawingBow ? PlayerCombat.Instance.BowCharge01 : 0f;
 
@@ -550,7 +550,7 @@ public class PlayerHeldToolVisual : MonoBehaviour
             if (active3pModel != null) active3pModel.transform.localScale = Vector3.one * 0.92f;
         }
 
-        Transform target1pSocket = (itemId == "bow_hunter" && fpLeftBowSocket != null) ? fpLeftBowSocket : fpRightGrip;
+        Transform target1pSocket = (EldaraMinecraftCatalog.IsRangedBow(itemId) && fpLeftBowSocket != null) ? fpLeftBowSocket : fpRightGrip;
         if (target1pSocket != null)
         {
             active1pModel = BuildHeldItemMesh(itemId, target1pSocket, out nockedArrow1p);
@@ -597,9 +597,10 @@ public class PlayerHeldToolVisual : MonoBehaviour
                 break;
 
             case "bow_hunter":
+            case "crossbow":
                 Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.22f, 0.07f), new Vector3(-24f, 0f, 0f), new Vector3(0.038f, 0.24f, 0.038f), woodMat);
                 Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, -0.22f, 0.07f), new Vector3(24f, 0f, 0f), new Vector3(0.038f, 0.24f, 0.038f), woodMat);
-                Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.0f, 0.15f), Vector3.zero, new Vector3(0.048f, 0.08f, 0.048f), goldMat);
+                Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.0f, 0.15f), Vector3.zero, new Vector3(0.048f, 0.08f, 0.048f), itemId == "crossbow" ? ironMat : goldMat);
                 Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.0f, -0.03f), Vector3.zero, new Vector3(0.008f, 0.42f, 0.008f), stringMat);
                 var arrow = new GameObject("NockedArrow");
                 arrow.transform.SetParent(root.transform, false);
@@ -610,10 +611,43 @@ public class PlayerHeldToolVisual : MonoBehaviour
                 nockedArrow = arrow;
                 break;
 
-            case "torch":
-                Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.18f, 0f), Vector3.zero, new Vector3(0.05f, 0.24f, 0.05f), woodMat);
-                Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.44f, 0f), Vector3.zero, new Vector3(0.11f, 0.16f, 0.11f), flameMat);
+            case "mace":
+                Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.22f, 0f), Vector3.zero, new Vector3(0.044f, 0.32f, 0.044f), EldaraGameplayFx.CreateLitMaterial(new Color(0.56f, 0.78f, 0.98f), 0.55f));
+                Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.54f, 0f), Vector3.zero, new Vector3(0.18f, 0.18f, 0.18f), ironMat);
                 break;
+
+            case "shield":
+                Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.14f, 0.06f), Vector3.zero, new Vector3(0.26f, 0.44f, 0.045f), woodMat);
+                Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.14f, 0.08f), Vector3.zero, new Vector3(0.11f, 0.16f, 0.05f), ironMat);
+                break;
+
+            case "torch":
+            case "soul_torch":
+            case "copper_torch":
+            case "redstone_torch":
+            {
+                Color fCol = itemId == "soul_torch" ? new Color(0.28f, 0.88f, 1.0f)
+                           : itemId == "copper_torch" ? new Color(0.28f, 0.94f, 0.55f)
+                           : itemId == "redstone_torch" ? new Color(1.0f, 0.22f, 0.18f)
+                           : new Color(1.0f, 0.68f, 0.18f);
+                Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.18f, 0f), Vector3.zero, new Vector3(0.05f, 0.24f, 0.05f), woodMat);
+                Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.44f, 0f), Vector3.zero, new Vector3(0.11f, 0.16f, 0.11f),
+                    itemId == "torch" ? flameMat : EldaraGameplayFx.CreateLitMaterial(fCol, 0.85f));
+                break;
+            }
+
+            case "lantern":
+            case "copper_lantern":
+            {
+                Material bodyM = itemId == "copper_lantern"
+                    ? EldaraGameplayFx.CreateLitMaterial(new Color(0.86f, 0.48f, 0.24f), 0.55f)
+                    : ironMat;
+                Material glowM = EldaraGameplayFx.CreateLitMaterial(
+                    itemId == "copper_lantern" ? new Color(0.32f, 0.94f, 0.58f) : new Color(1.0f, 0.78f, 0.26f), 0.85f);
+                Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.12f, 0.05f), Vector3.zero, new Vector3(0.13f, 0.18f, 0.13f), bodyM);
+                Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.12f, 0.05f), Vector3.zero, new Vector3(0.10f, 0.12f, 0.14f), glowM);
+                break;
+            }
 
             case "bread":
                 Part(PrimitiveType.Capsule, root.transform, new Vector3(0f, 0.06f, 0.04f), new Vector3(0f, 20f, 75f), new Vector3(0.11f, 0.14f, 0.10f), breadMat);
@@ -679,14 +713,62 @@ public class PlayerHeldToolVisual : MonoBehaviour
                 break;
 
             case "gold_ingot":
-                Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.05f, 0.04f), new Vector3(0f, 20f, 0f), new Vector3(0.16f, 0.06f, 0.09f), goldMat);
+            case "copper_ingot":
+            case "iron_ingot":
+            case "netherite_ingot":
+                Color ingCol = itemId == "copper_ingot" ? new Color(0.86f, 0.46f, 0.24f)
+                             : itemId == "iron_ingot" ? new Color(0.82f, 0.86f, 0.92f)
+                             : itemId == "netherite_ingot" ? new Color(0.32f, 0.29f, 0.34f)
+                             : new Color(0.98f, 0.82f, 0.20f);
+                Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.05f, 0.04f), new Vector3(0f, 20f, 0f), new Vector3(0.16f, 0.06f, 0.09f),
+                    itemId == "gold_ingot" ? goldMat : EldaraGameplayFx.CreateLitMaterial(ingCol, 0.55f));
                 break;
 
             default:
-                // Item kecil lain (ikan, gandum, panah, ramuan) -> wujud kecil kompak di tangan
-                var def = ItemDatabase.Get(itemId);
-                Color col = def != null ? def.iconColor : Color.gray;
-                Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.05f, 0.04f), Vector3.zero, new Vector3(0.11f, 0.08f, 0.12f), EldaraGameplayFx.CreateLitMaterial(col, 0.35f));
+                if (EldaraMinecraftCatalog.IsAxe(itemId))
+                {
+                    Material m = EldaraGameplayFx.CreateLitMaterial(EldaraMinecraftCatalog.GetTierMetalColor(itemId), 0.55f);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.24f, 0f), Vector3.zero, new Vector3(0.042f, 0.34f, 0.042f), woodMat);
+                    Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.50f, 0.09f), Vector3.zero, new Vector3(0.034f, 0.19f, 0.22f), m);
+                }
+                else if (EldaraMinecraftCatalog.IsPickaxe(itemId))
+                {
+                    Material m = EldaraGameplayFx.CreateLitMaterial(EldaraMinecraftCatalog.GetTierMetalColor(itemId), 0.55f);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.24f, 0f), Vector3.zero, new Vector3(0.040f, 0.34f, 0.040f), woodMat);
+                    Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.53f, 0.13f), new Vector3(22f, 0f, 0f), new Vector3(0.045f, 0.055f, 0.28f), m);
+                    Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.53f, -0.13f), new Vector3(-22f, 0f, 0f), new Vector3(0.045f, 0.055f, 0.26f), m);
+                }
+                else if (EldaraMinecraftCatalog.IsShovel(itemId))
+                {
+                    Material m = EldaraGameplayFx.CreateLitMaterial(EldaraMinecraftCatalog.GetTierMetalColor(itemId), 0.55f);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.24f, 0f), Vector3.zero, new Vector3(0.038f, 0.34f, 0.038f), woodMat);
+                    Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.56f, 0f), Vector3.zero, new Vector3(0.11f, 0.16f, 0.032f), m);
+                }
+                else if (EldaraMinecraftCatalog.IsHoe(itemId))
+                {
+                    Material m = EldaraGameplayFx.CreateLitMaterial(EldaraMinecraftCatalog.GetTierMetalColor(itemId), 0.55f);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.25f, 0f), Vector3.zero, new Vector3(0.038f, 0.36f, 0.038f), woodMat);
+                    Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.56f, 0.10f), new Vector3(14f, 0f, 0f), new Vector3(0.045f, 0.055f, 0.22f), m);
+                }
+                else if (EldaraMinecraftCatalog.IsSword(itemId))
+                {
+                    Material m = EldaraGameplayFx.CreateLitMaterial(EldaraMinecraftCatalog.GetTierMetalColor(itemId), 0.65f);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.04f, 0f), Vector3.zero, new Vector3(0.042f, 0.11f, 0.042f), leatherMat);
+                    Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.14f, 0f), Vector3.zero, new Vector3(0.24f, 0.042f, 0.055f), goldMat);
+                    Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.48f, 0f), Vector3.zero, new Vector3(0.068f, 0.64f, 0.022f), m);
+                }
+                else if (EldaraMinecraftCatalog.IsSpear(itemId))
+                {
+                    Material m = EldaraGameplayFx.CreateLitMaterial(EldaraMinecraftCatalog.GetTierMetalColor(itemId), 0.65f);
+                    Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.36f, 0f), Vector3.zero, new Vector3(0.036f, 0.52f, 0.036f), woodMat);
+                    Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.88f, 0f), new Vector3(0f, 45f, 0f), new Vector3(0.065f, 0.20f, 0.04f), m);
+                }
+                else
+                {
+                    var def = ItemDatabase.Get(itemId);
+                    Color col = def != null ? def.iconColor : Color.gray;
+                    Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.05f, 0.04f), Vector3.zero, new Vector3(0.11f, 0.08f, 0.12f), EldaraGameplayFx.CreateLitMaterial(col, 0.35f));
+                }
                 break;
         }
 

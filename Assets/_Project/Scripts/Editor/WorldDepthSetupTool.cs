@@ -18,6 +18,17 @@ namespace Eldara.EditorTools
         private const string DirtMatPath = AssetFolder + "/M_Underground_Dirt.mat";
         private const string StoneMatPath = AssetFolder + "/M_Underground_Stone.mat";
 
+        private static bool NeedsRebuildInActiveScene()
+        {
+            var existing = GameObject.Find(WorldUndergroundDepth.RootObjectName);
+            if (existing == null) return true;
+            var marker = existing.GetComponent<WorldUndergroundDepth>();
+            if (marker == null || marker.meshVersion < WorldUndergroundDepth.CurrentMeshVersion)
+                return true;
+            var mf = existing.GetComponentInChildren<MeshFilter>();
+            return mf == null || mf.sharedMesh == null;
+        }
+
         [InitializeOnLoadMethod]
         private static void AutoApplyOnLoad()
         {
@@ -31,7 +42,7 @@ namespace Eldara.EditorTools
                 var scene = SceneManager.GetActiveScene();
                 if (!scene.IsValid() || !scene.isLoaded || scene.name == "MainMenu") return;
 
-                if (GameObject.Find(WorldUndergroundDepth.RootObjectName) == null)
+                if (NeedsRebuildInActiveScene())
                 {
                     ApplyUndergroundDepthToActiveScene(saveScene: true);
                 }
@@ -43,7 +54,7 @@ namespace Eldara.EditorTools
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             if (!scene.IsValid() || scene.name == "MainMenu") return;
 
-            if (GameObject.Find(WorldUndergroundDepth.RootObjectName) == null)
+            if (NeedsRebuildInActiveScene())
             {
                 ApplyUndergroundDepthToActiveScene(saveScene: true);
             }

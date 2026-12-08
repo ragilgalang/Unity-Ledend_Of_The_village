@@ -244,7 +244,8 @@ public class EldaraGameplayHUD : MonoBehaviour
             (DialogueManager.Instance != null && DialogueManager.Instance.IsActive) ||
             (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) ||
             (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
-            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen);
+            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen) ||
+            EldaraCommandConsoleUI.IsAnyOpen;
 
         if (rootGroup != null)
         {

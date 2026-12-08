@@ -8,6 +8,13 @@ public static partial class SceneSetupTool
     // ─────────────────────────────────────────────────────────────────────
     //  6. NPC POPULATION (10 PENDUDUK TRADISIONAL RIMBA ELDARA)
     // ─────────────────────────────────────────────────────────────────────
+    // Titik di tanah datar kering sisi timur danau (ld >= 1.16) pada Z tertentu — aman dari lereng cekungan air
+    static Vector3 LakeLandPoint(float worldZ, float ld)
+    {
+        Vector2 p = Eldara.EldaraLakeLayout.ShorePointAtZ(worldZ, true, ld);
+        return new Vector3(p.x, 0.05f, p.y);
+    }
+
     static void SetupNPCs()
     {
         Eldara.EditorTools.UnifiedVillagerSetupTool.EnsureRegistered();
@@ -41,7 +48,7 @@ public static partial class SceneSetupTool
             ("NPC_Petani",
              ProceduralNpcBuilder.NpcStyle.Farmer,
              new Vector3(-14.5f, 0.14f, 0f), 90f,
-             "Kawanan serigala hutan sering merusak pagar ladang kami di sisi barat! Tolong bantu jaga desa dan kumpulkan kayu untuk memperkuat benteng.",
+             "Kawanan goblin pengacau sering mendekati pagar ladang kami di sisi barat saat malam! Tolong bantu jaga desa dan kumpulkan kayu untuk memperkuat benteng.",
              new Vector3[] {
                  new Vector3(-14.5f, 0.14f,  0.0f),
                  new Vector3(-10.2f, 0.14f, 10.2f),
@@ -121,16 +128,16 @@ public static partial class SceneSetupTool
                  new Vector3( 6.5f, 0.05f, -18.5f)
              }),
 
-            // 9. Nelayan Danau Eldara (berpatroli di atas Dermaga Kayu & Tepi Danau)
+            // 9. Nelayan Danau Eldara (berpatroli di TANAH TEPI timur danau antara dermaga & jembatan; ujung dermaga ditempati Pak Raka)
             ("NPC_NelayanDesa",
              ProceduralNpcBuilder.NpcStyle.Fisherman,
-             new Vector3(-48.4f, 0.34f, -12.0f), 270f,
+             LakeLandPoint(-12.0f, 1.22f), 270f,
              "Danau Eldara sedang melimpah ikan mas dan patin hari ini! Ambil saja ikan segar di bakul dermaga kalau kamu butuh perbekalan.",
              new Vector3[] {
-                 new Vector3(-52.2f, 0.34f, -12.0f), // Ujung dermaga kayu
-                 new Vector3(-48.2f, 0.14f, -12.0f), // Pangkal dermaga
-                 new Vector3(-46.8f, 0.14f,  -2.5f), // Tepi danau dekat jembatan
-                 new Vector3(-52.2f, 0.34f, -12.0f)  // Kembali ke dermaga
+                 LakeLandPoint(-12.0f, 1.22f), // Pangkal dermaga (daratan kering)
+                 LakeLandPoint( -8.6f, 1.24f), // Tepi danau menuju jembatan
+                 LakeLandPoint( -6.4f, 1.26f), // Dekat pangkal jembatan (di luar koridor jalan)
+                 LakeLandPoint(-12.0f, 1.22f)  // Kembali ke pangkal dermaga
              }),
 
             // 10. Pemuda Pengantar Pesan
