@@ -168,7 +168,7 @@ public static class EldaraCommandProcessor
         }
         else if (cmd == "/weather" && argIdx == 1)
         {
-            pool = new[] { "clear", "rain", "thunder", "storm", "snow", "fog", "cloudy" };
+            pool = new[] { "clear", "rain", "thunder", "petir", "hujan", "hujan_petir", "storm", "snow", "fog", "cloudy", "query" };
         }
         else if ((cmd == "/gamemode" || cmd == "/gm") && argIdx == 1)
         {
@@ -369,21 +369,37 @@ public static class EldaraCommandProcessor
             return Fail("Sistem cuaca (WeatherSystem) tidak ditemukan di scene ini.");
 
         if (parts.Length < 2)
-            return Fail("Penggunaan: /weather <clear|rain|thunder|storm|snow|fog|cloudy>");
+            return Fail("Penggunaan: /weather <clear|rain|thunder|petir|hujan|hujan_petir|snow|fog|cloudy|query>");
 
         string w = parts[1].ToLowerInvariant();
+        if (w == "query" || w == "status")
+        {
+            string curLabel = ws.Current switch
+            {
+                WeatherSystem.WeatherType.Rain     => "Hujan Biasa",
+                WeatherSystem.WeatherType.Storm    => "Hujan Petir",
+                WeatherSystem.WeatherType.Cloudy   => "Mendung",
+                WeatherSystem.WeatherType.HeavyFog => "Kabut Tebal",
+                WeatherSystem.WeatherType.Snow     => "Salju",
+                _                                  => "Cerah"
+            };
+            return Ok($"Cuaca saat ini: {curLabel} (intensitas {Mathf.RoundToInt(ws.Intensity * 100f)}%).");
+        }
+
         WeatherSystem.WeatherType target;
         string label;
         switch (w)
         {
             case "clear":  case "cerah":  target = WeatherSystem.WeatherType.Clear;    label = "Cerah"; break;
             case "cloudy": case "mendung":target = WeatherSystem.WeatherType.Cloudy;   label = "Mendung"; break;
-            case "rain":   case "hujan":  target = WeatherSystem.WeatherType.Rain;     label = "Hujan"; break;
-            case "thunder":case "storm":  case "badai": target = WeatherSystem.WeatherType.Storm; label = "Badai Petir"; break;
+            case "rain":   case "hujan":  case "hujan_biasa": case "gerimis":
+                target = WeatherSystem.WeatherType.Rain;     label = "Hujan Biasa"; break;
+            case "thunder":case "storm":  case "badai": case "petir": case "hujan_petir": case "thunderstorm":
+                target = WeatherSystem.WeatherType.Storm;    label = "Hujan Petir"; break;
             case "fog":    case "kabut":  target = WeatherSystem.WeatherType.HeavyFog; label = "Kabut Tebal"; break;
             case "snow":   case "salju":  target = WeatherSystem.WeatherType.Snow;     label = "Salju"; break;
             default:
-                return Fail($"Tipe cuaca tidak dikenal: '{w}'. Gunakan: clear, rain, thunder, snow, fog, atau cloudy.");
+                return Fail($"Tipe cuaca tidak dikenal: '{w}'. Gunakan: clear, rain (hujan), thunder (petir/hujan_petir), snow, fog, atau cloudy.");
         }
 
         ws.ForceWeather(target);

@@ -40,6 +40,9 @@ public class DayNightCycle : MonoBehaviour
     public float Hour { get; private set; }
     public int DayCount { get; private set; } = 1;
     public TimePhase Phase { get; private set; }
+    public float SunIntensity => sunIntensity != null && sunIntensity.length > 0
+        ? sunIntensity.Evaluate(NormalizedTime)
+        : (sun != null ? sun.intensity : 1f);
     /// <summary>Waktu 0..1 (0 = tengah malam, 0.5 = tengah hari).</summary>
     public float NormalizedTime => Hour / 24f;
 

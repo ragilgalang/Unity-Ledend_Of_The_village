@@ -129,7 +129,8 @@ public static partial class SceneSetupTool
         // SetupMegaExpansion(slavicMat, grassTuftMat);
         // SetupJungleBiome(slavicMat, grassTuftMat);
         SetupGoblinPortal(slavicMat);
-        SetupOceanPortal(slavicMat);
+        // Portal OceanWorld sengaja tidak dipasang lagi di Desa Eldara.
+        RemoveOceanPortalFromVillage();
         SetupZoneTriggers();
         ApplyVillageDesignPass();
         SetupEnemySpawners();

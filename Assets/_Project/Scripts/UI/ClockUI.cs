@@ -40,6 +40,7 @@ public class ClockUI : MonoBehaviour
     private Image cyclePipImg;
 
     private TimePhase lastPhase = (TimePhase)(-1);
+    private WeatherSystem.WeatherType lastWeather = (WeatherSystem.WeatherType)(-1);
     private int lastDay = -1;
     private int lastMinute = -1;
     private float currentCardY = -64f;
@@ -359,16 +360,18 @@ public class ClockUI : MonoBehaviour
             rootGroup.alpha = Mathf.MoveTowards(rootGroup.alpha, targetAlpha, dt * 10f);
         }
 
-        // 3. Perbarui jam digital, hari, dan periode waktu
+        // 3. Perbarui jam digital, hari, dan periode waktu + cuaca aktif
         int h = Mathf.FloorToInt(c.Hour);
         int m = Mathf.FloorToInt((c.Hour - h) * 60f);
         int totalMin = h * 60 + m;
+        var curWeather = WeatherSystem.Instance != null ? WeatherSystem.Instance.Current : WeatherSystem.WeatherType.Clear;
 
-        if (totalMin != lastMinute)
+        if (totalMin != lastMinute || curWeather != lastWeather)
         {
             lastMinute = totalMin;
+            lastWeather = curWeather;
             if (clockTimeText != null) clockTimeText.text = $"{h:00}:{m:00}";
-            if (subPeriodText != null) subPeriodText.text = GetSubPeriodLabel(c.Hour);
+            if (subPeriodText != null) subPeriodText.text = FormatPeriodWithWeather(GetSubPeriodLabel(c.Hour), curWeather);
         }
 
         if (c.DayCount != lastDay)
@@ -451,6 +454,19 @@ public class ClockUI : MonoBehaviour
         if (h >= 19f && h < 23f) return "Malam Berbintang";
         if (h >= 23f || h < 3f)  return "Tengah Malam";
         return "Dini Hari";
+    }
+
+    private static string FormatPeriodWithWeather(string period, WeatherSystem.WeatherType w)
+    {
+        return w switch
+        {
+            WeatherSystem.WeatherType.Cloudy   => $"{period} • Mendung",
+            WeatherSystem.WeatherType.Rain     => $"{period} • Hujan",
+            WeatherSystem.WeatherType.Storm    => $"{period} • Hujan Petir",
+            WeatherSystem.WeatherType.HeavyFog => $"{period} • Berkabut",
+            WeatherSystem.WeatherType.Snow     => $"{period} • Salju",
+            _                                  => period
+        };
     }
 
     private static void GetPhasePalette(TimePhase phase, out string label, out Color sky, out Color accent, out Color badgeBg, out Color badgeTxt)

@@ -62,6 +62,13 @@ public class PortalGate : MonoBehaviour
 
     void Awake()
     {
+        if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "SampleScene" &&
+            (!string.IsNullOrEmpty(targetSceneName) && targetSceneName == "OceanWorld"))
+        {
+            Destroy(transform.root.gameObject);
+            return;
+        }
+
         // Pastikan BoxCollider selalu isTrigger dan memiliki ketebalan memadai (minimal 1.6m)
         // agar pemain langsung terdeteksi seketika saat menyentuh tirai portal!
         var box = GetComponent<BoxCollider>();

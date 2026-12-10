@@ -9,7 +9,7 @@ public static partial class SceneSetupTool
     public static readonly Vector3 VillageOceanPortalPos = new Vector3(-28f, 0f, -12f);
     public static readonly float VillageOceanPortalYaw = 35f;
 
-    [MenuItem("Eldara/Dunia/Pasang Portal OceanWorld di Desa", priority = 17)]
+    [MenuItem("Eldara/Dunia/Portal OceanWorld dinonaktifkan di Desa", priority = 17)]
     public static void AddOceanPortalMenu()
     {
         var activeScene = EditorSceneManager.GetActiveScene();
@@ -24,40 +24,26 @@ public static partial class SceneSetupTool
         EditorSceneManager.SaveOpenScenes();
     }
 
-    public static void SetupOceanPortal(Material slavicMat)
+    public static void RemoveOceanPortalFromVillage()
     {
         var old = GameObject.Find("--- OCEAN PORTAL (VILLAGE) ---");
         if (old != null) Object.DestroyImmediate(old);
 
-        var root = new GameObject("--- OCEAN PORTAL (VILLAGE) ---");
-
-        Vector3 fwd   = Quaternion.Euler(0f, VillageOceanPortalYaw, 0f) * Vector3.forward;
-        Vector3 right = Quaternion.Euler(0f, VillageOceanPortalYaw, 0f) * Vector3.right;
-
-        // Titik tiba saat kembali dari OceanWorld ke Desa Eldara
-        var arrival = new GameObject("Arrival_From_OceanWorld").transform;
-        arrival.SetParent(root.transform, false);
-        arrival.position = VillageOceanPortalPos + fwd * 3.4f + new Vector3(0f, 0.1f, 0f);
-        arrival.rotation = Quaternion.Euler(0f, VillageOceanPortalYaw + 180f, 0f);
-
-        // Gerbang Portal menuju OceanWorld
-        var gate = CreateOceanPortalGateInstance(
-            root.transform, "Portal_To_OceanWorld", VillageOceanPortalPos, VillageOceanPortalYaw, "Gerbang Dunia Lautan"
-        );
-        gate.targetSceneName = "OceanWorld";
-        gate.targetSpawnPointName = "Arrival_OceanWorld";
-        gate.portalLabel = "Gerbang Dunia Lautan";
-        gate.flashColor = new Color(0.15f, 0.72f, 1.0f);
-
-        var stoneMat = JungleMat("M_Jungle_DarkStone", new Color(0.20f, 0.24f, 0.26f), 0.10f);
-        CreateTorchPost(root.transform, "Torch_OceanPortal_L", VillageOceanPortalPos - right * 3.0f, stoneMat);
-        CreateTorchPost(root.transform, "Torch_OceanPortal_R", VillageOceanPortalPos + right * 3.0f, stoneMat);
-
-        foreach (var tmp in root.GetComponentsInChildren<TextMeshPro>(true))
+        var oldGate = GameObject.Find("Portal_To_OceanWorld");
+        if (oldGate != null)
         {
-            var mod = tmp.GetComponent<Unity.AI.Navigation.NavMeshModifier>() ?? tmp.gameObject.AddComponent<Unity.AI.Navigation.NavMeshModifier>();
-            mod.ignoreFromBuild = true;
+            var villageRoot = oldGate.transform.root;
+            if (villageRoot != null && villageRoot.gameObject.name == "--- OCEAN PORTAL (VILLAGE) ---")
+                Object.DestroyImmediate(villageRoot.gameObject);
         }
+
+        var oldArrival = GameObject.Find("Arrival_From_OceanWorld");
+        if (oldArrival != null) Object.DestroyImmediate(oldArrival);
+    }
+
+    public static void SetupOceanPortal(Material slavicMat)
+    {
+        RemoveOceanPortalFromVillage();
     }
 
     public static PortalGate CreateOceanPortalGateInstance(

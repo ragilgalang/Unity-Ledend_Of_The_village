@@ -9,9 +9,9 @@ public class CloudManager : MonoBehaviour
     public static CloudManager Instance { get; private set; }
 
     [Header("Jumlah & Ketinggian Awan")]
-    [SerializeField] int cloudCount = 22;
-    [SerializeField] float minHeight = 95f;
-    [SerializeField] float maxHeight = 135f;
+    [SerializeField] int cloudCount = 12;
+    [SerializeField] float minHeight = 75f;
+    [SerializeField] float maxHeight = 115f;
     [SerializeField] float mapBounds = 220f;
 
     [Header("Pergerakan Angin")]
@@ -23,6 +23,8 @@ public class CloudManager : MonoBehaviour
 
     private GameObject[] clouds;
     private Material cloudMaterial;
+    private Material cloudUndersideMaterial;
+    float rainCloudFactor;
 
     void Awake()
     {
@@ -40,8 +42,12 @@ public class CloudManager : MonoBehaviour
         var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
         cloudMaterial = new Material(shader);
         cloudMaterial.name = "M_Dynamic_Cloud";
-        cloudMaterial.SetFloat("_Smoothness", 0.0f);
-        cloudMaterial.SetFloat("_Metallic", 0.0f);
+        cloudMaterial.SetFloat("_Smoothness", 0.12f);
+        cloudMaterial.SetFloat("_Metallic", 0f);
+        cloudMaterial.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+
+        cloudUndersideMaterial = new Material(cloudMaterial);
+        cloudUndersideMaterial.name = "M_Dynamic_Storm_Underside";
 
         // Gradient warna awan default jika belum diset
         if (cloudColorGradient == null || cloudColorGradient.colorKeys.Length == 0)
@@ -93,8 +99,8 @@ public class CloudManager : MonoBehaviour
 
     void BuildCloudCluster(Transform parent)
     {
-        int puffCount = Random.Range(5, 9);
-        float baseScale = Random.Range(1.8f, 3.2f);
+        int puffCount = Random.Range(13, 18);
+        float baseScale = Random.Range(2.2f, 3.4f);
 
         for (int p = 0; p < puffCount; p++)
         {
@@ -108,17 +114,17 @@ public class CloudManager : MonoBehaviour
 
             // Offset gumpalan awan dari pusat
             Vector3 offset = new Vector3(
-                Random.Range(-3.5f, 3.5f),
-                Random.Range(-0.8f, 0.8f),
-                Random.Range(-2.5f, 2.5f)
+                Random.Range(-8f, 8f),
+                p < 5 ? Random.Range(-3f, -1f) : Random.Range(-0.5f, 4f),
+                Random.Range(-5f, 5f)
             );
             puff.transform.localPosition = offset;
 
             // Skala elips/gepeng pipih khas awan
             Vector3 scale = new Vector3(
-                Random.Range(3.5f, 5.5f) * baseScale,
-                Random.Range(1.6f, 2.6f) * baseScale,
-                Random.Range(3.0f, 4.8f) * baseScale
+                Random.Range(5f, 8f) * baseScale,
+                Random.Range(2.2f, 4f) * baseScale,
+                Random.Range(4f, 7f) * baseScale
             );
             puff.transform.localScale = scale;
 
@@ -126,7 +132,7 @@ public class CloudManager : MonoBehaviour
             var renderer = puff.GetComponent<MeshRenderer>();
             if (renderer)
             {
-                renderer.sharedMaterial = cloudMaterial;
+                renderer.sharedMaterial = p < 5 ? cloudUndersideMaterial : cloudMaterial;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // Opsional: matikan shadow awan agar ringan
                 renderer.receiveShadows = false;
             }
@@ -176,9 +182,44 @@ public class CloudManager : MonoBehaviour
         {
             float t = DayNightCycle.Instance.Hour / 24f;
             Color currentColor = cloudColorGradient.Evaluate(t);
-            cloudMaterial.SetColor("_BaseColor", currentColor);
-            cloudMaterial.color = currentColor;
+            Color stormColor = new Color(0.16f, 0.19f, 0.24f, 1f);
+            Color weatherColor = Color.Lerp(currentColor, stormColor, rainCloudFactor);
+            Color undersideColor = Color.Lerp(weatherColor, new Color(0.08f, 0.10f, 0.13f), rainCloudFactor * 0.75f);
+            cloudMaterial.SetColor("_BaseColor", weatherColor);
+            cloudMaterial.color = weatherColor;
+            cloudUndersideMaterial.SetColor("_BaseColor", undersideColor);
+            cloudUndersideMaterial.color = undersideColor;
         }
+    }
+
+    public void SetWeatherCover(float rainFactor)
+    {
+        rainCloudFactor = Mathf.Clamp01(rainFactor);
+    }
+
+    public bool TryGetRainOrigin(Vector3 cameraPosition, out Vector3 origin)
+    {
+        origin = cameraPosition + Vector3.up * 55f;
+        if (rainCloudFactor <= 0.05f || clouds == null) return false;
+
+        float bestScore = float.MaxValue;
+        bool found = false;
+        for (int i = 0; i < clouds.Length; i++)
+        {
+            if (!clouds[i]) continue;
+            Vector3 cloudPosition = clouds[i].transform.position;
+            if (cloudPosition.y <= cameraPosition.y) continue;
+
+            float planarDistance = new Vector2(cloudPosition.x - cameraPosition.x, cloudPosition.z - cameraPosition.z).sqrMagnitude;
+            float score = planarDistance + Mathf.Abs(cloudPosition.y - (cameraPosition.y + 45f)) * 8f;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                origin = cloudPosition + Vector3.down * 7f;
+                found = true;
+            }
+        }
+        return found;
     }
 }
 

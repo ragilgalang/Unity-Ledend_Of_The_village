@@ -829,6 +829,81 @@ namespace Eldara
             return rebuilt;
         }
 
+        /// <summary>
+        /// Memahat cekungan bawah tanah lokal pada chunk terrain yang berada di bawah Desert Temple
+        /// agar ruang bawah tanah dan tangga dalamnya bebas dari tabrakan permukaan pasir.
+        /// </summary>
+        public static List<(string meshName, Mesh mesh, GameObject chunkGo)> CarveCryptPitInChunks(
+            GameObject terrainRoot, Vector2 centerXZ, float pitFloorY, float innerRadius = 15f, float outerRadius = 23f)
+        {
+            var modified = new List<(string, Mesh, GameObject)>();
+            if (terrainRoot == null) return modified;
+
+            float totalSize = WorldHalfSize * 2f;
+            float chunkSpan = totalSize / ChunksPerAxis;
+
+            int minCx = Mathf.Clamp(Mathf.FloorToInt((centerXZ.x - outerRadius + WorldHalfSize) / chunkSpan), 0, ChunksPerAxis - 1);
+            int maxCx = Mathf.Clamp(Mathf.FloorToInt((centerXZ.x + outerRadius + WorldHalfSize) / chunkSpan), 0, ChunksPerAxis - 1);
+            int minCz = Mathf.Clamp(Mathf.FloorToInt((centerXZ.y - outerRadius + WorldHalfSize) / chunkSpan), 0, ChunksPerAxis - 1);
+            int maxCz = Mathf.Clamp(Mathf.FloorToInt((centerXZ.y + outerRadius + WorldHalfSize) / chunkSpan), 0, ChunksPerAxis - 1);
+
+            for (int cz = minCz; cz <= maxCz; cz++)
+            {
+                for (int cx = minCx; cx <= maxCx; cx++)
+                {
+                    string goName = $"TerrainChunk_{cx}_{cz}";
+                    Transform ch = terrainRoot.transform.Find(goName);
+                    if (ch == null) continue;
+
+                    var mf = ch.GetComponent<MeshFilter>();
+                    if (mf == null || mf.sharedMesh == null) continue;
+
+                    Mesh cloned = UnityEngine.Object.Instantiate(mf.sharedMesh);
+                    cloned.name = mf.sharedMesh.name;
+                    Vector3[] verts = cloned.vertices;
+                    bool changed = false;
+
+                    for (int i = 0; i < verts.Length; i++)
+                    {
+                        Vector3 v = verts[i];
+                        float dist = Vector2.Distance(new Vector2(v.x, v.z), centerXZ);
+                        if (dist >= outerRadius) continue;
+
+                        float t = dist <= innerRadius ? 0f : Smooth01((dist - innerRadius) / Mathf.Max(0.1f, outerRadius - innerRadius));
+                        float targetY = Mathf.Lerp(pitFloorY, v.y, t);
+                        if (targetY < v.y)
+                        {
+                            v.y = targetY;
+                            verts[i] = v;
+                            changed = true;
+                        }
+                    }
+
+                    if (!changed)
+                    {
+                        UnityEngine.Object.DestroyImmediate(cloned);
+                        continue;
+                    }
+
+                    cloned.vertices = verts;
+                    cloned.RecalculateNormals();
+                    cloned.RecalculateBounds();
+                    mf.sharedMesh = cloned;
+
+                    var mc = ch.GetComponent<MeshCollider>();
+                    if (mc != null)
+                    {
+                        mc.sharedMesh = null;
+                        mc.sharedMesh = cloned;
+                    }
+
+                    modified.Add((cloned.name, cloned, ch.gameObject));
+                }
+            }
+
+            return modified;
+        }
+
         private static Mesh BuildSingleTerrainChunkMesh(int cx, int cz, float startX, float startZ, float step, int quads)
         {
             int vertsPerLine = quads + 1;

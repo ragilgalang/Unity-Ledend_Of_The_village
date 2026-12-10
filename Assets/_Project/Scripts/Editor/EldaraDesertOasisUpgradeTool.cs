@@ -17,7 +17,8 @@ namespace Eldara.EditorTools
     /// </summary>
     public static class EldaraDesertOasisUpgradeTool
     {
-        private const string PrefKey            = "Eldara_DesertOasisCamel_V2";
+        private const string PrefKey            = "Eldara_DesertOasisCamel_Temple_Basement_V4";
+        private const string TempleFixPrefKey   = "Eldara_DesertTemple_Basement_V9";
         private const string ChunksMeshP        = "Assets/_Project/Art/Environment/MinecraftSmooth/Mesh_MinecraftSmoothChunks.asset";
         private const string BiomeFloraRootName = "--- MINECRAFT BIOME FLORA ---";
         private static bool isRunning;
@@ -49,7 +50,19 @@ namespace Eldara.EditorTools
             var oasisInner = GameObject.Find("Oasis_Desert_Inner");
             if (oasisInner != null && oasisInner.transform.position.y > 5f)
                 hasFixedOasis = GameObject.Find("Oasis_Desert_West") != null && GameObject.Find("Oasis_Desert_South") != null;
-            if (hasFixedOasis && EditorPrefs.GetBool(PrefKey, false)) return;
+            if (hasFixedOasis && EditorPrefs.GetBool(PrefKey, false))
+            {
+                if (!EditorPrefs.GetBool(TempleFixPrefKey, false))
+                {
+                    triedThisSession = true;
+                    EditorPrefs.SetBool(TempleFixPrefKey, true);
+                    var sandRockMat = SmoothMinecraftWorldSetupTool.GetOrCreateSandRockMaterial();
+                    BuildDesertTemple(sandRockMat);
+                    EditorSceneManager.MarkSceneDirty(scene);
+                    EditorSceneManager.SaveScene(scene);
+                }
+                return;
+            }
 
             triedThisSession = true;
             UpgradeDesertInActiveScene(saveScene: true);
@@ -124,6 +137,7 @@ namespace Eldara.EditorTools
                 var sandRockMat = SmoothMinecraftWorldSetupTool.GetOrCreateSandRockMaterial();
                 var floraRoot   = GameObject.Find(BiomeFloraRootName) ?? new GameObject(BiomeFloraRootName);
                 SmoothMinecraftWorldSetupTool.PopulateDedicatedDesertAndOasisPass(floraRoot.transform, biomeMats, sandRockMat);
+                BuildDesertTemple(sandRockMat);
 
                 EditorUtility.DisplayProgressBar("Memperluas Bioma Padang Pasir",
                     "Memunculkan ulang kawanan Unta Gurun HD di permukaan pasir & Oasis baru...", 0.86f);
@@ -283,6 +297,530 @@ namespace Eldara.EditorTools
             }
 
             return removed;
+        }
+
+        private static void BuildDesertTemple(Material sandRockMat)
+        {
+            var old = GameObject.Find("Desert_Temple_HD");
+            if (old != null) Object.DestroyImmediate(old);
+
+            if (!TryFindDesertTemplePosition(out Vector3 center))
+            {
+                Debug.LogWarning("[EldaraDesertTemple] Tidak menemukan lokasi gurun yang aman untuk Desert Temple.");
+                return;
+            }
+
+            var root = new GameObject("Desert_Temple_HD");
+            root.transform.position = center;
+
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit")
+                         ?? Shader.Find("Standard")
+                         ?? Shader.Find("Legacy Shaders/Diffuse")
+                         ?? Shader.Find("Diffuse");
+            if (lit == null)
+            {
+                Debug.LogWarning("[EldaraDesertTemple] Shader Lit tidak tersedia.");
+                return;
+            }
+
+            var sandstone = new Material(sandRockMat != null ? sandRockMat : new Material(lit))
+            {
+                name = "M_DesertTemple_Sandstone"
+            };
+            var sandstoneDark = new Material(sandstone) { name = "M_DesertTemple_Sandstone_Dark" };
+            sandstoneDark.SetColor("_BaseColor", new Color(0.58f, 0.40f, 0.22f));
+            sandstoneDark.color = new Color(0.58f, 0.40f, 0.22f);
+
+            var sandstoneLight = new Material(sandstone) { name = "M_DesertTemple_Sandstone_Light" };
+            sandstoneLight.SetColor("_BaseColor", new Color(0.98f, 0.82f, 0.52f));
+            sandstoneLight.color = new Color(0.98f, 0.82f, 0.52f);
+
+            var runeMat = new Material(lit);
+            runeMat.name = "M_DesertTemple_Rune";
+            runeMat.SetColor("_BaseColor", new Color(0.95f, 0.62f, 0.12f));
+            runeMat.color = new Color(0.95f, 0.62f, 0.12f);
+            runeMat.EnableKeyword("_EMISSION");
+            if (runeMat.HasProperty("_EmissionColor")) runeMat.SetColor("_EmissionColor", new Color(1f, 0.55f, 0.08f) * 2.5f);
+
+            var voidMat = new Material(lit);
+            voidMat.name = "M_DesertTemple_Void";
+            voidMat.SetColor("_BaseColor", new Color(0.025f, 0.018f, 0.012f));
+            voidMat.color = new Color(0.025f, 0.018f, 0.012f);
+
+            // Pondasi & teras melingkar berbentuk cincin berlubang di tengah (innerRadius = 5.45f)
+            // agar visual & collider tidak menutupi lubang tangga menuju basement!
+            BuildDesertTempleRingFloor(root.transform, "Temple_Foundation_Ring", 30f, 5.45f, -4.5f, 5.2f, sandstoneDark);
+            BuildDesertTempleRingFloor(root.transform, "Temple_Plaza_Ring", 29f, 5.45f, 0.8f, 1.6f, sandstoneDark);
+            BuildDesertTempleRingFloor(root.transform, "Temple_Middle_Tier_Ring", 21f, 5.45f, 2.2f, 2.8f, sandstone);
+            BuildDesertTempleRingFloor(root.transform, "Temple_Upper_Tier_Ring", 14f, 5.45f, 4.5f, 2.0f, sandstoneLight);
+
+            // Lantai utama berbentuk cincin, menyisakan lubang tengah untuk tangga ke basement.
+            BuildDesertTempleRingFloor(root.transform, "Temple_Main_Hall_Floor_Ring", 15f, 5.4f, 5.8f, 0.8f, sandstoneDark);
+
+            // Dinding melingkar berongga (18 segmen) dengan bukaan pintu lebar di sisi depan (-Z)
+            const int wallSegments = 20;
+            const float wallRadius = 14.5f;
+            for (int i = 0; i < wallSegments; i++)
+            {
+                float ang = (i / (float)wallSegments) * Mathf.PI * 2f;
+                float wx = Mathf.Sin(ang) * wallRadius;
+                float wz = 1f + Mathf.Cos(ang) * wallRadius;
+                // Sisakan celah pintu masuk lebar (~7m) di sisi depan (-Z) agar pemain leluasa berjalan masuk
+                if (wz < -11.0f && Mathf.Abs(wx) < 5.0f) continue;
+
+                DesertTemplePart(root.transform, "Temple_Main_Wall_" + i.ToString("D2"), PrimitiveType.Cube,
+                    new Vector3(wx, 11.4f, wz), new Vector3(4.85f, 10.2f, 1.85f),
+                    Quaternion.Euler(0f, ang * Mathf.Rad2Deg, 0f), (i % 2 == 0) ? sandstone : sandstoneLight, true);
+            }
+
+            // Altar & Pilar Interior Kuil Gurun (ditempatkan di lantai belakang shaft agar tidak menghalangi tangga basement)
+            DesertTemplePart(root.transform, "Temple_Interior_Altar_Base", PrimitiveType.Cylinder,
+                new Vector3(0f, 7.05f, 9.5f), new Vector3(4.6f, 0.45f, 4.6f), Quaternion.identity, sandstoneLight, true);
+            DesertTemplePart(root.transform, "Temple_Interior_Altar_Core", PrimitiveType.Cube,
+                new Vector3(0f, 8.1f, 9.5f), new Vector3(1.6f, 1.25f, 1.6f), Quaternion.Euler(0f, 45f, 0f), sandstoneDark, true);
+            DesertTemplePart(root.transform, "Temple_Interior_Relic_Orb", PrimitiveType.Sphere,
+                new Vector3(0f, 9.45f, 9.5f), new Vector3(1.0f, 1.0f, 1.0f), Quaternion.identity, runeMat, false);
+
+            for (int p = 0; p < 4; p++)
+            {
+                float pAng = p * Mathf.PI * 0.5f + Mathf.PI * 0.25f;
+                DesertTemplePart(root.transform, "Temple_Interior_Pillar_" + p, PrimitiveType.Cylinder,
+                    new Vector3(Mathf.Cos(pAng) * 7.8f, 11.4f, 1f + Mathf.Sin(pAng) * 7.8f),
+                    new Vector3(1.45f, 5.0f, 1.45f), Quaternion.identity, sandstoneDark, true);
+            }
+
+            // Kubah atap di atas ruang utama (tanpa SphereCollider raksasa yang menghalangi pintu masuk)
+            DesertTemplePart(root.transform, "Temple_Dome", PrimitiveType.Sphere,
+                new Vector3(0f, 17.2f, 1f), new Vector3(32f, 10.5f, 32f), Quaternion.identity, sandstoneLight, false);
+            DesertTemplePart(root.transform, "Temple_Dome_Crown", PrimitiveType.Sphere,
+                new Vector3(0f, 22.4f, 1f), new Vector3(12f, 5.5f, 12f), Quaternion.identity, sandstoneDark, false);
+
+            // Bingkai lengkung pintu masuk terbuka (tanpa blocker hitam)
+            DesertTemplePart(root.transform, "Temple_Door_Lintel", PrimitiveType.Cube,
+                new Vector3(0f, 13.8f, -13.6f), new Vector3(8.4f, 2.4f, 2.2f), Quaternion.identity, sandstoneDark, true);
+
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                DesertTemplePart(root.transform, "Temple_Entrance_Column_" + (sx < 0f ? "L" : "R"), PrimitiveType.Cylinder,
+                    new Vector3(sx * 4.6f, 9.8f, -13.8f), new Vector3(2.0f, 5.2f, 2.0f), Quaternion.identity, sandstoneLight, true);
+                DesertTemplePart(root.transform, "Temple_Obelisk_" + (sx < 0f ? "L" : "R"), PrimitiveType.Cylinder,
+                    new Vector3(sx * 17f, 9f, -12f), new Vector3(2f, 12f, 2f), Quaternion.identity, sandstoneDark, true);
+                DesertTemplePart(root.transform, "Temple_Obelisk_Tip_" + (sx < 0f ? "L" : "R"), PrimitiveType.Sphere,
+                    new Vector3(sx * 17f, 15.8f, -12f), new Vector3(2.8f, 2.8f, 2.8f), Quaternion.identity, sandstoneLight, false);
+            }
+
+            // Lengkungan batu melengkung di atas pintu terbuka.
+            for (int i = 0; i <= 10; i++)
+            {
+                float a = i / 10f * Mathf.PI;
+                float x = Mathf.Cos(a) * 5.2f;
+                float y = 13.0f + Mathf.Sin(a) * 4.4f;
+                float yaw = Mathf.Lerp(-90f, 90f, i / 10f);
+                DesertTemplePart(root.transform, "Temple_Arch_Stone_" + i.ToString("D2"), PrimitiveType.Capsule,
+                    new Vector3(x, y, -13.9f), new Vector3(1.05f, 2.2f, 1.05f),
+                    Quaternion.Euler(0f, 0f, yaw), (i % 2 == 0) ? sandstoneLight : sandstone, true);
+            }
+
+            // Empat patung penjaga sphinx bergaya Eldara dan obor rune.
+            for (int i = 0; i < 4; i++)
+            {
+                float ang = i * Mathf.PI * 0.5f + Mathf.PI * 0.25f;
+                float x = Mathf.Cos(ang) * 23f;
+                float z = Mathf.Sin(ang) * 23f;
+                DesertTemplePart(root.transform, "Temple_Guardian_Base_" + i, PrimitiveType.Cylinder,
+                    new Vector3(x, 3f, z), new Vector3(5f, 3f, 5f), Quaternion.identity, sandstoneDark, true);
+                DesertTemplePart(root.transform, "Temple_Guardian_" + i, PrimitiveType.Capsule,
+                    new Vector3(x, 7f, z), new Vector3(3.2f, 6.5f, 3.2f),
+                    Quaternion.Euler(0f, Mathf.Atan2(-x, -z) * Mathf.Rad2Deg, 0f), sandstoneLight, true);
+                DesertTemplePart(root.transform, "Temple_Guardian_Eye_" + i, PrimitiveType.Sphere,
+                    new Vector3(x, 8.8f, z - 1.25f), new Vector3(0.55f, 0.55f, 0.55f), Quaternion.identity, runeMat, false);
+            }
+
+            // Ornamen rune melingkar dan pilar-pilar kecil di dinding luar.
+            for (int i = 0; i < 18; i++)
+            {
+                float ang = i / 18f * Mathf.PI * 2f;
+                float rx = Mathf.Sin(ang) * 15.6f;
+                float rz = 1f + Mathf.Cos(ang) * 15.6f;
+                if (rz < -11.5f && Mathf.Abs(rx) < 3.8f) continue;
+                DesertTemplePart(root.transform, "Temple_Wall_Rune_" + i, PrimitiveType.Sphere,
+                    new Vector3(rx, 10.5f + Mathf.Sin(ang * 2f) * 0.9f, rz),
+                    new Vector3(0.65f, 0.65f, 0.65f), Quaternion.identity, runeMat, false);
+            }
+
+            // Tangga menanjak solid dari permukaan pasir luar (z = -33, y = -0.2) naik rapi menuju pintu masuk kuil (z = -14, y = 6.5)
+            for (int i = 0; i < 18; i++)
+            {
+                float tStep = i / 17f;
+                float z = Mathf.Lerp(-33.5f, -14.2f, tStep);
+                float y = Mathf.Lerp(-0.35f, 6.45f, tStep);
+                float width = Mathf.Lerp(9.4f, 6.4f, tStep);
+                DesertTemplePart(root.transform, "Temple_Entrance_Step_" + i, PrimitiveType.Cube,
+                    new Vector3(0f, y, z), new Vector3(width, 0.85f, 1.45f),
+                    Quaternion.identity, i % 2 == 0 ? sandstone : sandstoneLight, true);
+            }
+
+            var interiorLightGo = new GameObject("Temple_Interior_Light");
+            interiorLightGo.transform.SetParent(root.transform, false);
+            interiorLightGo.transform.localPosition = new Vector3(0f, 12.2f, 1.5f);
+            var intLight = interiorLightGo.AddComponent<Light>();
+            intLight.type = LightType.Point;
+            intLight.range = 28f;
+            intLight.intensity = 4.2f;
+            intLight.color = new Color(1f, 0.72f, 0.30f);
+
+            var glow = new GameObject("Temple_Rune_Light");
+            glow.transform.SetParent(root.transform, false);
+            glow.transform.localPosition = new Vector3(0f, 10f, -16.5f);
+            var light = glow.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 24f;
+            light.intensity = 3.2f;
+            light.color = new Color(1f, 0.58f, 0.15f);
+            light.shadows = LightShadows.Soft;
+
+            BuildDesertTempleBasement(root.transform, center, sandstone, sandstoneDark, sandstoneLight, runeMat);
+
+            Debug.Log("<color=#FFD260>[EldaraDesertTemple] Desert Temple HD organik telah dipasang di biome Desert.</color>");
+        }
+
+        private static void BuildDesertTempleBasement(Transform templeRoot, Vector3 center,
+            Material sandstone, Material sandstoneDark, Material sandstoneLight, Material runeMat)
+        {
+            const float entryZ = 0f;
+            const float floorY = -24f;
+            const float stairBottomY = -23.2f;
+            const float surfaceLocalY = 6.55f;
+
+            if (!TryCutTerrainForTempleShaft(center.x, center.z, 5.5f))
+            {
+                Debug.LogWarning("[EldaraDesertTemple] Shaft basement gagal memotong terrain; ruang bawah tanah tidak dipasang.");
+                return;
+            }
+
+            var basement = new GameObject("Temple_Basement");
+            basement.transform.SetParent(templeRoot, false);
+
+            // Curb rendah menandai pintu masuk shaft dan melindungi bibir lubang.
+            for (int i = 0; i < 20; i++)
+            {
+                float angle = i / 20f * Mathf.PI * 2f;
+                float x = Mathf.Cos(angle) * 5.7f;
+                float z = entryZ + Mathf.Sin(angle) * 5.7f;
+                DesertTemplePart(basement.transform, "Basement_Entry_Curb_" + i, PrimitiveType.Capsule,
+                    new Vector3(x, surfaceLocalY + 0.25f, z), new Vector3(1.0f, 0.38f, 1.0f),
+                    Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f), sandstoneLight, true);
+            }
+
+            // Dinding tabung tertutup di sekeliling lubang tangga spiral (y = +6.8 turun ke -13.4) agar tidak jatuh ke void
+            const int shaftSegs = 16;
+            for (int i = 0; i < shaftSegs; i++)
+            {
+                float ang = i / (float)shaftSegs * Mathf.PI * 2f;
+                float sx = Mathf.Sin(ang) * 5.65f;
+                float sz = entryZ + Mathf.Cos(ang) * 5.65f;
+                DesertTemplePart(basement.transform, "Basement_Shaft_Wall_" + i.ToString("D2"), PrimitiveType.Cube,
+                    new Vector3(sx, -3.3f, sz), new Vector3(2.5f, 20.2f, 0.85f),
+                    Quaternion.Euler(0f, ang * Mathf.Rad2Deg, 0f), (i % 2 == 0) ? sandstone : sandstoneDark, true);
+            }
+
+            // Pencahayaan hangat di dalam lorong tangga spiral
+            for (int l = 0; l < 2; l++)
+            {
+                var slGo = new GameObject("Basement_Shaft_Light_" + l);
+                slGo.transform.SetParent(basement.transform, false);
+                slGo.transform.localPosition = new Vector3(0f, l == 0 ? 1.5f : -7.5f, entryZ);
+                var sl = slGo.AddComponent<Light>();
+                sl.type = LightType.Point;
+                sl.range = 18f;
+                sl.intensity = 3.2f;
+                sl.color = new Color(1f, 0.65f, 0.24f);
+                sl.shadows = LightShadows.None;
+            }
+
+            // Tangga berpilin datar & lebar mengecil rapi ke dasar shaft; setiap anak tangga solid dipijak.
+            const int stairCount = 56;
+            for (int i = 0; i < stairCount; i++)
+            {
+                float t = i / (float)(stairCount - 1);
+                float angle = t * Mathf.PI * 7f;
+                float radius = Mathf.Lerp(3.75f, 1.05f, t);
+                float y = Mathf.Lerp(surfaceLocalY - 0.18f, stairBottomY, t);
+                float x = Mathf.Cos(angle) * radius;
+                float z = entryZ + Mathf.Sin(angle) * radius;
+                DesertTemplePart(basement.transform, "Basement_Spiral_Step_" + i.ToString("D2"), PrimitiveType.Cube,
+                    new Vector3(x, y, z), new Vector3(2.85f, 0.42f, 1.55f),
+                    Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f), i % 4 == 0 ? sandstoneLight : sandstoneDark, true);
+            }
+
+            // Chamber bundar 24 sisi tertutup rapat dengan ruang gerak tinggi dan lantai solid.
+            DesertTemplePart(basement.transform, "Basement_Chamber_Floor", PrimitiveType.Cylinder,
+                new Vector3(0f, floorY, 0f), new Vector3(25f, 0.65f, 25f), Quaternion.identity, sandstoneDark, true);
+            BuildDesertTempleRingFloor(basement.transform, "Basement_Chamber_Ceiling_Ring", 12.5f, 5.2f, -13.1f, 0.55f, sandstone);
+
+            const int wallSegments = 24;
+            for (int i = 0; i < wallSegments; i++)
+            {
+                float angle = i / (float)wallSegments * Mathf.PI * 2f;
+                float x = Mathf.Sin(angle) * 12f;
+                float z = Mathf.Cos(angle) * 12f;
+                DesertTemplePart(basement.transform, "Basement_Chamber_Wall_" + i.ToString("D2"), PrimitiveType.Cube,
+                    new Vector3(x, -18.5f, z), new Vector3(3.45f, 11.4f, 1.35f),
+                    Quaternion.Euler(0f, angle * Mathf.Rad2Deg, 0f), i % 3 == 0 ? sandstoneLight : sandstone, true);
+            }
+
+            // Relik utama, altar, peti, dan cahaya hangat sebagai landmark bawah tanah.
+            DesertTemplePart(basement.transform, "Basement_Altar_Base", PrimitiveType.Cylinder,
+                new Vector3(0f, floorY + 0.55f, 0f), new Vector3(6.5f, 0.55f, 6.5f), Quaternion.identity, sandstoneLight, true);
+            DesertTemplePart(basement.transform, "Basement_Altar_Core", PrimitiveType.Cylinder,
+                new Vector3(0f, floorY + 2.0f, 0f), new Vector3(3.0f, 2.4f, 3.0f), Quaternion.identity, sandstoneDark, true);
+            DesertTemplePart(basement.transform, "Basement_Relic", PrimitiveType.Sphere,
+                new Vector3(0f, floorY + 4.0f, 0f), new Vector3(1.8f, 2.1f, 1.8f), Quaternion.identity, runeMat, false);
+
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i / 8f * Mathf.PI * 2f;
+                float x = Mathf.Cos(angle) * 9f;
+                float z = Mathf.Sin(angle) * 9f;
+                DesertTemplePart(basement.transform, "Basement_Pillar_" + i, PrimitiveType.Cylinder,
+                    new Vector3(x, -18.4f, z), new Vector3(1.2f, 4.5f, 1.2f), Quaternion.identity,
+                    i % 2 == 0 ? sandstoneDark : sandstoneLight, true);
+
+                var torch = new GameObject("Basement_Torch_Light_" + i);
+                torch.transform.SetParent(basement.transform, false);
+                torch.transform.localPosition = new Vector3(Mathf.Cos(angle) * 10.1f, -17.5f, Mathf.Sin(angle) * 10.1f);
+                var torchLight = torch.AddComponent<Light>();
+                torchLight.type = LightType.Point;
+                torchLight.range = 11f;
+                torchLight.intensity = 2.0f;
+                torchLight.color = new Color(1f, 0.56f, 0.22f);
+                torchLight.shadows = LightShadows.None;
+            }
+
+            var relicLightObject = new GameObject("Basement_Relic_Light");
+            relicLightObject.transform.SetParent(basement.transform, false);
+            relicLightObject.transform.localPosition = new Vector3(0f, floorY + 4f, 0f);
+            var relicLight = relicLightObject.AddComponent<Light>();
+            relicLight.type = LightType.Point;
+            relicLight.range = 20f;
+            relicLight.intensity = 4f;
+            relicLight.color = new Color(1f, 0.63f, 0.18f);
+            relicLight.shadows = LightShadows.Soft;
+        }
+
+        private static void BuildDesertTempleRingFloor(Transform parent, string name,
+            float outerRadius, float innerRadius, float centerY, float thickness, Material material)
+        {
+            const int segments = 64;
+            float outer = outerRadius;
+            float inner = innerRadius;
+            float topY = centerY + thickness;
+            float bottomY = centerY - thickness;
+            var vertices = new Vector3[segments * 8];
+            var triangles = new int[segments * 24];
+            int vertex = 0;
+            int triangle = 0;
+
+            for (int i = 0; i < segments; i++)
+            {
+                float a0 = i / (float)segments * Mathf.PI * 2f;
+                float a1 = (i + 1) / (float)segments * Mathf.PI * 2f;
+                Vector3 o0t = new Vector3(Mathf.Cos(a0) * outer, topY, Mathf.Sin(a0) * outer);
+                Vector3 o1t = new Vector3(Mathf.Cos(a1) * outer, topY, Mathf.Sin(a1) * outer);
+                Vector3 i0t = new Vector3(Mathf.Cos(a0) * inner, topY, Mathf.Sin(a0) * inner);
+                Vector3 i1t = new Vector3(Mathf.Cos(a1) * inner, topY, Mathf.Sin(a1) * inner);
+                Vector3 o0b = new Vector3(o0t.x, bottomY, o0t.z);
+                Vector3 o1b = new Vector3(o1t.x, bottomY, o1t.z);
+                Vector3 i0b = new Vector3(i0t.x, bottomY, i0t.z);
+                Vector3 i1b = new Vector3(i1t.x, bottomY, i1t.z);
+
+                vertices[vertex] = o0t; vertices[vertex + 1] = o1t;
+                vertices[vertex + 2] = i1t; vertices[vertex + 3] = i0t;
+                vertices[vertex + 4] = o0b; vertices[vertex + 5] = o1b;
+                vertices[vertex + 6] = i1b; vertices[vertex + 7] = i0b;
+
+                int[] face = { 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 4, 5, 0, 5, 1, 3, 2, 6, 3, 6, 7 };
+                for (int f = 0; f < face.Length; f++) triangles[triangle++] = vertex + face[f];
+                vertex += 8;
+            }
+
+            var mesh = new Mesh { name = name + "_Mesh" };
+            mesh.vertices = vertices;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+        }
+
+        private static bool TryCutTerrainForTempleShaft(float worldX, float worldZ, float radius)
+        {
+            var terrainRoot = GameObject.Find(SmoothMinecraftWorldGenerator.TerrainRootName);
+            if (terrainRoot == null) return false;
+
+            float chunkSpan = SmoothMinecraftWorldGenerator.WorldHalfSize * 2f / SmoothMinecraftWorldGenerator.ChunksPerAxis;
+            int cx = Mathf.Clamp(Mathf.FloorToInt((worldX + SmoothMinecraftWorldGenerator.WorldHalfSize) / chunkSpan), 0, SmoothMinecraftWorldGenerator.ChunksPerAxis - 1);
+            int cz = Mathf.Clamp(Mathf.FloorToInt((worldZ + SmoothMinecraftWorldGenerator.WorldHalfSize) / chunkSpan), 0, SmoothMinecraftWorldGenerator.ChunksPerAxis - 1);
+            var chunk = terrainRoot.transform.Find($"TerrainChunk_{cx}_{cz}");
+            if (chunk == null) return false;
+
+            var filter = chunk.GetComponent<MeshFilter>();
+            var collider = chunk.GetComponent<MeshCollider>();
+            if (filter == null || filter.sharedMesh == null || collider == null) return false;
+
+            string originalAssetPath = $"Assets/_Project/Art/Environment/Underground/Mesh_DesertTempleShaft_Original_TerrainChunk_{cx}_{cz}.asset";
+            Mesh originalMesh = AssetDatabase.LoadAssetAtPath<Mesh>(originalAssetPath);
+            if (originalMesh == null)
+            {
+                originalMesh = Object.Instantiate(filter.sharedMesh);
+                originalMesh.name = $"Mesh_DesertTempleShaft_Original_TerrainChunk_{cx}_{cz}";
+                if (!AssetDatabase.IsValidFolder("Assets/_Project/Art/Environment/Underground"))
+                {
+                    System.IO.Directory.CreateDirectory("Assets/_Project/Art/Environment/Underground");
+                    AssetDatabase.Refresh();
+                }
+                AssetDatabase.CreateAsset(originalMesh, originalAssetPath);
+            }
+
+            var cutMesh = Object.Instantiate(originalMesh);
+            cutMesh.name = $"Mesh_DesertTempleShaft_TerrainChunk_{cx}_{cz}";
+            Vector3 localOpening = chunk.InverseTransformPoint(new Vector3(worldX, 0f, worldZ));
+            float cutRadius = radius + 1.4f;
+            int removedTriangles = 0;
+            Vector3[] vertices = cutMesh.vertices;
+
+            for (int sub = 0; sub < cutMesh.subMeshCount; sub++)
+            {
+                int[] triangles = cutMesh.GetTriangles(sub);
+                var kept = new List<int>(triangles.Length);
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    Vector3 a = vertices[triangles[i]];
+                    Vector3 b = vertices[triangles[i + 1]];
+                    Vector3 c = vertices[triangles[i + 2]];
+                    Vector2 centroid = new Vector2((a.x + b.x + c.x) / 3f, (a.z + b.z + c.z) / 3f);
+                    if ((centroid - new Vector2(localOpening.x, localOpening.z)).sqrMagnitude < cutRadius * cutRadius)
+                    {
+                        removedTriangles++;
+                        continue;
+                    }
+                    kept.Add(triangles[i]);
+                    kept.Add(triangles[i + 1]);
+                    kept.Add(triangles[i + 2]);
+                }
+                cutMesh.SetTriangles(kept, sub, false);
+            }
+
+            cutMesh.RecalculateBounds();
+
+            if (removedTriangles == 0)
+            {
+                Object.DestroyImmediate(cutMesh);
+                return false;
+            }
+
+            string assetPath = $"Assets/_Project/Art/Environment/Underground/{cutMesh.name}.asset";
+            if (AssetDatabase.LoadAssetAtPath<Mesh>(assetPath) != null)
+                AssetDatabase.DeleteAsset(assetPath);
+            AssetDatabase.CreateAsset(cutMesh, assetPath);
+            filter.sharedMesh = cutMesh;
+            collider.sharedMesh = null;
+            collider.sharedMesh = cutMesh;
+            EditorUtility.SetDirty(filter);
+            EditorUtility.SetDirty(collider);
+            EditorUtility.SetDirty(chunk.gameObject);
+            return true;
+        }
+
+        private static bool TryFindDesertTemplePosition(out Vector3 position)
+        {
+            Vector2[] candidates =
+            {
+                new Vector2(430f, -360f), new Vector2(510f, -330f),
+                new Vector2(390f, -430f), new Vector2(570f, -400f),
+                new Vector2(340f, -500f), new Vector2(470f, -520f)
+            };
+
+            Vector3 bestPos = Vector3.zero;
+            float bestSpread = float.MaxValue;
+            bool foundAny = false;
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                Vector2 p = candidates[i];
+                if (SmoothMinecraftWorldGenerator.ClassifyBiome(p.x, p.y) != SmoothMinecraftWorldGenerator.BiomeKind.Desert) continue;
+                if (SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(p.x, p.y, 32f)) continue;
+                if (IsInsideOrNearDesertOasis(p.x, p.y, 38f)) continue;
+
+                SmoothMinecraftWorldGenerator.SampleMeshSurface(p.x, p.y, out float centerY, out Vector3 normal);
+                if (centerY < 4f || normal.y < 0.68f) continue;
+
+                // Cek kontur 8 titik sekeliling plaza agar tidak diletakkan di tebing curam & jangkar Y pada titik terendah
+                float minY = centerY;
+                float maxY = centerY;
+                for (int k = 0; k < 8; k++)
+                {
+                    float ang = k * Mathf.PI * 0.25f;
+                    float sx = p.x + Mathf.Cos(ang) * 26f;
+                    float sz = p.y + Mathf.Sin(ang) * 26f;
+                    float sy = SmoothMinecraftWorldGenerator.SampleMeshSurfaceHeight(sx, sz);
+                    if (sy < minY) minY = sy;
+                    if (sy > maxY) maxY = sy;
+                }
+                float frontStepY = SmoothMinecraftWorldGenerator.SampleMeshSurfaceHeight(p.x, p.y - 32f);
+                if (frontStepY < minY) minY = frontStepY;
+
+                float spread = maxY - minY;
+                if (spread < bestSpread)
+                {
+                    bestSpread = spread;
+                    // Tanam sedikit di bawah titik terendah agar seluruh sisi & tangga menapak pasir dengan kokoh
+                    bestPos = new Vector3(p.x, Mathf.Min(centerY, minY + 1.2f), p.y);
+                    foundAny = true;
+                }
+            }
+
+            position = bestPos;
+            return foundAny;
+        }
+
+        private static GameObject DesertTemplePart(Transform parent, string name, PrimitiveType type,
+            Vector3 localPosition, Vector3 localScale, Quaternion localRotation, Material mat, bool collider, bool visible = true)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localRotation = localRotation;
+            go.transform.localScale = localScale;
+            var renderer = go.GetComponent<Renderer>();
+            if (renderer != null)
+            {
+                renderer.sharedMaterial = mat;
+                renderer.enabled = visible;
+            }
+            var col = go.GetComponent<Collider>();
+            if (col != null)
+            {
+                if (!collider)
+                {
+                    Object.DestroyImmediate(col);
+                }
+                else if (type == PrimitiveType.Cylinder || type == PrimitiveType.Sphere)
+                {
+                    // CapsuleCollider/SphereCollider pada primitif berskala pipih/lebar membesar jadi bola tak kasatmata;
+                    // ganti dengan MeshCollider presisi agar lantai rata bisa dipijak & pintu bisa dimasuki!
+                    Object.DestroyImmediate(col);
+                    var mc = go.AddComponent<MeshCollider>();
+                    mc.convex = false;
+                }
+            }
+            EditorUtility.SetDirty(go);
+            return go;
         }
 
         private static void RespawnDesertCamelsOnUpdatedTerrain()
