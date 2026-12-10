@@ -16,6 +16,7 @@ public class AlarmBell : MonoBehaviour
 
     public void Ring()
     {
+        if (EldaraWorldStore.ShouldIgnorePlayerHostility) return;
         if (Time.time < nextRing) return;
         nextRing = Time.time + cooldown;
 

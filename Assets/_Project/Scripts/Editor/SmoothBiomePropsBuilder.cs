@@ -23,8 +23,10 @@ namespace Eldara.EditorTools
         private static Mesh cachedSaguaroA;
         private static Mesh cachedSaguaroB;
         private static Mesh cachedDesertScrub;
-        private static Mesh cachedBambooCulm;
-        private static Mesh cachedBambooLeaves;
+        private static Mesh cachedBambooCulmA;
+        private static Mesh cachedBambooCulmB;
+        private static Mesh cachedBambooLeavesA;
+        private static Mesh cachedBambooLeavesB;
         private static Mesh cachedHangingMoss;
         private static Mesh cachedBrainCoral;
         private static Mesh cachedStaghornCoral;
@@ -34,6 +36,12 @@ namespace Eldara.EditorTools
         private static Mesh cachedCherryGrassB;
         private static Mesh cachedCherryShrubWood;
         private static Mesh cachedCherryShrubBlossoms;
+        private static Mesh cachedPalmTrunkA;
+        private static Mesh cachedPalmTrunkB;
+        private static Mesh cachedPalmFrondsA;
+        private static Mesh cachedPalmFrondsB;
+        private static Mesh cachedBeachSeaGrass;
+        private static Mesh cachedOceanKelp;
 
         public struct BiomeMaterialPack
         {
@@ -49,6 +57,11 @@ namespace Eldara.EditorTools
             public Material desertScrubMat;
             public Material bambooCulmMat;
             public Material bambooLeafMat;
+            public Material palmBarkMat;
+            public Material palmFrondMat;
+            public Material coconutMat;
+            public Material beachGrassMat;
+            public Material oceanKelpMat;
             public Material coralPink;
             public Material coralOrange;
             public Material coralTeal;
@@ -60,8 +73,10 @@ namespace Eldara.EditorTools
             cachedSaguaroA            = null;
             cachedSaguaroB            = null;
             cachedDesertScrub         = null;
-            cachedBambooCulm          = null;
-            cachedBambooLeaves        = null;
+            cachedBambooCulmA         = null;
+            cachedBambooCulmB         = null;
+            cachedBambooLeavesA       = null;
+            cachedBambooLeavesB       = null;
             cachedHangingMoss         = null;
             cachedBrainCoral          = null;
             cachedStaghornCoral       = null;
@@ -71,6 +86,12 @@ namespace Eldara.EditorTools
             cachedCherryGrassB        = null;
             cachedCherryShrubWood     = null;
             cachedCherryShrubBlossoms = null;
+            cachedPalmTrunkA          = null;
+            cachedPalmTrunkB          = null;
+            cachedPalmFrondsA         = null;
+            cachedPalmFrondsB         = null;
+            cachedBeachSeaGrass       = null;
+            cachedOceanKelp           = null;
         }
 
         public static BiomeMaterialPack CreateOrLoadMaterials()
@@ -99,8 +120,13 @@ namespace Eldara.EditorTools
                 cactusMat      = MakePbrMat("M_Biome_SaguaroCactus", lit, new Color(0.22f, 0.48f, 0.20f), 0.18f, noiseTex, rockNorm, new Vector2(3f, 5f), 0.45f),
                 cactusBloom    = MakePbrMat("M_Biome_CactusBloom",   lit, new Color(0.99f, 0.88f, 0.42f), 0.25f, null, null, Vector2.one, 0f, new Color(0.32f, 0.24f, 0.06f)),
                 desertScrubMat = MakePbrMat("M_Biome_DesertScrub",   lit, new Color(0.46f, 0.38f, 0.24f), 0.08f, woodBase, woodNorm, new Vector2(2f, 4f), 0.7f),
-                bambooCulmMat  = MakePbrMat("M_Biome_BambooCulm",    lit, new Color(0.42f, 0.66f, 0.22f), 0.34f, woodBase, woodNorm, new Vector2(1.5f, 6f), 0.35f),
-                bambooLeafMat  = MakeFoliageMat("M_Biome_BambooLeaves", foliage, Color.white, 0.28f, 0.55f),
+                bambooCulmMat  = MakeVertexColorMat("M_Biome_BambooCulm", Shader.Find("Eldara/VertexColorLit") ?? lit, Color.white, 0.42f, 0.06f),
+                bambooLeafMat  = MakeFoliageMat("M_Biome_BambooLeaves", foliage, Color.white, 0.30f, 0.62f),
+                palmBarkMat    = MakePbrMat("M_Biome_PalmBark",      lit, new Color(0.48f, 0.38f, 0.27f), 0.14f, woodBase, woodNorm, new Vector2(2f, 10f), 1.05f),
+                palmFrondMat   = MakeFoliageMat("M_Biome_PalmFronds", foliage, Color.white, 0.28f, 0.64f),
+                coconutMat     = MakePbrMat("M_Biome_Coconut",       lit, new Color(0.30f, 0.20f, 0.10f), 0.24f, noiseTex, rockNorm, new Vector2(2f, 2f), 0.45f),
+                beachGrassMat  = MakeFoliageMat("M_Biome_BeachSeaGrass", foliage, Color.white, 0.22f, 0.48f),
+                oceanKelpMat   = MakeFoliageMat("M_Biome_OceanKelp", foliage, Color.white, 0.32f, 0.52f),
                 coralPink      = MakePbrMat("M_Biome_CoralPink",     lit, new Color(0.95f, 0.38f, 0.56f), 0.36f, rockBase, rockNorm, new Vector2(2f, 2f), 0.85f, new Color(0.14f, 0.04f, 0.08f)),
                 coralOrange    = MakePbrMat("M_Biome_CoralOrange",   lit, new Color(0.98f, 0.52f, 0.20f), 0.36f, rockBase, rockNorm, new Vector2(2f, 2f), 0.85f, new Color(0.14f, 0.06f, 0.02f)),
                 coralTeal      = MakePbrMat("M_Biome_CoralTeal",     lit, new Color(0.20f, 0.80f, 0.74f), 0.38f, rockBase, rockNorm, new Vector2(2f, 2f), 0.85f, new Color(0.03f, 0.14f, 0.14f)),
@@ -112,6 +138,28 @@ namespace Eldara.EditorTools
         private static void EnsureNormalMap(Texture2D normTex)
         {
             // Hindari SaveAndReimport() saat InitializeOnLoad agar tidak memicu loop reimport Editor.
+        }
+
+        private static Material MakeVertexColorMat(string name, Shader sh, Color col, float smoothness, float grain)
+        {
+            string path = $"{AssetDir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(sh) { name = name };
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (mat.shader != sh)
+            {
+                mat.shader = sh;
+            }
+            if (mat.HasProperty("_BaseColor"))   mat.SetColor("_BaseColor", col);
+            if (mat.HasProperty("_Color"))       mat.SetColor("_Color", col);
+            if (mat.HasProperty("_Smoothness"))  mat.SetFloat("_Smoothness", smoothness);
+            if (mat.HasProperty("_GrainAmount")) mat.SetFloat("_GrainAmount", grain);
+            mat.enableInstancing = true;
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         private static Material MakeFoliageMat(string name, Shader sh, Color col, float smoothness, float translucency)
@@ -916,76 +964,544 @@ namespace Eldara.EditorTools
         }
 
         // ═══════════════════════════════════════════════════════════════════════
-        //  4. JUNGLE — BAMBU BERUAS MELENGKUNG + HELAIAN DAUN BAMBU BERANGIN
+        //  4. JUNGLE — RUMPUN BAMBU HD REALISTIS (8-9 BATANG BERUAS + RANTING + REBUNG + DAUN BERANGIN)
         // ═══════════════════════════════════════════════════════════════════════
         public static void BuildSmoothBambooCluster(Transform parent, Vector3 pos, float scale, System.Random rng, BiomeMaterialPack m)
         {
-            float drop = SmoothMinecraftWorldGenerator.ComputeFootprintSlopeDrop(pos.x, pos.z, 0.8f * scale);
+            float drop = SmoothMinecraftWorldGenerator.ComputeFootprintSlopeDrop(pos.x, pos.z, 0.95f * scale);
+            int variant = rng.Next(0, 2);
+
             var root = new GameObject("Bamboo_Jungle_Tree");
             root.transform.SetParent(parent, false);
-            root.transform.position = pos - new Vector3(0f, 0.20f + drop * 0.55f, 0f);
+            root.transform.position = pos - new Vector3(0f, 0.24f + drop * 0.58f, 0f);
             root.transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
             root.transform.localScale = Vector3.one * scale;
 
             var culmsGo = new GameObject("BambooCulms");
             culmsGo.transform.SetParent(root.transform, false);
-            culmsGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreateBambooCulmMesh();
+            culmsGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreateBambooCulmMesh(variant);
             var cmr = culmsGo.AddComponent<MeshRenderer>();
             cmr.sharedMaterial = m.bambooCulmMat;
             cmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            cmr.receiveShadows = true;
 
             var leavesGo = new GameObject("BambooLeaves");
             leavesGo.transform.SetParent(root.transform, false);
-            leavesGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreateBambooLeavesMesh();
+            leavesGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreateBambooLeavesMesh(variant);
             var lmr = leavesGo.AddComponent<MeshRenderer>();
             lmr.sharedMaterial = m.bambooLeafMat;
             lmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
+            lmr.receiveShadows = true;
 
             var col = root.AddComponent<CapsuleCollider>();
-            col.center = new Vector3(0f, 3.0f, 0f);
-            col.radius = 0.55f;
-            col.height = 6.2f;
+            col.center = new Vector3(0f, 3.8f, 0f);
+            col.radius = 0.68f;
+            col.height = 7.6f;
 
             var sway = root.AddComponent<TreeWindSway>();
-            sway.swayIntensity = 2.6f;
-            sway.swaySpeed = 1.25f;
+            sway.swayIntensity = 2.4f;
+            sway.swaySpeed = 1.20f;
         }
 
-        private static Mesh GetOrCreateBambooCulmMesh()
+        private struct BambooStalkSpec
         {
-            return GetOrLoadBiomePropMesh("HD_BambooCulmsCluster", ref cachedBambooCulm, () =>
+            public float angle;
+            public float baseDist;
+            public float height;
+            public float baseRad;
+            public float leanX;
+            public float leanZ;
+            public int nodes;
+        }
+
+        private static BambooStalkSpec[] GetBambooGroveSpecs(int variant)
+        {
+            var rng = new System.Random(variant == 0 ? 88421 : 99173);
+            int count = variant == 0 ? 8 : 9;
+            var specs = new BambooStalkSpec[count];
+            for (int k = 0; k < count; k++)
+            {
+                float a = (k / (float)count) * Mathf.PI * 2f + ((float)rng.NextDouble() - 0.5f) * 0.42f;
+                float dist = (k == 0) ? 0.08f : (0.18f + (float)rng.NextDouble() * 0.56f);
+                float h = (k < 3)
+                    ? (7.6f + (float)rng.NextDouble() * 2.6f)   // 3 batang tinggi menjulang 7.6–10.2m
+                    : (5.2f + (float)rng.NextDouble() * 2.4f);  // batang menengah alami 5.2–7.6m
+                float leanMag = 0.55f + (float)rng.NextDouble() * 0.95f;
+                specs[k] = new BambooStalkSpec
+                {
+                    angle    = a,
+                    baseDist = dist,
+                    height   = h,
+                    baseRad  = 0.072f + (float)rng.NextDouble() * 0.028f,
+                    leanX    = Mathf.Cos(a) * leanMag + ((float)rng.NextDouble() - 0.5f) * 0.25f,
+                    leanZ    = Mathf.Sin(a) * leanMag + ((float)rng.NextDouble() - 0.5f) * 0.25f,
+                    nodes    = Mathf.Clamp(Mathf.RoundToInt(h / 0.62f), 8, 15)
+                };
+            }
+            return specs;
+        }
+
+        private static Vector3 EvalBambooPoint(BambooStalkSpec st, float t)
+        {
+            float arch = t * t * (0.72f + 0.28f * t);
+            return new Vector3(
+                Mathf.Cos(st.angle) * st.baseDist + st.leanX * arch,
+                t * st.height,
+                Mathf.Sin(st.angle) * st.baseDist + st.leanZ * arch);
+        }
+
+        private static Mesh GetOrCreateBambooCulmMesh(int variant)
+        {
+            ref Mesh cache = ref (variant == 0 ? ref cachedBambooCulmA : ref cachedBambooCulmB);
+            return GetOrLoadBiomePropMesh($"HD_BambooCulms_V2_v{variant}", ref cache, () =>
+            {
+                var verts = new List<Vector3>();
+                var norms = new List<Vector3>();
+                var cols  = new List<Color>();
+                var uvs   = new List<Vector2>();
+                var tris  = new List<int>();
+                var rng   = new System.Random(variant == 0 ? 88421 : 99173);
+
+                var specs = GetBambooGroveSpecs(variant);
+
+                Color baseOlive  = new Color(0.36f, 0.54f, 0.16f, 1f);
+                Color midJade    = new Color(0.32f, 0.66f, 0.20f, 1f);
+                Color topLime    = new Color(0.46f, 0.78f, 0.24f, 1f);
+                Color nodeDark   = new Color(0.15f, 0.26f, 0.07f, 1f);
+                Color nodePowder = new Color(0.66f, 0.78f, 0.44f, 1f);
+                Color twigCol    = new Color(0.24f, 0.44f, 0.13f, 1f);
+
+                for (int k = 0; k < specs.Length; k++)
+                {
+                    var st = specs[k];
+                    var pts = new List<Vector3>(st.nodes * 3 + 2);
+                    var rads = new List<float>(st.nodes * 3 + 2);
+                    var rCols = new List<Color>(st.nodes * 3 + 2);
+
+                    // Bangun tiap ruas (internode) dengan cincin ruas ganda (node swell + alur gelap + serbuk pucat)
+                    int totalSteps = st.nodes * 3;
+                    for (int s = 0; s <= totalSteps; s++)
+                    {
+                        float t = s / (float)totalSteps;
+                        int phase = s % 3; // 0 = tepat di ruas (node), 1 = bawah ruas / serbuk, 2 = tengah ruas halus
+                        bool isNode = (s > 0 && s < totalSteps && phase == 0);
+                        bool isCollar = (s > 0 && s < totalSteps && phase == 1);
+
+                        float rBase = Mathf.Lerp(st.baseRad, st.baseRad * 0.34f, Mathf.Pow(t, 0.85f));
+                        float r = isNode ? rBase * 1.22f : (isCollar ? rBase * 0.96f : rBase);
+
+                        Color internodeCol = t < 0.35f
+                            ? Color.Lerp(baseOlive, midJade, t / 0.35f)
+                            : Color.Lerp(midJade, topLime, (t - 0.35f) / 0.65f);
+                        float shadeJitter = 0.92f + ((k % 3) * 0.07f);
+                        internodeCol = new Color(internodeCol.r * shadeJitter, internodeCol.g * shadeJitter, internodeCol.b * shadeJitter, 1f);
+
+                        Color c = isNode ? nodeDark : (isCollar ? Color.Lerp(internodeCol, nodePowder, 0.48f) : internodeCol);
+
+                        pts.Add(EvalBambooPoint(st, t));
+                        rads.Add(r);
+                        rCols.Add(c);
+                    }
+                    AppendColoredTube(verts, norms, cols, uvs, tris, pts, rads, rCols, sides: 10);
+
+                    // Ranting samping halus memancar dari 5 ruas teratas tiap batang bambu
+                    int twigStartNode = Mathf.Max(3, st.nodes - 5);
+                    for (int nd = twigStartNode; nd < st.nodes; nd++)
+                    {
+                        float t = nd / (float)st.nodes;
+                        Vector3 nodePos = EvalBambooPoint(st, t);
+                        int twigsHere = (nd >= st.nodes - 2) ? 3 : 2;
+                        for (int tw = 0; tw < twigsHere; tw++)
+                        {
+                            float ta = st.angle + ((nd * 2.15f) + tw * 2.2f) + ((float)rng.NextDouble() - 0.5f) * 0.45f;
+                            float twigLen = Mathf.Lerp(0.75f, 0.42f, t) * (0.85f + (float)rng.NextDouble() * 0.35f);
+                            Vector3 dir = new Vector3(Mathf.Cos(ta), 0.48f + (float)rng.NextDouble() * 0.32f, Mathf.Sin(ta)).normalized;
+                            Vector3 mid = nodePos + dir * (twigLen * 0.55f);
+                            Vector3 tip = nodePos + dir * twigLen - Vector3.up * (twigLen * 0.14f);
+
+                            var tPts = new List<Vector3> { nodePos, mid, tip };
+                            var tRad = new List<float> { 0.015f, 0.010f, 0.005f };
+                            var tCol = new List<Color> { nodeDark, twigCol, topLime };
+                            AppendColoredTube(verts, norms, cols, uvs, tris, tPts, tRad, tCol, sides: 5);
+                        }
+                    }
+                }
+
+                // 3 Tunas Rebung Muda (Young Conical Bamboo Shoots) menyembul di pangkal rumpun
+                for (int sh = 0; sh < 3; sh++)
+                {
+                    float sa = sh * 2.12f + 0.65f + variant * 0.9f;
+                    float sr = 0.42f + sh * 0.14f;
+                    float shH = 0.48f + (sh % 2) * 0.30f;
+                    Vector3 baseP = new Vector3(Mathf.Cos(sa) * sr, -0.05f, Mathf.Sin(sa) * sr);
+                    var sPts = new List<Vector3>
+                    {
+                        baseP,
+                        baseP + new Vector3(Mathf.Cos(sa) * 0.03f, shH * 0.45f, Mathf.Sin(sa) * 0.03f),
+                        baseP + new Vector3(Mathf.Cos(sa) * 0.05f, shH * 0.85f, Mathf.Sin(sa) * 0.05f),
+                        baseP + new Vector3(Mathf.Cos(sa) * 0.06f, shH,         Mathf.Sin(sa) * 0.06f)
+                    };
+                    var sRad = new List<float> { 0.072f, 0.052f, 0.022f, 0.004f };
+                    var sCol = new List<Color>
+                    {
+                        new Color(0.32f, 0.24f, 0.12f, 1f),
+                        new Color(0.42f, 0.36f, 0.16f, 1f),
+                        new Color(0.46f, 0.64f, 0.22f, 1f),
+                        new Color(0.58f, 0.84f, 0.28f, 1f)
+                    };
+                    AppendColoredTube(verts, norms, cols, uvs, tris, sPts, sRad, sCol, sides: 7);
+                }
+
+                var mesh = new Mesh();
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                mesh.SetVertices(verts);
+                mesh.SetNormals(norms);
+                mesh.SetColors(cols);
+                mesh.SetUVs(0, uvs);
+                mesh.SetTriangles(tris, 0);
+                mesh.RecalculateBounds();
+                return mesh;
+            });
+        }
+
+        private static void AppendColoredTube(
+            List<Vector3> verts, List<Vector3> norms, List<Color> cols, List<Vector2> uvs, List<int> tris,
+            List<Vector3> pts, List<float> rads, List<Color> rCols, int sides)
+        {
+            int n = pts.Count;
+            if (n < 2) return;
+            int baseIdx = verts.Count;
+            float vDist = 0f;
+
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 prev = pts[Mathf.Max(0, i - 1)];
+                Vector3 next = pts[Mathf.Min(n - 1, i + 1)];
+                Vector3 tan = (next - prev).normalized;
+                if (tan.sqrMagnitude < 0.001f) tan = Vector3.up;
+                Vector3 right = Vector3.Cross(tan, Vector3.forward);
+                if (right.sqrMagnitude < 0.001f) right = Vector3.Cross(tan, Vector3.right);
+                right.Normalize();
+                Vector3 fwd = Vector3.Cross(right, tan).normalized;
+
+                if (i > 0) vDist += Vector3.Distance(pts[i], pts[i - 1]);
+                float r = rads[i];
+                Color c = rCols[i];
+
+                for (int s = 0; s <= sides; s++)
+                {
+                    float frac = s / (float)sides;
+                    float ang = frac * Mathf.PI * 2f;
+                    Vector3 radial = right * Mathf.Cos(ang) + fwd * Mathf.Sin(ang);
+                    verts.Add(pts[i] + radial * r);
+                    norms.Add(radial.normalized);
+                    cols.Add(c);
+                    uvs.Add(new Vector2(frac, vDist));
+                }
+            }
+
+            int stride = sides + 1;
+            for (int i = 0; i < n - 1; i++)
+            {
+                for (int s = 0; s < sides; s++)
+                {
+                    int a = baseIdx + i * stride + s;
+                    int b = a + stride;
+                    tris.Add(a); tris.Add(b); tris.Add(a + 1);
+                    tris.Add(a + 1); tris.Add(b); tris.Add(b + 1);
+                }
+            }
+        }
+
+        private static Mesh GetOrCreateBambooLeavesMesh(int variant)
+        {
+            ref Mesh cache = ref (variant == 0 ? ref cachedBambooLeavesA : ref cachedBambooLeavesB);
+            return GetOrLoadBiomePropMesh($"HD_BambooLeaves_V2_v{variant}", ref cache, () =>
+            {
+                var verts = new List<Vector3>();
+                var norms = new List<Vector3>();
+                var cols  = new List<Color>();
+                var uvs   = new List<Vector2>();
+                var tris  = new List<int>();
+                var rng   = new System.Random(variant == 0 ? 88421 : 99173);
+
+                Color[] shades =
+                {
+                    new Color(0.08f, 0.30f, 0.05f, 1f), // hijau rimba teduh dalam
+                    new Color(0.14f, 0.44f, 0.08f, 1f), // hijau bambu zamrud
+                    new Color(0.22f, 0.56f, 0.11f, 1f), // hijau bambu segar
+                    new Color(0.32f, 0.68f, 0.15f, 1f), // hijau pucuk kena matahari
+                    new Color(0.42f, 0.76f, 0.19f, 1f)  // kilau pucuk muda
+                };
+
+                var specs = GetBambooGroveSpecs(variant);
+
+                for (int k = 0; k < specs.Length; k++)
+                {
+                    var st = specs[k];
+                    int twigStartNode = Mathf.Max(3, st.nodes - 5);
+
+                    for (int nd = twigStartNode; nd <= st.nodes; nd++)
+                    {
+                        float t = Mathf.Clamp01(nd / (float)st.nodes);
+                        Vector3 nodePos = EvalBambooPoint(st, t);
+                        int twigsHere = (nd >= st.nodes - 2) ? 3 : 2;
+
+                        for (int tw = 0; tw < twigsHere; tw++)
+                        {
+                            float ta = st.angle + ((nd * 2.15f) + tw * 2.2f) + ((float)rng.NextDouble() - 0.5f) * 0.45f;
+                            float twigLen = (nd == st.nodes)
+                                ? 0.25f
+                                : Mathf.Lerp(0.75f, 0.42f, t) * (0.85f + (float)rng.NextDouble() * 0.35f);
+                            Vector3 twDir = new Vector3(Mathf.Cos(ta), 0.48f + (float)rng.NextDouble() * 0.32f, Mathf.Sin(ta)).normalized;
+                            Vector3 leafOrigin = nodePos + twDir * (twigLen * 0.82f) - Vector3.up * (twigLen * 0.10f);
+
+                            // Kipas 6 helai daun bambu lanset melengkung lipat-tengah (V-fold) di ujung tiap ranting!
+                            int leafCount = (nd >= st.nodes - 1) ? 7 : 5;
+                            for (int b = 0; b < leafCount; b++)
+                            {
+                                float spread = (b - (leafCount - 1) * 0.5f) * 0.44f + ((float)rng.NextDouble() - 0.5f) * 0.25f;
+                                float ba = ta + spread;
+                                Vector3 dir = new Vector3(
+                                    Mathf.Cos(ba),
+                                    0.06f + (float)rng.NextDouble() * 0.36f,
+                                    Mathf.Sin(ba)).normalized;
+                                float bladeLen = 0.68f + (float)rng.NextDouble() * 0.46f;
+                                float width    = 0.13f + (float)rng.NextDouble() * 0.05f;
+                                float droop    = 0.34f + (float)rng.NextDouble() * 0.22f;
+                                Color c = shades[rng.Next(shades.Length)];
+                                AppendFoldedBambooBlade(verts, norms, cols, uvs, tris, leafOrigin, dir, bladeLen, width, droop, c);
+                            }
+                        }
+                    }
+                }
+
+                var mesh = new Mesh();
+                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                mesh.SetVertices(verts);
+                mesh.SetNormals(norms);
+                mesh.SetColors(cols);
+                mesh.SetUVs(0, uvs);
+                mesh.SetTriangles(tris, 0);
+                mesh.RecalculateBounds();
+                return mesh;
+            });
+        }
+
+        private static void AppendFoldedBambooBlade(
+            List<Vector3> verts, List<Vector3> norms, List<Color> cols, List<Vector2> uvs, List<int> tris,
+            Vector3 origin, Vector3 dir, float len, float width, float droop, Color col)
+        {
+            Vector3 right = Vector3.Cross(dir, Vector3.up);
+            if (right.sqrMagnitude < 0.001f) right = Vector3.right;
+            right.Normalize();
+            Vector3 up = Vector3.Cross(right, dir).normalized;
+
+            const int segs = 4;
+            int baseIdx = verts.Count;
+            Color veinCol = Color.Lerp(col, new Color(0.70f, 0.92f, 0.34f, 1f), 0.28f);
+
+            for (int i = 0; i <= segs; i++)
+            {
+                float t = i / (float)segs;
+                float w = Mathf.Sin(Mathf.Pow(t, 0.65f) * Mathf.PI) * width * 0.5f;
+                float fold = w * 0.24f;
+                Vector3 p = origin + dir * (t * len) - Vector3.up * (t * t * droop * len);
+                Color edgeC = Color.Lerp(col * 0.82f, col * 1.24f, t);
+                Color midC  = Color.Lerp(veinCol * 0.88f, veinCol * 1.20f, t);
+
+                verts.Add(p - right * w + up * fold); norms.Add((up - right * 0.25f).normalized); cols.Add(edgeC); uvs.Add(new Vector2(0.0f, t));
+                verts.Add(p);                         norms.Add(up);                              cols.Add(midC);  uvs.Add(new Vector2(0.5f, t));
+                verts.Add(p + right * w + up * fold); norms.Add((up + right * 0.25f).normalized); cols.Add(edgeC); uvs.Add(new Vector2(1.0f, t));
+            }
+            for (int i = 0; i < segs; i++)
+            {
+                int a = baseIdx + i * 3;
+                int b = a + 3;
+                tris.Add(a);     tris.Add(b + 1); tris.Add(a + 1);
+                tris.Add(a);     tris.Add(b);     tris.Add(b + 1);
+                tris.Add(a + 1); tris.Add(b + 2); tris.Add(a + 2);
+                tris.Add(a + 1); tris.Add(b + 1); tris.Add(b + 2);
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        //  5. OCEAN — POHON KELAPA PANTAI HD, RUMPUT PANTAI, KELP, & TERUMBU KARANG
+        // ═══════════════════════════════════════════════════════════════════════
+        public static void BuildTropicalPalmTree(Transform parent, Vector3 pos, float scale, float leanTowardYaw, System.Random rng, BiomeMaterialPack m)
+        {
+            float slopeDrop = SmoothMinecraftWorldGenerator.ComputeFootprintSlopeDrop(pos.x, pos.z, 0.7f * scale);
+            float sink = Mathf.Clamp(0.28f + slopeDrop * 0.60f, 0.25f, 1.10f);
+
+            int variant = rng.Next(0, 2);
+            var root = new GameObject("Tropical_Palm_Tree");
+            root.transform.SetParent(parent, false);
+            root.transform.position = new Vector3(pos.x, pos.y - sink, pos.z);
+            root.transform.rotation = Quaternion.Euler(0f, leanTowardYaw + ((float)rng.NextDouble() - 0.5f) * 42f, 0f);
+            root.transform.localScale = Vector3.one * scale;
+
+            var trunkGo = new GameObject("Trunk");
+            trunkGo.transform.SetParent(root.transform, false);
+            trunkGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreatePalmTrunkMesh(variant, out Vector3 crownTip);
+            var tMr = trunkGo.AddComponent<MeshRenderer>();
+            tMr.sharedMaterial = m.palmBarkMat;
+            tMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            tMr.receiveShadows = true;
+
+            var frondGo = new GameObject("Canopy_Fronds");
+            frondGo.transform.SetParent(root.transform, false);
+            frondGo.transform.localPosition = crownTip;
+            frondGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreatePalmFrondsMesh(variant);
+            var fMr = frondGo.AddComponent<MeshRenderer>();
+            fMr.sharedMaterial = m.palmFrondMat;
+            fMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
+            fMr.receiveShadows = true;
+
+            // 3 buah kelapa tropis di bawah pangkal pelepah
+            for (int c = 0; c < 3; c++)
+            {
+                float ca = (c / 3f) * Mathf.PI * 2f + 0.4f;
+                var nut = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                nut.name = $"Coconut_{c}";
+                nut.transform.SetParent(root.transform, false);
+                nut.transform.localPosition = crownTip + new Vector3(Mathf.Cos(ca) * 0.24f, -0.24f, Mathf.Sin(ca) * 0.24f);
+                nut.transform.localScale = new Vector3(0.26f, 0.30f, 0.26f);
+                nut.GetComponent<Renderer>().sharedMaterial = m.coconutMat;
+                nut.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                Object.DestroyImmediate(nut.GetComponent<Collider>());
+            }
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.center = new Vector3(crownTip.x * 0.38f, crownTip.y * 0.45f, crownTip.z * 0.38f);
+            col.radius = 0.36f;
+            col.height = crownTip.y;
+        }
+
+        /// <summary>
+        /// Pohon Gurun / Pohon Kurma Oasis HD (Date Palm) khusus mengelilingi danau Oasis Padang Pasir:
+        /// - Batang palem kurma melengkung anggun condong ke arah air oasis
+        /// - Mahkota pelepah palem hijau subur bergoyang angin
+        /// - 4 tandan buah kurma kuning-keemasan menggantung di bawah pelepah
+        /// - Dapat ditebang (HarvestableWorldSystem) &amp; 100% berbagi mesh GPU-Instanced.
+        /// </summary>
+        public static void BuildDesertOasisPalmTree(Transform parent, Vector3 pos, float scale, float leanTowardYaw, System.Random rng, BiomeMaterialPack m)
+        {
+            float slopeDrop = SmoothMinecraftWorldGenerator.ComputeFootprintSlopeDrop(pos.x, pos.z, 0.7f * scale);
+            float sink = Mathf.Clamp(0.28f + slopeDrop * 0.60f, 0.25f, 1.10f);
+
+            int variant = rng.Next(0, 2);
+            var root = new GameObject("Desert_DatePalm_Tree");
+            root.transform.SetParent(parent, false);
+            root.transform.position = new Vector3(pos.x, pos.y - sink, pos.z);
+            root.transform.rotation = Quaternion.Euler(0f, leanTowardYaw + ((float)rng.NextDouble() - 0.5f) * 46f, 0f);
+            root.transform.localScale = Vector3.one * scale;
+
+            var trunkGo = new GameObject("Trunk");
+            trunkGo.transform.SetParent(root.transform, false);
+            trunkGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreatePalmTrunkMesh(variant, out Vector3 crownTip);
+            var tMr = trunkGo.AddComponent<MeshRenderer>();
+            tMr.sharedMaterial = m.palmBarkMat;
+            tMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            tMr.receiveShadows = true;
+
+            var frondGo = new GameObject("Canopy_Fronds");
+            frondGo.transform.SetParent(root.transform, false);
+            frondGo.transform.localPosition = crownTip;
+            frondGo.AddComponent<MeshFilter>().sharedMesh = GetOrCreatePalmFrondsMesh(variant);
+            var fMr = frondGo.AddComponent<MeshRenderer>();
+            fMr.sharedMaterial = m.palmFrondMat;
+            fMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.TwoSided;
+            fMr.receiveShadows = true;
+
+            // 4 tandan kurma keemasan menggantung di bawah tajuk pelepah
+            for (int c = 0; c < 4; c++)
+            {
+                float ca = (c / 4f) * Mathf.PI * 2f + 0.35f;
+                var dates = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                dates.name = $"DateCluster_{c}";
+                dates.transform.SetParent(root.transform, false);
+                dates.transform.localPosition = crownTip + new Vector3(Mathf.Cos(ca) * 0.28f, -0.34f, Mathf.Sin(ca) * 0.28f);
+                dates.transform.localScale = new Vector3(0.22f, 0.38f, 0.22f);
+                dates.GetComponent<Renderer>().sharedMaterial = m.cactusBloom;
+                dates.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                Object.DestroyImmediate(dates.GetComponent<Collider>());
+            }
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.center = new Vector3(crownTip.x * 0.38f, crownTip.y * 0.45f, crownTip.z * 0.38f);
+            col.radius = 0.38f;
+            col.height = crownTip.y;
+        }
+
+        public static void BuildBeachSeaGrass(Transform parent, Vector3 pos, Vector3 normal, float scale, System.Random rng, BiomeMaterialPack m)
+        {
+            float slopeDrop = SmoothMinecraftWorldGenerator.ComputeFootprintSlopeDrop(pos.x, pos.z, 1.1f * scale);
+            float sink = Mathf.Clamp(0.06f + slopeDrop * 0.35f, 0.05f, 0.35f);
+
+            var go = new GameObject("OceanBeachGrass_HD");
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(pos.x, pos.y - sink, pos.z);
+            go.transform.rotation = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, normal, 0.65f).normalized)
+                                  * Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+            go.transform.localScale = Vector3.one * scale;
+
+            go.AddComponent<MeshFilter>().sharedMesh = GetOrCreateBeachSeaGrassMesh();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = m.beachGrassMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+        }
+
+        public static void BuildOceanKelpCluster(Transform parent, Vector3 pos, float scale, System.Random rng, BiomeMaterialPack m)
+        {
+            var go = new GameObject("OceanKelp_HD");
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos - new Vector3(0f, 0.10f, 0f);
+            go.transform.rotation = Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f);
+            go.transform.localScale = new Vector3(scale, scale * (0.85f + (float)rng.NextDouble() * 0.55f), scale);
+
+            go.AddComponent<MeshFilter>().sharedMesh = GetOrCreateOceanKelpMesh();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = m.oceanKelpMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
+
+        private static Mesh GetOrCreatePalmTrunkMesh(int variant, out Vector3 crownTip)
+        {
+            float totalH = variant == 0 ? 8.6f : 10.2f;
+            float leanZ  = variant == 0 ? 2.15f : 2.85f;
+            float sideX  = variant == 0 ? 0.35f : -0.45f;
+            crownTip = new Vector3(sideX, totalH, leanZ);
+
+            ref Mesh slot = ref (variant == 0 ? ref cachedPalmTrunkA : ref cachedPalmTrunkB);
+            return GetOrLoadBiomePropMesh($"HD_OceanPalmTrunk_v{variant}", ref slot, () =>
             {
                 var verts = new List<Vector3>();
                 var norms = new List<Vector3>();
                 var uvs   = new List<Vector2>();
                 var tris  = new List<int>();
-                var rng = new System.Random(8842);
 
-                const int stalks = 5;
-                for (int k = 0; k < stalks; k++)
+                var pts  = new List<Vector3>();
+                var rads = new List<float>();
+                const int segs = 16;
+                for (int i = 0; i <= segs; i++)
                 {
-                    float a = (k / (float)stalks) * Mathf.PI * 2f + 0.3f;
-                    float dist = 0.15f + (k % 3) * 0.22f;
-                    float h = 5.2f + (k % 3) * 1.35f;
-                    float leanX = Mathf.Cos(a) * (0.45f + (k % 2) * 0.35f);
-                    float leanZ = Mathf.Sin(a) * (0.45f + (k % 2) * 0.35f);
+                    float t = i / (float)segs;
+                    float y = Mathf.Lerp(-0.65f, totalH, t);
+                    // Lengkungan anggun khas pohon kelapa condong ke arah laut lalu sedikit terangkat di pucuk
+                    float arch = Mathf.Sin(t * Mathf.PI * 0.72f) * leanZ * 0.92f + t * t * leanZ * 0.22f;
+                    float sway = Mathf.Sin(t * Mathf.PI) * sideX;
+                    pts.Add(new Vector3(sway, y, arch));
 
-                    var pts = new List<Vector3>();
-                    var rads = new List<float>();
-                    const int segs = 18;
-                    for (int s = 0; s <= segs; s++)
-                    {
-                        float t = s / (float)segs;
-                        float arch = t * t;
-                        Vector3 p = new Vector3(Mathf.Cos(a) * dist + leanX * arch, t * h, Mathf.Sin(a) * dist + leanZ * arch);
-                        // Ruas bambu (node swell setiap ~3 segmen!)
-                        bool isNode = (s > 0 && s < segs && s % 3 == 0);
-                        float r = Mathf.Lerp(0.088f, 0.036f, t) * (isNode ? 1.24f : 1.0f);
-                        pts.Add(p);
-                        rads.Add(r);
-                    }
-                    AppendFlutedTube(verts, norms, uvs, tris, pts, rads, sides: 8, flutes: 0, fluteDepth: 0f);
+                    // Pangkal melebar + cincin ruas batang kelapa alami
+                    float flare = t < 0.16f ? (1f + (1f - t / 0.16f) * 0.65f) : 1f;
+                    float ringPulse = 1f + Mathf.Sin(t * 26f * Mathf.PI) * 0.045f;
+                    float r = Mathf.Lerp(0.32f, 0.15f, t) * flare * ringPulse;
+                    rads.Add(r);
                 }
+
+                AppendFlutedTube(verts, norms, uvs, tris, pts, rads, sides: 8, flutes: 0, fluteDepth: 0f);
 
                 var mesh = new Mesh();
                 mesh.SetVertices(verts);
@@ -997,47 +1513,101 @@ namespace Eldara.EditorTools
             });
         }
 
-        private static Mesh GetOrCreateBambooLeavesMesh()
+        private static Mesh GetOrCreatePalmFrondsMesh(int variant)
         {
-            return GetOrLoadBiomePropMesh("HD_BambooLeavesCluster", ref cachedBambooLeaves, () =>
+            ref Mesh slot = ref (variant == 0 ? ref cachedPalmFrondsA : ref cachedPalmFrondsB);
+            return GetOrLoadBiomePropMesh($"HD_OceanPalmFronds_v{variant}", ref slot, () =>
             {
-                var verts = new List<Vector3>();
-                var norms = new List<Vector3>();
-                var cols  = new List<Color>();
-                var uvs   = new List<Vector2>();
-                var tris  = new List<int>();
-                var rng = new System.Random(8842);
+                var verts = new List<Vector3>(1800);
+                var norms = new List<Vector3>(1800);
+                var cols  = new List<Color>(1800);
+                var uvs   = new List<Vector2>(1800);
+                var tris  = new List<int>(2400);
+                var rng   = new System.Random(variant == 0 ? 4411 : 4457);
 
-                Color[] shades =
+                Color midribCol = new Color(0.34f, 0.56f, 0.16f, 1f);
+                Color leafBase  = new Color(0.18f, 0.50f, 0.14f, 1f);
+                Color leafMid   = new Color(0.30f, 0.68f, 0.18f, 1f);
+                Color leafTip   = new Color(0.50f, 0.82f, 0.24f, 1f);
+
+                // 9 pelepah daun kelapa menyebar 360 derajat (2 tingkat: 6 pelepah luar melengkung + 3 pucuk atas)
+                const int frondCount = 9;
+                for (int f = 0; f < frondCount; f++)
                 {
-                    new Color(0.10f, 0.34f, 0.06f, 1f),
-                    new Color(0.16f, 0.46f, 0.08f, 1f),
-                    new Color(0.24f, 0.56f, 0.11f, 1f)
-                };
+                    bool upper = f >= 6;
+                    float ang = (upper ? ((f - 6) / 3f + 0.16f) : (f / 6f)) * Mathf.PI * 2f + ((float)rng.NextDouble() - 0.5f) * 0.22f;
+                    float len = upper ? (2.6f + (float)rng.NextDouble() * 0.55f) : (3.55f + (float)rng.NextDouble() * 0.70f);
+                    float archRise = upper ? 1.15f : 0.78f;
+                    float droopEnd = upper ? -0.45f : -1.55f;
 
-                const int stalks = 5;
-                for (int k = 0; k < stalks; k++)
-                {
-                    float a = (k / (float)stalks) * Mathf.PI * 2f + 0.3f;
-                    float dist = 0.15f + (k % 3) * 0.22f;
-                    float h = 5.2f + (k % 3) * 1.35f;
-                    float leanX = Mathf.Cos(a) * (0.45f + (k % 2) * 0.35f);
-                    float leanZ = Mathf.Sin(a) * (0.45f + (k % 2) * 0.35f);
+                    Vector3 horiz = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
+                    Vector3 side  = new Vector3(-horiz.z, 0f, horiz.x);
 
-                    // Semburan daun bambu pipih panjang dari 4 ruas teratas tiap batang
-                    for (int n = 0; n < 4; n++)
+                    const int spineSegs = 8;
+                    Vector3[] spine = new Vector3[spineSegs + 1];
+                    for (int s = 0; s <= spineSegs; s++)
                     {
-                        float t = 0.52f + n * 0.15f;
-                        float arch = t * t;
-                        Vector3 nodePos = new Vector3(Mathf.Cos(a) * dist + leanX * arch, t * h, Mathf.Sin(a) * dist + leanZ * arch);
+                        float t = s / (float)spineSegs;
+                        float r = t * len;
+                        float y = Mathf.Sin(t * Mathf.PI * 0.85f) * archRise + t * t * droopEnd;
+                        spine[s] = horiz * r + Vector3.up * y;
+                    }
 
-                        for (int b = 0; b < 7; b++)
+                    // Tulang pelepah utama (rachis)
+                    for (int s = 0; s < spineSegs; s++)
+                    {
+                        float t0 = s / (float)spineSegs;
+                        float t1 = (s + 1) / (float)spineSegs;
+                        float w0 = Mathf.Lerp(0.065f, 0.018f, t0);
+                        float w1 = Mathf.Lerp(0.065f, 0.018f, t1);
+                        int bi = verts.Count;
+                        verts.Add(spine[s] - side * w0); verts.Add(spine[s] + side * w0);
+                        verts.Add(spine[s + 1] - side * w1); verts.Add(spine[s + 1] + side * w1);
+                        for (int k = 0; k < 4; k++) { norms.Add(Vector3.up); cols.Add(midribCol); }
+                        uvs.Add(new Vector2(0f, t0)); uvs.Add(new Vector2(1f, t0));
+                        uvs.Add(new Vector2(0f, t1)); uvs.Add(new Vector2(1f, t1));
+                        tris.Add(bi); tris.Add(bi + 2); tris.Add(bi + 1);
+                        tris.Add(bi + 1); tris.Add(bi + 2); tris.Add(bi + 3);
+                    }
+
+                    // Helaian anak daun kelapa menyirip di kiri & kanan tulang pelepah
+                    const int leafletPairs = 12;
+                    for (int lp = 1; lp <= leafletPairs; lp++)
+                    {
+                        float t = Mathf.Lerp(0.14f, 0.96f, lp / (float)leafletPairs);
+                        int si = Mathf.Min(spineSegs - 1, Mathf.FloorToInt(t * spineSegs));
+                        float st = t * spineSegs - si;
+                        Vector3 anchor = Vector3.Lerp(spine[si], spine[si + 1], st);
+                        Vector3 fwd = (spine[si + 1] - spine[si]).normalized;
+
+                        float env = Mathf.Sin(t * Mathf.PI);
+                        float lfLen = (0.42f + env * 0.72f) * (upper ? 0.82f : 1.0f);
+                        float lfWid = 0.085f + env * 0.045f;
+
+                        for (int lr = -1; lr <= 1; lr += 2)
                         {
-                            float ba = a + (b / 7f) * Mathf.PI * 2f + (float)rng.NextDouble() * 0.5f;
-                            Vector3 dir = new Vector3(Mathf.Cos(ba), 0.15f + (float)rng.NextDouble() * 0.35f, Mathf.Sin(ba)).normalized;
-                            float bladeLen = 0.72f + (float)rng.NextDouble() * 0.42f;
-                            Color c = shades[rng.Next(shades.Length)];
-                            AppendLanceLeafBlade(verts, norms, cols, uvs, tris, nodePos, dir, bladeLen, width: 0.14f, droop: 0.36f, c);
+                            Vector3 dirOut = (side * (lr * 0.85f) + fwd * 0.42f - Vector3.up * 0.24f).normalized;
+                            Vector3 dirTip = (side * (lr * 0.72f) + fwd * 0.35f - Vector3.up * 0.72f).normalized;
+                            Vector3 p0 = anchor;
+                            Vector3 p1 = anchor + dirOut * (lfLen * 0.52f);
+                            Vector3 p2 = p1 + dirTip * (lfLen * 0.52f);
+                            Vector3 n = (Vector3.up * 0.75f + side * (lr * 0.25f)).normalized;
+
+                            int bi = verts.Count;
+                            verts.Add(p0 - fwd * (lfWid * 0.55f)); verts.Add(p0 + fwd * (lfWid * 0.55f));
+                            verts.Add(p1 - fwd * (lfWid * 0.48f)); verts.Add(p1 + fwd * (lfWid * 0.48f));
+                            verts.Add(p2);
+                            for (int k = 0; k < 5; k++) norms.Add(n);
+                            cols.Add(leafBase); cols.Add(leafBase);
+                            cols.Add(leafMid);  cols.Add(leafMid);
+                            cols.Add(leafTip);
+                            uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(1f, 0f));
+                            uvs.Add(new Vector2(0f, 0.55f)); uvs.Add(new Vector2(1f, 0.55f));
+                            uvs.Add(new Vector2(0.5f, 1f));
+
+                            tris.Add(bi);     tris.Add(bi + 2); tris.Add(bi + 1);
+                            tris.Add(bi + 1); tris.Add(bi + 2); tris.Add(bi + 3);
+                            tris.Add(bi + 2); tris.Add(bi + 4); tris.Add(bi + 3);
                         }
                     }
                 }
@@ -1053,38 +1623,126 @@ namespace Eldara.EditorTools
             });
         }
 
-        private static void AppendLanceLeafBlade(
-            List<Vector3> verts, List<Vector3> norms, List<Color> cols, List<Vector2> uvs, List<int> tris,
-            Vector3 origin, Vector3 dir, float len, float width, float droop, Color col)
+        private static Mesh GetOrCreateBeachSeaGrassMesh()
         {
-            Vector3 right = Vector3.Cross(dir, Vector3.up);
-            if (right.sqrMagnitude < 0.001f) right = Vector3.right;
-            right.Normalize();
-            Vector3 up = Vector3.Cross(right, dir).normalized;
-
-            const int segs = 4;
-            int baseIdx = verts.Count;
-            for (int i = 0; i <= segs; i++)
+            return GetOrLoadBiomePropMesh("HD_BeachSeaGrass", ref cachedBeachSeaGrass, () =>
             {
-                float t = i / (float)segs;
-                float w = Mathf.Sin(Mathf.Pow(t, 0.7f) * Mathf.PI) * width * 0.5f;
-                Vector3 p = origin + dir * (t * len) - Vector3.up * (t * t * droop * len);
-                Color c = Color.Lerp(col * 0.85f, col * 1.25f, t);
+                var verts = new List<Vector3>(800);
+                var norms = new List<Vector3>(800);
+                var cols  = new List<Color>(800);
+                var uvs   = new List<Vector2>(800);
+                var tris  = new List<int>(900);
+                var rng   = new System.Random(5109);
 
-                verts.Add(p - right * w); norms.Add(up); cols.Add(c); uvs.Add(new Vector2(0f, t));
-                verts.Add(p + right * w); norms.Add(up); cols.Add(c); uvs.Add(new Vector2(1f, t));
-            }
-            for (int i = 0; i < segs; i++)
-            {
-                int a = baseIdx + i * 2;
-                tris.Add(a); tris.Add(a + 2); tris.Add(a + 1);
-                tris.Add(a + 1); tris.Add(a + 2); tris.Add(a + 3);
-            }
+                Color rootCol = new Color(0.32f, 0.42f, 0.18f, 1f);
+                Color midCol  = new Color(0.50f, 0.62f, 0.24f, 1f);
+                Color tipCol  = new Color(0.76f, 0.74f, 0.36f, 1f);
+
+                for (int b = 0; b < 34; b++)
+                {
+                    float a = (b / 34f) * Mathf.PI * 2f + (float)rng.NextDouble() * 0.5f;
+                    float r = Mathf.Sqrt((float)rng.NextDouble()) * 1.15f;
+                    Vector3 baseP = new Vector3(Mathf.Cos(a) * r, -0.02f, Mathf.Sin(a) * r);
+                    float yaw = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    float h = 0.45f + (float)rng.NextDouble() * 0.55f;
+                    float w = 0.036f + (float)rng.NextDouble() * 0.020f;
+                    float bend = 0.24f + (float)rng.NextDouble() * 0.30f;
+
+                    Vector3 fwd = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
+                    Vector3 side = new Vector3(-fwd.z, 0f, fwd.x);
+                    Vector3 p0 = baseP;
+                    Vector3 p1 = baseP + Vector3.up * (h * 0.52f) + fwd * (bend * 0.35f);
+                    Vector3 p2 = baseP + Vector3.up * (h * 0.90f) + fwd * (bend * 0.95f);
+                    Vector3 p3 = baseP + Vector3.up * (h * 0.78f) + fwd * (bend * 1.45f);
+                    Vector3 n = (Vector3.up * 0.8f - fwd * 0.2f).normalized;
+
+                    int bi = verts.Count;
+                    verts.Add(p0 - side * w);           verts.Add(p0 + side * w);
+                    verts.Add(p1 - side * (w * 0.72f)); verts.Add(p1 + side * (w * 0.72f));
+                    verts.Add(p2 - side * (w * 0.36f)); verts.Add(p2 + side * (w * 0.36f));
+                    verts.Add(p3);
+                    for (int k = 0; k < 7; k++) norms.Add(n);
+                    cols.Add(rootCol); cols.Add(rootCol);
+                    cols.Add(midCol);  cols.Add(midCol);
+                    cols.Add(tipCol);  cols.Add(tipCol);
+                    cols.Add(tipCol);
+                    uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(1f, 0f));
+                    uvs.Add(new Vector2(0f, 0.45f)); uvs.Add(new Vector2(1f, 0.45f));
+                    uvs.Add(new Vector2(0f, 0.82f)); uvs.Add(new Vector2(1f, 0.82f));
+                    uvs.Add(new Vector2(0.5f, 1f));
+
+                    tris.Add(bi + 0); tris.Add(bi + 2); tris.Add(bi + 1);
+                    tris.Add(bi + 1); tris.Add(bi + 2); tris.Add(bi + 3);
+                    tris.Add(bi + 2); tris.Add(bi + 4); tris.Add(bi + 3);
+                    tris.Add(bi + 3); tris.Add(bi + 4); tris.Add(bi + 5);
+                    tris.Add(bi + 4); tris.Add(bi + 6); tris.Add(bi + 5);
+                }
+
+                var mesh = new Mesh();
+                mesh.SetVertices(verts);
+                mesh.SetNormals(norms);
+                mesh.SetColors(cols);
+                mesh.SetUVs(0, uvs);
+                mesh.SetTriangles(tris, 0);
+                mesh.RecalculateBounds();
+                return mesh;
+            });
         }
 
-        // ═══════════════════════════════════════════════════════════════════════
-        //  5. OCEAN — TERUMBU KARANG OTAK & KARANG TANDUK ORGANIK HD
-        // ═══════════════════════════════════════════════════════════════════════
+        private static Mesh GetOrCreateOceanKelpMesh()
+        {
+            return GetOrLoadBiomePropMesh("HD_OceanKelpCluster", ref cachedOceanKelp, () =>
+            {
+                var verts = new List<Vector3>(900);
+                var norms = new List<Vector3>(900);
+                var cols  = new List<Color>(900);
+                var uvs   = new List<Vector2>(900);
+                var tris  = new List<int>(1000);
+                var rng   = new System.Random(5227);
+
+                Color botCol = new Color(0.06f, 0.30f, 0.22f, 1f);
+                Color topCol = new Color(0.18f, 0.62f, 0.40f, 1f);
+
+                for (int s = 0; s < 7; s++)
+                {
+                    float a = (s / 7f) * Mathf.PI * 2f + (float)rng.NextDouble() * 0.4f;
+                    float r = (s == 0) ? 0f : (0.18f + (float)rng.NextDouble() * 0.48f);
+                    float h = 1.65f + (float)rng.NextDouble() * 1.45f;
+                    float yaw = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    Vector3 side = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw));
+                    Vector3 waveDir = new Vector3(-side.z, 0f, side.x);
+
+                    const int segs = 7;
+                    int baseIdx = verts.Count;
+                    for (int i = 0; i <= segs; i++)
+                    {
+                        float t = i / (float)segs;
+                        float w = Mathf.Lerp(0.11f, 0.045f, t) * (1f + 0.30f * Mathf.Sin(t * 14f));
+                        float wx = Mathf.Sin(t * 4.5f + s) * 0.16f;
+                        Vector3 p = new Vector3(Mathf.Cos(a) * r, t * h, Mathf.Sin(a) * r) + waveDir * wx;
+                        Color c = Color.Lerp(botCol, topCol, t);
+                        verts.Add(p - side * w); norms.Add(waveDir); cols.Add(c); uvs.Add(new Vector2(0f, t));
+                        verts.Add(p + side * w); norms.Add(waveDir); cols.Add(c); uvs.Add(new Vector2(1f, t));
+                    }
+                    for (int i = 0; i < segs; i++)
+                    {
+                        int k = baseIdx + i * 2;
+                        tris.Add(k);     tris.Add(k + 2); tris.Add(k + 1);
+                        tris.Add(k + 1); tris.Add(k + 2); tris.Add(k + 3);
+                    }
+                }
+
+                var mesh = new Mesh();
+                mesh.SetVertices(verts);
+                mesh.SetNormals(norms);
+                mesh.SetColors(cols);
+                mesh.SetUVs(0, uvs);
+                mesh.SetTriangles(tris, 0);
+                mesh.RecalculateBounds();
+                return mesh;
+            });
+        }
+
         public static void BuildCoralCluster(Transform parent, Vector3 pos, float scale, System.Random rng, BiomeMaterialPack m)
         {
             var root = new GameObject("OceanCoral_Reef");

@@ -150,7 +150,7 @@ public partial class EldaraLivestockAI
 
     private bool IsPathBlockedOrWater(Vector3 dir)
     {
-        float probeDist = species == LivestockSpecies.Cow ? 1.45f : (species == LivestockSpecies.Chicken ? 0.75f : 1.10f);
+        float probeDist = species == LivestockSpecies.Camel ? 1.75f : (species == LivestockSpecies.Cow ? 1.45f : (species == LivestockSpecies.Chicken ? 0.75f : 1.10f));
         Vector3 rayOrigin = transform.position + Vector3.up * (rig != null ? rig.colliderHeight * 0.45f : 0.45f);
 
         if (Physics.Raycast(rayOrigin, dir, out RaycastHit wallHit, probeDist, ~0, QueryTriggerInteraction.Ignore))
@@ -287,11 +287,11 @@ public partial class EldaraLivestockAI
         // 1. Ayunan kaki selaras kecepatan gerak (anti kaki meluncur)
         if (currentSpeed > 0.04f)
         {
-            float strideFreq = species == LivestockSpecies.Chicken ? 9.5f : (species == LivestockSpecies.Pig ? 6.8f : 5.2f);
+            float strideFreq = species == LivestockSpecies.Chicken ? 9.5f : (species == LivestockSpecies.Pig ? 6.8f : (species == LivestockSpecies.Camel ? 3.8f : 5.2f));
             gaitPhase += dt * currentSpeed * strideFreq;
         }
 
-        float legSwingDeg = species == LivestockSpecies.Chicken ? 34f : (species == LivestockSpecies.Cow ? 26f : 30f);
+        float legSwingDeg = species == LivestockSpecies.Chicken ? 34f : (species == LivestockSpecies.Camel ? 22f : (species == LivestockSpecies.Cow ? 26f : 30f));
         float swing = Mathf.Sin(gaitPhase) * legSwingDeg * Mathf.Clamp(speedNorm, 0f, 1.45f);
 
         if (species == LivestockSpecies.Chicken)
@@ -319,6 +319,7 @@ public partial class EldaraLivestockAI
                 LivestockSpecies.Cow     => 0.94f,
                 LivestockSpecies.Sheep   => 0.68f,
                 LivestockSpecies.Pig     => 0.52f,
+                LivestockSpecies.Camel   => 1.38f,
                 _                        => 0.35f
             };
             rig.bodyPivot.localPosition = new Vector3(0f, baseBodyY + bob + hop, 0f);
@@ -343,7 +344,7 @@ public partial class EldaraLivestockAI
                 else
                 {
                     float munch = Mathf.Sin(Time.time * 6.5f) * 6f;
-                    desiredPitch = (species == LivestockSpecies.Cow ? 42f : 38f) + munch;
+                    desiredPitch = (species == LivestockSpecies.Camel ? 48f : (species == LivestockSpecies.Cow ? 42f : 38f)) + munch;
                 }
             }
             else if (state == AIState.FollowingFood && playerTransform != null)

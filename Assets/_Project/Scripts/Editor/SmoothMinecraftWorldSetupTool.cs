@@ -21,6 +21,7 @@ namespace Eldara.EditorTools
         private const string TerrainMatP = AssetDir + "/M_MinecraftSmoothTerrain.mat";
         private const string CaveMatP    = AssetDir + "/M_MinecraftCaveStone.mat";
         private const string ChunksMeshP = AssetDir + "/Mesh_MinecraftSmoothChunks.asset";
+        private const string WaterMeshP  = AssetDir + "/Mesh_MinecraftWaterMeshes.asset";
         private const string CavesAssetP = AssetDir + "/Assets_MinecraftSmoothCaves.asset";
         private const string BiomeFloraRootName = "--- MINECRAFT BIOME FLORA ---";
         private static bool isBuildingWorld;
@@ -229,18 +230,22 @@ namespace Eldara.EditorTools
                 EditorUtility.DisplayProgressBar("Membangun Dunia Eldara", "Menyiapkan material & terrain 5 bioma HD...", 0.12f);
                 EnsureAssetDirectory();
 
-                Material terrainMat = GetOrCreateSmoothTerrainMaterial();
-                Material caveMat    = GetOrCreateCaveStoneMaterial();
-                Material waterMat   = GetOrCreateWaterMaterial();
+                Material terrainMat    = GetOrCreateSmoothTerrainMaterial();
+                Material caveMat       = GetOrCreateCaveStoneMaterial();
+                Material waterMat      = GetOrCreateWaterMaterial();
+                Material oceanWaterMat = GetOrCreateOceanWaterMaterial();
 
                 // 1. Sembunyikan bidang rata lama & perluas batas dinding dunia ke ±890m (1800m x 1800m)
                 HideLegacyFlatPlanes();
                 SmoothMinecraftWorldGenerator.RelocateOuterBoundaryWallsToWorldSize();
 
-                // 2. Bangun 144 Chunk Lanskap 3D Mulus (1800m x 1800m) + Danau, Laguna, & Oasis Alami
-                EditorUtility.DisplayProgressBar("Membangun Dunia Eldara", "Menyusun 144 chunk terrain HD & lautan...", 0.28f);
-                GameObject terrainRoot = SmoothMinecraftWorldGenerator.BuildSmoothWorldTerrain(terrainMat, waterMat);
+                // 2. Bangun 144 Chunk Lanskap 3D Mulus (1800m x 1800m) + Samudra Luas Terbuka & Danau Alami
+                EditorUtility.DisplayProgressBar("Membangun Dunia Eldara", "Menyusun 144 chunk terrain HD & Samudra Barat luas...", 0.28f);
+                GameObject terrainRoot = SmoothMinecraftWorldGenerator.BuildSmoothWorldTerrain(terrainMat, waterMat, oceanWaterMat);
                 PersistSceneMeshesToAsset(terrainRoot, ChunksMeshP, persistMaterials: false);
+                var lakesRoot = GameObject.Find(SmoothMinecraftWorldGenerator.LakesRootName);
+                if (lakesRoot != null)
+                    PersistSceneMeshesToAsset(lakesRoot, WaterMeshP, persistMaterials: false);
 
                 // 2b. Bangun ulang Danau Desa Eldara (-9.5m) agar tiang jembatan, dermaga, batu dasar, rumput air, & ikan pas di dasar baru
                 var existingLake = GameObject.Find("Eldara_Grand_Lake") ?? GameObject.Find("Eldara_Grand_River");
@@ -280,6 +285,12 @@ namespace Eldara.EditorTools
                 // 5. Tanam vegetasi khas 5 Bioma (Pale Garden, Desert, Ocean, Jungle, Cherry Grove)
                 EditorUtility.DisplayProgressBar("Membangun Dunia Eldara", "Menanam pohon Sakura, Pale Oak, Kaktus, Bambu, & Karang...", 0.68f);
                 PopulateMultiBiomeSmoothFlora();
+
+                // 5b. Pasang seluruh isi Portal Jungle (Kuil Rimba Bertingkat, Relik Kuno, Kolam Teratai,
+                //     148 Pohon Raksasa Rimba Inti, 20 GlowPlant, Herbal, NPC Penjelajah, & 3 Elite Guardian)
+                //     langsung ke dataran datar jantung Bioma Jungle (350, 0, 350) tanpa portal/bloat!
+                EditorUtility.DisplayProgressBar("Membangun Dunia Eldara", "Memasang Kuil Rimba, Kolam Teratai, & Pohon Raksasa Jungle...", 0.76f);
+                EldaraJungleSanctuaryUpgradeTool.InstallJungleSanctuaryInActiveScene(saveScene: false, rebuildTerrainAndOuterForest: false);
 
                 // 6. Perbarui Kedalaman 64m (Tanah & Batu) agar tepi dunia mengikuti kontur gunung
                 EditorUtility.DisplayProgressBar("Membangun Dunia Eldara", "Menyusun lapisan bawah tanah 64m & chunk render...", 0.82f);
@@ -850,6 +861,8 @@ namespace Eldara.EditorTools
                                 SmoothBiomePropsBuilder.BuildFlutedSaguaroCactus(cParent, rPos, 0.95f + (float)rng.NextDouble() * 0.45f, (float)rng.NextDouble() * 360f, rng, biomePropsMats);
                             else if (rBiome == SmoothMinecraftWorldGenerator.BiomeKind.Ocean)
                                 BuildSmoothBoulders(cParent, rPos, rn, sandRockMat, 1.0f, rng);
+                            else if (rBiome == SmoothMinecraftWorldGenerator.BiomeKind.Jungle)
+                                continue; // Bioma Jungle diisi penuh pohon rimba asli oleh PopulateDedicatedJungleRainforestPass!
                             else if (tr < 0.36)
                                 RealisticTreeBuilder.BuildBirchTree(rPos, 1.00f + (float)rng.NextDouble() * 0.45f, cParent, birchBarkMat, springLeafMat);
                             else
@@ -876,19 +889,9 @@ namespace Eldara.EditorTools
                 var parentChunk = GetChunkParent(x, z);
                 var biome = SmoothMinecraftWorldGenerator.ClassifyBiome(x, z);
 
-                // Karang bawah laut di pesisir dangkal Ocean sebelum filter air danau!
+                // Bioma Ocean (Pohon Kelapa, rumput pantai, pulau karang, batu, karang, & kelp) diisi penuh oleh PopulateDedicatedOceanCoastAndReefPass!
                 if (biome == SmoothMinecraftWorldGenerator.BiomeKind.Ocean)
-                {
-                    if (y < -0.95f && y > -7.2f && n.y >= 0.58f && rng.NextDouble() < 0.62)
-                    {
-                        SmoothBiomePropsBuilder.BuildCoralCluster(parentChunk, new Vector3(x, y, z), 0.85f + (float)rng.NextDouble() * 0.78f, rng, biomePropsMats);
-                    }
-                    else if (y > 0.25f && n.y >= 0.55f && rng.NextDouble() < 0.35)
-                    {
-                        BuildSmoothBoulders(parentChunk, new Vector3(x, y, z), n, sandRockMat, 0.9f + (float)rng.NextDouble() * 0.9f, rng);
-                    }
                     return;
-                }
 
                 if (SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(x, z, 2.4f)) return;
 
@@ -928,28 +931,15 @@ namespace Eldara.EditorTools
                         break;
 
                     case SmoothMinecraftWorldGenerator.BiomeKind.Desert:
-                        if (roll < 0.36)
-                            SmoothBiomePropsBuilder.BuildFlutedSaguaroCactus(parentChunk, pos, 0.95f + (float)rng.NextDouble() * 0.65f, (float)rng.NextDouble() * 360f, rng, biomePropsMats);
-                        else if (roll < 0.58)
-                            SmoothBiomePropsBuilder.BuildDesertScrub(parentChunk, pos, 0.85f + (float)rng.NextDouble() * 0.65f, rng, biomePropsMats);
-                        else if (roll < 0.80)
-                            BuildSmoothBoulders(parentChunk, pos, n, sandRockMat, 1.35f + (float)rng.NextDouble() * 1.55f, rng);
+                        // Bioma Desert & 5 Danau Oasis diisi padat oleh PopulateDedicatedDesertAndOasisPass!
+                        if (roll > 0.88)
+                            BuildSmoothBoulders(parentChunk, pos, n, sandRockMat, 1.35f + (float)rng.NextDouble() * 1.45f, rng);
                         break;
 
                     case SmoothMinecraftWorldGenerator.BiomeKind.Jungle:
-                        if (roll < 0.46)
-                        {
-                            RealisticTreeBuilder.BuildOakTree(pos, 1.25f + (float)rng.NextDouble() * 0.65f, parentChunk, barkMat, summerLeafMat);
-                            if (rng.NextDouble() < 0.45) SpawnSafeShrubNearTree(pos, parentChunk, RealisticBushBuilder.ShrubStyle.AlpineFern);
-                        }
-                        else if (roll < 0.84)
-                        {
-                            SmoothBiomePropsBuilder.BuildSmoothBambooCluster(parentChunk, pos, 1.00f + (float)rng.NextDouble() * 0.58f, rng, biomePropsMats);
-                        }
-                        else
-                        {
+                        // Bioma Jungle diisi penuh oleh PopulateDedicatedJungleRainforestPass memakai pohon rimba asli (Giant & Mid JungleTree) + Bambu!
+                        if (roll > 0.88)
                             BuildSmoothBoulders(parentChunk, pos, n, mossyRockMat, 1.15f + (float)rng.NextDouble() * 1.25f, rng);
-                        }
                         break;
 
                     case SmoothMinecraftWorldGenerator.BiomeKind.CherryGrove:
@@ -1005,7 +995,7 @@ namespace Eldara.EditorTools
             for (int i = 0; i < SmoothMinecraftWorldGenerator.NaturalLakes.Length; i++)
             {
                 var lk = SmoothMinecraftWorldGenerator.NaturalLakes[i];
-                if (lk.radius > 80f) continue;
+                if (lk.radius > 80f || lk.name.Contains("Jungle") || lk.name.Contains("Oasis") || lk.name.Contains("Goblin")) continue;
                 bool isOasis = lk.name.Contains("Oasis");
                 bool isCherry = lk.name.Contains("Cherry");
                 for (int a = 0; a < 6; a++)
@@ -1036,6 +1026,20 @@ namespace Eldara.EditorTools
 
             // Pass khusus Bioma Cherry Grove: Pohon Sakura lebat, karpet bunga Pink Petals 3D HD, rumput musim semi, & semak berbunga!
             PopulateDedicatedCherryGroveLushPass(floraRoot.transform, biomePropsMats, chunkMap);
+
+            // Pass khusus Bioma Ocean: Pohon Kelapa pantai, rumput pantai, pulau karang, batu pesisir, terumbu karang, & kelp bawah laut!
+            PopulateDedicatedOceanCoastAndReefPass(floraRoot.transform, biomePropsMats, sandRockMat, chunkMap);
+
+            // Pass khusus Bioma Jungle Luas: ratusan Pohon Rimba asli (Giant & Mid JungleTree berakar banir) + Semak Rimba + Bambu + Pakis!
+            PopulateDedicatedJungleRainforestPass(floraRoot.transform, biomePropsMats, mossyRockMat, chunkMap);
+
+            // Pass khusus Bioma Padang Pasir Luas & 5 Danau Oasis: ratusan Kaktus Saguaro, Dead Bush, & Pohon Kurma Oasis!
+            PopulateDedicatedDesertAndOasisPass(floraRoot.transform, biomePropsMats, sandRockMat, chunkMap);
+
+            // Pass khusus Bioma & Benteng Rawa Goblin HD: Pohon Rawa Purba, Jamur Bercahaya, Kristal Racun, Benteng, & Pasukan Goblin!
+            var goblinMats = EldaraGoblinBiomeBuilder.CreateOrLoadMaterials();
+            EldaraGoblinBiomeBuilder.BuildGoblinStronghold(goblinMats);
+            EldaraGoblinBiomeBuilder.PopulateDedicatedGoblinSwampForestPass(floraRoot.transform, goblinMats);
         }
 
         /// <summary>
@@ -1266,6 +1270,666 @@ namespace Eldara.EditorTools
         }
 
         /// <summary>
+        /// Membangun vegetasi pesisir pantai &amp; terumbu karang bawah laut untuk Bioma Ocean (Samudra Luas Barat):
+        /// - Pohon Kelapa Tropis melengkung condong ke arah laut di sepanjang garis pantai pasir &amp; 2 pulau karang lepas pantai
+        /// - Rumput bukit pasir pesisir (Beach Sea Grass) &amp; batu karang pantai alami
+        /// - Taman Terumbu Karang warna-warni (Brain Coral, Staghorn Coral) + rumput laut Kelp di perairan dangkal toska
+        /// </summary>
+        public static void PopulateDedicatedOceanCoastAndReefPass(
+            Transform floraRoot,
+            SmoothBiomePropsBuilder.BiomeMaterialPack biomePropsMats,
+            Material sandRockMat,
+            Dictionary<Vector2Int, Transform> existingChunkMap = null)
+        {
+            if (floraRoot == null) return;
+
+            var chunkMap = existingChunkMap ?? new Dictionary<Vector2Int, Transform>();
+            if (existingChunkMap == null)
+            {
+                for (int i = 0; i < floraRoot.childCount; i++)
+                {
+                    var ch = floraRoot.GetChild(i);
+                    if (ch == null || !ch.name.StartsWith("Chunk_")) continue;
+                    var parts = ch.name.Split('_');
+                    if (parts.Length >= 3 && int.TryParse(parts[1], out int cx) && int.TryParse(parts[2], out int cz))
+                        chunkMap[new Vector2Int(cx, cz)] = ch;
+                }
+            }
+
+            const float chunkSz = 25f;
+            Transform GetChunk(float x, float z)
+            {
+                var key = new Vector2Int(Mathf.FloorToInt(x / chunkSz), Mathf.FloorToInt(z / chunkSz));
+                if (!chunkMap.TryGetValue(key, out var tr) || tr == null)
+                {
+                    var go = new GameObject($"Chunk_{key.x}_{key.y}");
+                    go.transform.SetParent(floraRoot, false);
+                    tr = go.transform;
+                    chunkMap[key] = tr;
+                }
+                return tr;
+            }
+
+            var rng = new System.Random(20260919);
+            var placedPalms = new List<Vector2>(256);
+
+            bool TryPlacePalm(float x, float z, float minDistSq, float yawTowardSea)
+            {
+                if (SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(x, z)) return false;
+                if (SmoothMinecraftWorldGenerator.ComputeWildernessMask(x, z) < 0.45f) return false;
+                SmoothMinecraftWorldGenerator.SampleMeshSurface(x, z, out float y, out Vector3 n);
+                if (y < SmoothMinecraftWorldGenerator.OceanSeaLevel + 0.55f || y > 9.5f || n.y < 0.72f) return false;
+                if (RealisticGrassBuilder.IsPositionOnStoneOrRoad(new Vector3(x, y, z))) return false;
+
+                Vector2 p2 = new Vector2(x, z);
+                for (int k = 0; k < placedPalms.Count; k++)
+                {
+                    if ((placedPalms[k] - p2).sqrMagnitude < minDistSq) return false;
+                }
+                placedPalms.Add(p2);
+
+                float sc = 0.88f + (float)rng.NextDouble() * 0.48f;
+                SmoothBiomePropsBuilder.BuildTropicalPalmTree(GetChunk(x, z), new Vector3(x, y, z), sc, yawTowardSea, rng, biomePropsMats);
+                return true;
+            }
+
+            // 1. Sepanjang garis pantai barat (Z: -410 .. +390): Pohon Kelapa miring ke barat (-90°), rumput pantai, & batu pesisir
+            for (float z = -410f; z <= 390f; z += 13.5f)
+            {
+                if (SmoothMinecraftWorldGenerator.GetOceanZWindow(z) < 0.30f) continue;
+                float coastX = SmoothMinecraftWorldGenerator.GetOceanCoastlineX(z);
+
+                // Barisan Pohon Kelapa di punggung pasir pantai (coastX + 8m .. +38m)
+                if (rng.NextDouble() < 0.78)
+                {
+                    float px = coastX + 9f + (float)rng.NextDouble() * 28f;
+                    float pz = z + ((float)rng.NextDouble() - 0.5f) * 9f;
+                    if (TryPlacePalm(px, pz, minDistSq: 68f, yawTowardSea: -90f))
+                    {
+                        // 35% membentuk rumpun 2 pohon kelapa tropis
+                        if (rng.NextDouble() < 0.35)
+                        {
+                            float dx = 3.6f + (float)rng.NextDouble() * 3.0f;
+                            float dz = ((float)rng.NextDouble() - 0.5f) * 5.0f;
+                            TryPlacePalm(px + dx, pz + dz, minDistSq: 18f, yawTowardSea: -90f);
+                        }
+                    }
+                }
+
+                // Rumput bukit pasir pesisir (Beach Sea Grass)
+                for (int g = 0; g < 2; g++)
+                {
+                    float gx = coastX + 5.5f + (float)rng.NextDouble() * 38f;
+                    float gz = z + ((float)rng.NextDouble() - 0.5f) * 11f;
+                    SmoothMinecraftWorldGenerator.SampleMeshSurface(gx, gz, out float gy, out Vector3 gn);
+                    if (gy > SmoothMinecraftWorldGenerator.OceanSeaLevel + 0.40f && gn.y >= 0.72f)
+                    {
+                        SmoothBiomePropsBuilder.BuildBeachSeaGrass(GetChunk(gx, gz), new Vector3(gx, gy, gz), gn, 0.90f + (float)rng.NextDouble() * 0.55f, rng, biomePropsMats);
+                    }
+                }
+
+                // Batu karang pantai & tanjung berbatu alami
+                if (rng.NextDouble() < 0.42 && sandRockMat != null)
+                {
+                    float rx = coastX + ((float)rng.NextDouble() - 0.35f) * 18f;
+                    float rz = z + ((float)rng.NextDouble() - 0.5f) * 8f;
+                    SmoothMinecraftWorldGenerator.SampleMeshSurface(rx, rz, out float ry, out Vector3 rn);
+                    if (ry > SmoothMinecraftWorldGenerator.OceanSeaLevel - 1.1f && ry < 4.5f && rn.y >= 0.55f)
+                    {
+                        BuildSmoothBoulders(GetChunk(rx, rz), new Vector3(rx, ry, rz), rn, sandRockMat, 1.15f + (float)rng.NextDouble() * 1.35f, rng);
+                    }
+                }
+            }
+
+            // 2. Hiasi 2 Pulau Karang Lepas Pantai (-495, -75) & (-665, 135) dengan Pohon Kelapa, Rumput Pantai, & Batu
+            Vector2[] islets = { new Vector2(-495f, -75f), new Vector2(-665f, 135f) };
+            for (int i = 0; i < islets.Length; i++)
+            {
+                Vector2 ic = islets[i];
+                for (int k = 0; k < 14; k++)
+                {
+                    float ang = (k / 14f) * Mathf.PI * 2f + (float)rng.NextDouble() * 0.4f;
+                    float rad = 4f + (float)rng.NextDouble() * 24f;
+                    float ix = ic.x + Mathf.Cos(ang) * rad;
+                    float iz = ic.y + Mathf.Sin(ang) * rad;
+                    float yawOut = Mathf.Atan2(ix - ic.x, iz - ic.y) * Mathf.Rad2Deg;
+                    if (k < 7)
+                        TryPlacePalm(ix, iz, minDistSq: 36f, yawTowardSea: yawOut);
+                    else
+                    {
+                        SmoothMinecraftWorldGenerator.SampleMeshSurface(ix, iz, out float iy, out Vector3 inorm);
+                        if (iy > SmoothMinecraftWorldGenerator.OceanSeaLevel + 0.35f && inorm.y >= 0.68f)
+                            SmoothBiomePropsBuilder.BuildBeachSeaGrass(GetChunk(ix, iz), new Vector3(ix, iy, iz), inorm, 1.0f + (float)rng.NextDouble() * 0.45f, rng, biomePropsMats);
+                    }
+                }
+            }
+
+            // 3. Taman Terumbu Karang & Rumput Laut Kelp di Perairan Dangkal Toska (X: -820..-245, Z: -410..+390)
+            for (float gx = -820f; gx <= -245f; gx += 20f)
+            {
+                for (float gz = -410f; gz <= 390f; gz += 20f)
+                {
+                    if (SmoothMinecraftWorldGenerator.GetOceanZWindow(gz) < 0.35f) continue;
+                    float x = gx + ((float)rng.NextDouble() - 0.5f) * 14f;
+                    float z = gz + ((float)rng.NextDouble() - 0.5f) * 14f;
+                    if (x > SmoothMinecraftWorldGenerator.GetOceanCoastlineX(z) - 6f) continue;
+
+                    SmoothMinecraftWorldGenerator.SampleMeshSurface(x, z, out float y, out Vector3 n);
+                    float depth = SmoothMinecraftWorldGenerator.OceanSeaLevel - y;
+                    if (depth < 0.75f || depth > 8.2f || n.y < 0.58f) continue;
+
+                    float reefNoise = Mathf.PerlinNoise(4300f + x * 0.022f, 5100f + z * 0.022f);
+                    if (reefNoise < 0.34f) continue;
+
+                    var chTr = GetChunk(x, z);
+                    if (depth < 6.4f && rng.NextDouble() < 0.64)
+                    {
+                        SmoothBiomePropsBuilder.BuildCoralCluster(chTr, new Vector3(x, y, z), 0.90f + (float)rng.NextDouble() * 0.95f, rng, biomePropsMats);
+                    }
+                    else if (depth >= 1.8f && rng.NextDouble() < 0.70)
+                    {
+                        SmoothBiomePropsBuilder.BuildOceanKelpCluster(chTr, new Vector3(x, y, z), 0.90f + (float)rng.NextDouble() * 0.75f, rng, biomePropsMats);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Pass Khusus Padang Pasir Luas &amp; 5 Danau Oasis Gurun:
+        /// - Ratusan Kaktus Saguaro HD (tunggal &amp; rumpun 2-3 batang) tersebar merata di seluruh gurun luas.
+        /// - Ratusan Dead Bush / Semak Kering Gurun (DesertScrub_Bush) di gumuk &amp; hamparan pasir.
+        /// - 5 Danau Oasis Gurun yang dikelilingi 12-16 Pohon Kurma Gurun (Desert_DatePalm_Tree), rumput oasis, &amp; batu pasir.
+        /// Seluruh objek masuk petak Chunk_X_Z 25m agar tetap ringan &amp; 60+ FPS!
+        /// </summary>
+        public static void PopulateDedicatedDesertAndOasisPass(
+            Transform floraRoot,
+            SmoothBiomePropsBuilder.BiomeMaterialPack biomePropsMats,
+            Material sandRockMat,
+            Dictionary<Vector2Int, Transform> existingChunkMap = null)
+        {
+            if (floraRoot == null) return;
+
+            var chunkMap = existingChunkMap ?? new Dictionary<Vector2Int, Transform>();
+            if (existingChunkMap == null)
+            {
+                for (int i = 0; i < floraRoot.childCount; i++)
+                {
+                    var ch = floraRoot.GetChild(i);
+                    if (ch == null || !ch.name.StartsWith("Chunk_")) continue;
+                    var parts = ch.name.Split('_');
+                    if (parts.Length >= 3 && int.TryParse(parts[1], out int cx) && int.TryParse(parts[2], out int cz))
+                        chunkMap[new Vector2Int(cx, cz)] = ch;
+                }
+            }
+
+            const float chunkSz = 25f;
+            Transform GetChunk(float x, float z)
+            {
+                var key = new Vector2Int(Mathf.FloorToInt(x / chunkSz), Mathf.FloorToInt(z / chunkSz));
+                if (!chunkMap.TryGetValue(key, out var tr) || tr == null)
+                {
+                    var go = new GameObject($"Chunk_{key.x}_{key.y}");
+                    go.transform.SetParent(floraRoot, false);
+                    tr = go.transform;
+                    chunkMap[key] = tr;
+                }
+                return tr;
+            }
+
+            var rng = new System.Random(20261208);
+            var placedCacti = new List<Vector2>(900);
+            var placedPalms = new List<Vector2>(160);
+
+            bool IsValidDesertSpot(float x, float z, float lakeMargin, out float y, out Vector3 n)
+            {
+                y = 0f; n = Vector3.up;
+                float limit = SmoothMinecraftWorldGenerator.WorldHalfSize - 28f;
+                if (x < 12f || x > limit || z > -20f || z < -limit) return false;
+                if (SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(x, z)) return false;
+                if (SmoothMinecraftWorldGenerator.ClassifyBiome(x, z) != SmoothMinecraftWorldGenerator.BiomeKind.Desert) return false;
+                if (SmoothMinecraftWorldGenerator.ComputeWildernessMask(x, z) < 0.25f) return false;
+                if (SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(x, z, lakeMargin)) return false;
+
+                SmoothMinecraftWorldGenerator.SampleMeshSurface(x, z, out y, out n);
+                if (y < -0.15f || n.y < 0.56f) return false;
+                if (RealisticGrassBuilder.IsPositionOnStoneOrRoad(new Vector3(x, y, z))) return false;
+                return true;
+            }
+
+            bool NearAnyOasisShore(float x, float z, float extraR)
+            {
+                var p = new Vector2(x, z);
+                var lakes = SmoothMinecraftWorldGenerator.NaturalLakes;
+                for (int i = 0; i < lakes.Length; i++)
+                {
+                    if (!lakes[i].name.Contains("Oasis")) continue;
+                    float r = lakes[i].radius + extraR;
+                    if ((p - lakes[i].centerXZ).sqrMagnitude <= r * r) return true;
+                }
+                return false;
+            }
+
+            // 1. Pohon Gurun (Pohon Kurma Oasis) + Rumput Oasis + Batu Pasir mengelilingi SEMUA 5 Danau Oasis!
+            int totalOasisPalms = 0;
+            var allLakes = SmoothMinecraftWorldGenerator.NaturalLakes;
+            for (int i = 0; i < allLakes.Length; i++)
+            {
+                var lk = allLakes[i];
+                if (!lk.name.Contains("Oasis")) continue;
+
+                int palmSlots = lk.radius >= 32f ? 18 : 14;
+                for (int a = 0; a < palmSlots; a++)
+                {
+                    float baseAng = (a / (float)palmSlots) * Mathf.PI * 2f + (float)rng.NextDouble() * 0.26f;
+                    // Tanam tepat di pantai hijau datar Oasis (2.2m s.d. 13.5m dari tepi air) agar rimbun memeluk danau!
+                    float ringDist = lk.radius + 2.4f + (a % 3) * 3.8f + (float)rng.NextDouble() * 2.0f;
+                    float px = lk.centerXZ.x + Mathf.Cos(baseAng) * ringDist;
+                    float pz = lk.centerXZ.y + Mathf.Sin(baseAng) * ringDist;
+
+                    if (SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(px, pz, 1.4f)) continue;
+                    SmoothMinecraftWorldGenerator.SampleMeshSurface(px, pz, out float py, out Vector3 pn);
+                    if (py < lk.waterY - 0.15f || pn.y < 0.55f) continue;
+
+                    var p2 = new Vector2(px, pz);
+                    bool tooClose = false;
+                    for (int k = 0; k < placedPalms.Count; k++)
+                    {
+                        if ((placedPalms[k] - p2).sqrMagnitude < 26f) { tooClose = true; break; }
+                    }
+                    if (tooClose) continue;
+                    placedPalms.Add(p2);
+
+                    // Condongkan Pohon Kurma secara anggun ke arah pusat air danau oasis
+                    Vector2 toWater = lk.centerXZ - p2;
+                    float leanYaw = Mathf.Atan2(toWater.x, toWater.y) * Mathf.Rad2Deg;
+                    float sc = 0.92f + (float)rng.NextDouble() * 0.42f;
+
+                    var chTr = GetChunk(px, pz);
+                    SmoothBiomePropsBuilder.BuildDesertOasisPalmTree(chTr, new Vector3(px, py, pz), sc, leanYaw, rng, biomePropsMats);
+                    totalOasisPalms++;
+
+                    // Pasangan pohon kurma muda di dekatnya pada sebagian spot agar terlihat seperti kebun oasis alami
+                    if (rng.NextDouble() < 0.35)
+                    {
+                        float ox = px + ((float)rng.NextDouble() - 0.5f) * 5.2f;
+                        float oz = pz + ((float)rng.NextDouble() - 0.5f) * 5.2f;
+                        if (!SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(ox, oz, 1.8f))
+                        {
+                            SmoothMinecraftWorldGenerator.SampleMeshSurface(ox, oz, out float oy, out Vector3 on);
+                            if (oy >= -0.20f && on.y >= 0.55f)
+                            {
+                                SmoothBiomePropsBuilder.BuildDesertOasisPalmTree(GetChunk(ox, oz), new Vector3(ox, oy, oz), sc * 0.72f, leanYaw + 24f, rng, biomePropsMats);
+                                totalOasisPalms++;
+                            }
+                        }
+                    }
+                }
+
+                // Sabuk rumput oasis, semak, & batu pasir di bibir datar danau Oasis
+                int shoreDecor = lk.radius >= 32f ? 32 : 24;
+                for (int s = 0; s < shoreDecor; s++)
+                {
+                    float ang = (s / (float)shoreDecor) * Mathf.PI * 2f + (float)rng.NextDouble() * 0.18f;
+                    float r = lk.radius + 1.6f + (float)rng.NextDouble() * 11.5f;
+                    float sx = lk.centerXZ.x + Mathf.Cos(ang) * r;
+                    float sz = lk.centerXZ.y + Mathf.Sin(ang) * r;
+                    if (SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(sx, sz, 0.9f)) continue;
+                    SmoothMinecraftWorldGenerator.SampleMeshSurface(sx, sz, out float sy, out Vector3 sn);
+                    if (sy < lk.waterY - 0.15f || sn.y < 0.55f) continue;
+
+                    var chTr = GetChunk(sx, sz);
+                    if (s % 4 == 0)
+                        BuildSmoothBoulders(chTr, new Vector3(sx, sy, sz), sn, sandRockMat, 0.95f + (float)rng.NextDouble() * 0.85f, rng);
+                    else
+                        SmoothBiomePropsBuilder.BuildBeachSeaGrass(chTr, new Vector3(sx, sy, sz), sn, 1.05f + (float)rng.NextDouble() * 0.55f, rng, biomePropsMats);
+                }
+            }
+
+            // 2. Hamparan KAKTUS SAGUARO PADAT di seluruh Bioma Desert (tunggal + rumpun 2-3 batang)
+            int totalCacti = 0;
+            float maxBound = SmoothMinecraftWorldGenerator.WorldHalfSize - 34f;
+            for (float gx = 20f; gx <= maxBound; gx += 20f)
+            {
+                for (float gz = -maxBound; gz <= -24f; gz += 20f)
+                {
+                    bool isInner = gx < 560f && gz > -580f;
+                    if (!isInner && rng.NextDouble() < 0.28) continue;
+
+                    float x = gx + ((float)rng.NextDouble() - 0.5f) * 14f;
+                    float z = gz + ((float)rng.NextDouble() - 0.5f) * 14f;
+                    if (NearAnyOasisShore(x, z, 11f)) continue;
+                    if (!IsValidDesertSpot(x, z, 5.5f, out float y, out _)) continue;
+
+                    double roll = rng.NextDouble();
+                    if (roll > (isInner ? 0.68 : 0.58)) continue;
+
+                    var p2 = new Vector2(x, z);
+                    bool overlap = false;
+                    for (int k = 0; k < placedCacti.Count; k++)
+                    {
+                        if ((placedCacti[k] - p2).sqrMagnitude < 42f) { overlap = true; break; }
+                    }
+                    if (overlap) continue;
+                    placedCacti.Add(p2);
+
+                    float sc = 0.85f + (float)rng.NextDouble() * 0.72f;
+                    SmoothBiomePropsBuilder.BuildFlutedSaguaroCactus(GetChunk(x, z), new Vector3(x, y, z), sc, (float)rng.NextDouble() * 360f, rng, biomePropsMats);
+                    totalCacti++;
+
+                    // 42% peluang muncul kaktus pendamping 2-3.5m di sebelahnya agar membentuk rumpun gurun alami!
+                    if (rng.NextDouble() < 0.42)
+                    {
+                        float ca = (float)rng.NextDouble() * Mathf.PI * 2f;
+                        float cd = 2.4f + (float)rng.NextDouble() * 2.6f;
+                        float cx2 = x + Mathf.Cos(ca) * cd;
+                        float cz2 = z + Mathf.Sin(ca) * cd;
+                        if (IsValidDesertSpot(cx2, cz2, 5.5f, out float cy2, out _))
+                        {
+                            SmoothBiomePropsBuilder.BuildFlutedSaguaroCactus(GetChunk(cx2, cz2), new Vector3(cx2, cy2, cz2), sc * (0.58f + (float)rng.NextDouble() * 0.30f), (float)rng.NextDouble() * 360f, rng, biomePropsMats);
+                            totalCacti++;
+                        }
+                    }
+                }
+            }
+
+            // 3. Hamparan DEAD BUSH / SEMAK KERING GURUN SANGAT BANYAK di seluruh Bioma Desert!
+            int totalDeadBushes = 0;
+            for (float gx = 18f; gx <= maxBound; gx += 15f)
+            {
+                for (float gz = -maxBound; gz <= -22f; gz += 15f)
+                {
+                    bool isInner = gx < 580f && gz > -600f;
+                    double chance = isInner ? 0.72 : 0.56;
+                    if (rng.NextDouble() > chance) continue;
+
+                    float x = gx + ((float)rng.NextDouble() - 0.5f) * 11f;
+                    float z = gz + ((float)rng.NextDouble() - 0.5f) * 11f;
+                    if (NearAnyOasisShore(x, z, 6f)) continue;
+                    if (!IsValidDesertSpot(x, z, 4.0f, out float y, out _)) continue;
+
+                    float sc = 0.80f + (float)rng.NextDouble() * 0.75f;
+                    SmoothBiomePropsBuilder.BuildDesertScrub(GetChunk(x, z), new Vector3(x, y, z), sc, rng, biomePropsMats);
+                    totalDeadBushes++;
+
+                    // Pasangan dead bush kecil berdekatan agar padang pasir terasa hidup dan alami
+                    if (rng.NextDouble() < 0.44)
+                    {
+                        float da = (float)rng.NextDouble() * Mathf.PI * 2f;
+                        float dd = 1.6f + (float)rng.NextDouble() * 2.2f;
+                        float dx2 = x + Mathf.Cos(da) * dd;
+                        float dz2 = z + Mathf.Sin(da) * dd;
+                        if (IsValidDesertSpot(dx2, dz2, 4.0f, out float dy2, out _))
+                        {
+                            SmoothBiomePropsBuilder.BuildDesertScrub(GetChunk(dx2, dz2), new Vector3(dx2, dy2, dz2), sc * 0.72f, rng, biomePropsMats);
+                            totalDeadBushes++;
+                        }
+                    }
+                }
+            }
+
+            Debug.Log($"[EldaraDesertPass] Padang Pasir Luas selesai: {totalCacti} Kaktus Saguaro, {totalDeadBushes} Dead Bush, & {totalOasisPalms} Pohon Kurma di sekitar 5 Danau Oasis!");
+        }
+
+        /// <summary>
+        /// Pass Khusus Hutan Rimba Luas (Expanded Jungle Rainforest):
+        /// Menanam ratusan Pohon Rimba asli (Giant &amp; Mid JungleTree berakar banir dari Mesh_JungleSanctuaryShared.asset),
+        /// Semak Rimba (JungleBush), Rumpun Bambu, Pakis, &amp; Batu Berlumut di SELURUH hamparan Bioma Jungle yang diperluas
+        /// (X: 16..875, Z: -36..875 — di luar inti Kuil Rimba 206..494 yang sudah diisi padat oleh BuildOpenWorldJungleSanctuary!).
+        /// 100% memakai mesh berbagi &amp; GPU Instancing + Chunk 25m agar bebas bloat &amp; 60+ FPS!
+        /// </summary>
+        public static void PopulateDedicatedJungleRainforestPass(
+            Transform floraRoot,
+            SmoothBiomePropsBuilder.BiomeMaterialPack biomePropsMats,
+            Material mossyRockMat,
+            Dictionary<Vector2Int, Transform> chunkMap = null)
+        {
+            if (floraRoot == null) return;
+
+            var shared = SceneSetupTool.GetOrLoadSharedJungleAssets();
+            if (shared.giantVariants == null || shared.giantVariants.Length == 0 ||
+                shared.midVariants   == null || shared.midVariants.Length == 0)
+            {
+                Debug.LogWarning("[Eldara] Shared Jungle Tree assets belum tersedia untuk PopulateDedicatedJungleRainforestPass.");
+                return;
+            }
+
+            if (chunkMap == null)
+            {
+                chunkMap = new Dictionary<Vector2Int, Transform>();
+                for (int i = 0; i < floraRoot.childCount; i++)
+                {
+                    var ch = floraRoot.GetChild(i);
+                    if (ch == null || !ch.name.StartsWith("Chunk_")) continue;
+                    string[] p = ch.name.Split('_');
+                    if (p.Length >= 3 && int.TryParse(p[1], out int cx) && int.TryParse(p[2], out int cz))
+                        chunkMap[new Vector2Int(cx, cz)] = ch;
+                }
+            }
+
+            Transform GetChunk(float wx, float wz)
+            {
+                var key = new Vector2Int(Mathf.FloorToInt(wx / 25f), Mathf.FloorToInt(wz / 25f));
+                if (!chunkMap.TryGetValue(key, out var tr) || tr == null)
+                {
+                    var cg = new GameObject($"Chunk_{key.x}_{key.y}");
+                    cg.transform.SetParent(floraRoot, false);
+                    tr = cg.transform;
+                    chunkMap[key] = tr;
+                }
+                return tr;
+            }
+
+            var rng = new System.Random(20261208);
+            var placedGiants    = new List<Vector2>(320);
+            var placedAll       = new List<Vector2>(900);
+            var cocoaCandidates = new List<Transform>(750);
+            int giantIdx = 0, midIdx = 0, bushIdx = 0;
+
+            bool IsInsideSanctuaryCore(float x, float z) => x >= 206f && x <= 494f && z >= 206f && z <= 494f;
+
+            bool TryPlaceJungleTree(float x, float z, bool preferGiant, bool allowNearSanctuaryEdge = false)
+            {
+                if (!allowNearSanctuaryEdge && IsInsideSanctuaryCore(x, z)) return false;
+                if (SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(x, z)) return false;
+                if (SmoothMinecraftWorldGenerator.ComputeWildernessMask(x, z) < 0.25f && !allowNearSanctuaryEdge) return false;
+                if (SmoothMinecraftWorldGenerator.ClassifyBiome(x, z) != SmoothMinecraftWorldGenerator.BiomeKind.Jungle) return false;
+                if (SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(x, z, 3.8f)) return false;
+
+                SmoothMinecraftWorldGenerator.SampleMeshSurface(x, z, out float y, out Vector3 n);
+                if (n.y < 0.50f) return false;
+
+                Vector3 rawPos = new Vector3(x, y, z);
+                if (RealisticGrassBuilder.IsPositionOnStoneOrRoad(rawPos)) return false;
+
+                Vector2 p2 = new Vector2(x, z);
+                float minDistSq = preferGiant ? 100f : 64f;
+                for (int i = 0; i < placedAll.Count; i++)
+                {
+                    if ((placedAll[i] - p2).sqrMagnitude < minDistSq) return false;
+                }
+                if (preferGiant)
+                {
+                    for (int i = 0; i < placedGiants.Count; i++)
+                    {
+                        if ((placedGiants[i] - p2).sqrMagnitude < 196f) return false;
+                    }
+                }
+
+                // Tanamkan akar banir kokoh ke lereng bukit/gunung rimba agar 0% mengambang!
+                float footprintR = preferGiant ? 2.4f : 1.35f;
+                float slopeDrop  = SmoothMinecraftWorldGenerator.ComputeFootprintSlopeDrop(x, z, footprintR);
+                float sink       = Mathf.Clamp((preferGiant ? 0.55f : 0.35f) + slopeDrop * 0.65f, 0.35f, 3.4f);
+                Vector3 plantedPos = new Vector3(x, y - sink, z);
+
+                var chTr = GetChunk(x, z);
+                Material leafMat = shared.leafMats[(giantIdx + midIdx) % shared.leafMats.Length];
+
+                GameObject treeGo;
+                if (preferGiant)
+                {
+                    var v = shared.giantVariants[giantIdx % shared.giantVariants.Length];
+                    float h = 29f + (float)rng.NextDouble() * 23f; // 29–52m
+                    treeGo = SceneSetupTool.SpawnSharedJungleTree(chTr, $"JungleBiome_GiantTree_{giantIdx}", plantedPos, v, h, shared.trunkBarkMat, leafMat, 2.0f);
+                    placedGiants.Add(p2);
+                    giantIdx++;
+                }
+                else
+                {
+                    var v = shared.midVariants[midIdx % shared.midVariants.Length];
+                    float h = 16f + (float)rng.NextDouble() * 16f; // 16–32m
+                    treeGo = SceneSetupTool.SpawnSharedJungleTree(chTr, $"JungleBiome_MidTree_{midIdx}", plantedPos, v, h, shared.trunkBarkMat, leafMat, 2.2f);
+                    midIdx++;
+                }
+
+                if (treeGo != null && rng.NextDouble() < (preferGiant ? 0.58 : 0.48))
+                    cocoaCandidates.Add(treeGo.transform);
+
+                placedAll.Add(p2);
+
+                // Semak rimba, rumpun bambu, pakis, & batu lumut alami di bawah naungan pohon rimba
+                if (shared.bushVariants != null && shared.bushVariants.Length > 0 && rng.NextDouble() < 0.46)
+                {
+                    float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    float dist = 3.0f + (float)rng.NextDouble() * 4.2f;
+                    float bx = x + Mathf.Cos(ang) * dist;
+                    float bz = z + Mathf.Sin(ang) * dist;
+                    if (!SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(bx, bz, 2.2f) &&
+                        !SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(bx, bz))
+                    {
+                        SmoothMinecraftWorldGenerator.SampleMeshSurface(bx, bz, out float by, out Vector3 bn);
+                        if (bn.y >= 0.55f)
+                        {
+                            SceneSetupTool.SpawnSharedJungleBush(
+                                GetChunk(bx, bz), $"JungleBiome_Bush_{bushIdx}",
+                                new Vector3(bx, by - 0.12f, bz),
+                                shared.bushVariants[bushIdx % shared.bushVariants.Length],
+                                shared.bushMats[bushIdx % shared.bushMats.Length],
+                                0.85f + (float)rng.NextDouble() * 0.55f, bn);
+                            bushIdx++;
+                        }
+                    }
+                }
+
+                if (rng.NextDouble() < 0.32)
+                {
+                    float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    float dist = 4.0f + (float)rng.NextDouble() * 4.8f;
+                    float fx = x + Mathf.Cos(ang) * dist;
+                    float fz = z + Mathf.Sin(ang) * dist;
+                    if (!SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(fx, fz, 2.2f) &&
+                        !SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(fx, fz))
+                    {
+                        SmoothMinecraftWorldGenerator.SampleMeshSurface(fx, fz, out float fy, out Vector3 fn);
+                        if (fn.y >= 0.60f && !RealisticGrassBuilder.IsPositionOnStoneOrRoad(new Vector3(fx, fy, fz)))
+                        {
+                            if (rng.NextDouble() < 0.65)
+                                SmoothBiomePropsBuilder.BuildSmoothBambooCluster(GetChunk(fx, fz), new Vector3(fx, fy, fz), 0.95f + (float)rng.NextDouble() * 0.55f, rng, biomePropsMats);
+                            else
+                                RealisticBushBuilder.BuildForestShrub(new Vector3(fx, fy, fz), 0.90f + (float)rng.NextDouble() * 0.45f, GetChunk(fx, fz), RealisticBushBuilder.ShrubStyle.AlpineFern);
+                        }
+                    }
+                }
+                else if (mossyRockMat != null && rng.NextDouble() < 0.14)
+                {
+                    float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    float dist = 3.6f + (float)rng.NextDouble() * 4.5f;
+                    float rx = x + Mathf.Cos(ang) * dist;
+                    float rz = z + Mathf.Sin(ang) * dist;
+                    if (!SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(rx, rz, 2.0f))
+                    {
+                        SmoothMinecraftWorldGenerator.SampleMeshSurface(rx, rz, out float ry, out Vector3 rn);
+                        if (rn.y >= 0.55f)
+                            BuildSmoothBoulders(GetChunk(rx, rz), new Vector3(rx, ry, rz), rn, mossyRockMat, 1.0f + (float)rng.NextDouble() * 1.1f, rng);
+                    }
+                }
+
+                return true;
+            }
+
+            // 1. Sabuk Rimba Dalam & Tengah (diperluas ke Utara-Tengah X=-155 & Tenggara Z=-110 hingga perbatasan bukit 580m!)
+            for (float gx = -155f; gx <= 580f; gx += 22f)
+            {
+                for (float gz = -110f; gz <= 580f; gz += 22f)
+                {
+                    float x = gx + ((float)rng.NextDouble() - 0.5f) * 16f;
+                    float z = gz + ((float)rng.NextDouble() - 0.5f) * 16f;
+                    if (IsInsideSanctuaryCore(x, z)) continue;
+                    if (SmoothMinecraftWorldGenerator.ClassifyBiome(x, z) != SmoothMinecraftWorldGenerator.BiomeKind.Jungle) continue;
+
+                    double roll = rng.NextDouble();
+                    if (roll < 0.34)
+                        TryPlaceJungleTree(x, z, preferGiant: true);
+                    else if (roll < 0.82)
+                        TryPlaceJungleTree(x, z, preferGiant: false);
+                    else
+                    {
+                        if (!SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(x, z, 2.6f) &&
+                            !SmoothMinecraftWorldGenerator.IsInsideFlatVillageCore(x, z))
+                        {
+                            SmoothMinecraftWorldGenerator.SampleMeshSurface(x, z, out float by, out Vector3 bn);
+                            if (bn.y >= 0.62f && !RealisticGrassBuilder.IsPositionOnStoneOrRoad(new Vector3(x, by, z)))
+                                SmoothBiomePropsBuilder.BuildSmoothBambooCluster(GetChunk(x, z), new Vector3(x, by, z), 1.05f + (float)rng.NextDouble() * 0.55f, rng, biomePropsMats);
+                        }
+                    }
+                }
+            }
+
+            // 2. Sabuk Pegunungan & Rimba Luar (X -155..870m, Z -110..870m — seluruh puncak & lembah Rimba!)
+            float outerMax = SmoothMinecraftWorldGenerator.WorldHalfSize - 28f;
+            for (float gx = -155f; gx <= outerMax; gx += 28f)
+            {
+                for (float gz = -110f; gz <= outerMax; gz += 28f)
+                {
+                    if (gx <= 580f && gz <= 580f) continue;
+                    float x = gx + ((float)rng.NextDouble() - 0.5f) * 20f;
+                    float z = gz + ((float)rng.NextDouble() - 0.5f) * 20f;
+                    if (SmoothMinecraftWorldGenerator.ClassifyBiome(x, z) != SmoothMinecraftWorldGenerator.BiomeKind.Jungle) continue;
+
+                    double roll = rng.NextDouble();
+                    if (roll < 0.44)
+                        TryPlaceJungleTree(x, z, preferGiant: true);
+                    else if (roll < 0.92)
+                        TryPlaceJungleTree(x, z, preferGiant: false);
+                    else
+                    {
+                        if (!SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(x, z, 2.6f))
+                        {
+                            SmoothMinecraftWorldGenerator.SampleMeshSurface(x, z, out float by, out Vector3 bn);
+                            if (bn.y >= 0.60f)
+                                SmoothBiomePropsBuilder.BuildSmoothBambooCluster(GetChunk(x, z), new Vector3(x, by, z), 1.05f + (float)rng.NextDouble() * 0.60f, rng, biomePropsMats);
+                        }
+                    }
+                }
+            }
+
+            // 3. Lingkar Rimbun Pohon Rimba & Bambu Mengelilingi Laguna Timur Laut (Lagoon_Jungle_NE di 460, 460)
+            Vector2 lagoonC = new Vector2(460f, 460f);
+            for (int i = 0; i < 16; i++)
+            {
+                float ang = (i / 16f) * Mathf.PI * 2f + (float)rng.NextDouble() * 0.25f;
+                float r   = 34.5f + (float)rng.NextDouble() * 14f;
+                float lx  = lagoonC.x + Mathf.Cos(ang) * r;
+                float lz  = lagoonC.y + Mathf.Sin(ang) * r;
+                TryPlaceJungleTree(lx, lz, preferGiant: (i % 3 == 0), allowNearSanctuaryEdge: true);
+            }
+
+            // 4. Tumbuhkan Buah Kakao (Biji Coklat) menempel alami di batang Pohon Rimba Luar!
+            Physics.SyncTransforms();
+            int cocoaPodsTotal = 0;
+            for (int i = 0; i < cocoaCandidates.Count; i++)
+            {
+                var t = cocoaCandidates[i];
+                if (t == null) continue;
+                bool isGiant = t.name.Contains("Giant");
+                cocoaPodsTotal += SceneSetupTool.SpawnCocoaPodsOnJungleTree(
+                    t, shared.cocoaPodMesh, shared.cocoaStageMats,
+                    minPods: 1, maxPods: isGiant ? 3 : 2, rng: rng);
+            }
+
+            Debug.Log($"<color=#44FF88>✓ Hutan Rimba Luas Bioma Jungle diisi {giantIdx} Pohon Rimba Raksasa + {midIdx} Pohon Rimba Menengah + {bushIdx} Semak Rimba + {cocoaPodsTotal} Buah Kakao Biji Coklat &amp; Bambu HD!</color>");
+        }
+
+        /// <summary>
         /// Kaktus Gurun 3D Halus (batang kapsul membulat + cabang melengkung mulus, tertanam kokoh di lereng bukit pasir).
         /// </summary>
         private static void BuildSmoothDesertCactus(Transform parent, Vector3 pos, float scale, float yaw, Material mat)
@@ -1422,7 +2086,7 @@ namespace Eldara.EditorTools
             }
         }
 
-        private static Material GetOrCreateSmoothTerrainMaterial()
+        public static Material GetOrCreateSmoothTerrainMaterial()
         {
             var shader = Shader.Find("Eldara/MinecraftSmoothTerrainURP")
                       ?? Shader.Find("Universal Render Pipeline/Lit")
@@ -1502,7 +2166,7 @@ namespace Eldara.EditorTools
             return mat;
         }
 
-        private static Material GetOrCreateWaterMaterial()
+        public static Material GetOrCreateWaterMaterial()
         {
             var waterShader = Shader.Find("Eldara/RealisticWater")
                            ?? Shader.Find("Universal Render Pipeline/Lit")
@@ -1538,6 +2202,67 @@ namespace Eldara.EditorTools
             }
             EditorUtility.SetDirty(mat);
             return mat;
+        }
+
+        public static Material GetOrCreateOceanWaterMaterial()
+        {
+            var waterShader = Shader.Find("Eldara/RealisticWater")
+                           ?? Shader.Find("Universal Render Pipeline/Lit")
+                           ?? Shader.Find("Standard");
+            string path = AssetDir + "/M_OceanOpenSeaWater.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(waterShader) { name = "M_OceanOpenSeaWater" };
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            else if (waterShader != null && mat.shader != waterShader)
+            {
+                mat.shader = waterShader;
+            }
+
+            if (waterShader != null && waterShader.name == "Eldara/RealisticWater")
+            {
+                // Biru safir samudra dalam + toska kristal pantai karang + ombak samudra nyata & busa pantai
+                mat.SetColor("_DeepColor",    new Color(0.015f, 0.16f, 0.34f, 0.92f));
+                mat.SetColor("_ShallowColor", new Color(0.08f,  0.64f, 0.74f, 0.44f));
+                mat.SetColor("_FresnelColor", new Color(0.68f,  0.88f, 1.00f, 1.00f));
+                mat.SetColor("_FoamColor",    new Color(0.96f,  0.99f, 1.00f, 1.00f));
+                mat.SetFloat("_Smoothness",   0.97f);
+                mat.SetFloat("_WaveSpeed",    1.35f);
+                mat.SetFloat("_WaveScale",    0.42f);
+                mat.SetFloat("_WaveStrength", 0.78f);
+                mat.SetFloat("_WaveHeight",   0.14f);
+                mat.SetFloat("_FoamAmount",   1.15f);
+            }
+            else if (mat.HasProperty("_BaseColor"))
+            {
+                mat.SetColor("_BaseColor", new Color(0.04f, 0.36f, 0.62f, 0.88f));
+            }
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        public static Material GetOrCreateSandRockMaterial()
+        {
+            var litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var rockBaseTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Project/Art/MedievalVillage/Textures/T_RockTrim_BaseColor.png");
+            var rockNormTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Project/Art/MedievalVillage/Textures/T_RockTrim_Normal.png");
+            return MakeSharedBiomeMat(AssetDir + "/M_BiomeSandstone.mat", litShader, new Color(0.92f, 0.80f, 0.56f), 0.08f, rockBaseTex, rockNormTex, 1.0f);
+        }
+
+        public static Material GetOrCreateMossyRockMaterial()
+        {
+            var litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var rockBaseTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Project/Art/MedievalVillage/Textures/T_RockTrim_BaseColor.png");
+            var rockNormTex = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Project/Art/MedievalVillage/Textures/T_RockTrim_Normal.png");
+            return MakeSharedBiomeMat(AssetDir + "/M_BiomeMossyStone.mat", litShader, new Color(0.54f, 0.62f, 0.48f), 0.14f, rockBaseTex, rockNormTex, 1.1f);
+        }
+
+        public static void PersistWaterMeshesToAsset(GameObject lakesRoot)
+        {
+            if (lakesRoot != null)
+                PersistSceneMeshesToAsset(lakesRoot, WaterMeshP, persistMaterials: false);
         }
 
         private static void EnsureNormalImporter(Texture2D tex)

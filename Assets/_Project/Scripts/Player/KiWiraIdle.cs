@@ -40,10 +40,12 @@ public class KiWiraIdle : MonoBehaviour
     [Header("Lainnya")]
     public float waktuAwal = 0f;
 
-    Transform torso, kepala, kakiKiri, kakiKanan, lenganKiri, lenganKanan;
-    Quaternion rTorso, rKakiKiri, rKakiKanan, rLenganKiri, rLenganKanan, rKepala;
+    Transform modelRoot, torso, kepala, kakiKiri, kakiKanan, lenganKiri, lenganKanan;
+    Vector3 pModelRoot;
+    Quaternion rModelRoot, rTorso, rKakiKiri, rKakiKanan, rLenganKiri, rLenganKanan, rKepala;
     float waktu;
     float climbAnimPhase;
+    float swimAnimPhase;
 
     // Status animasi aksi realistis (3-fase)
     PlayerActionStyle activeStyle = PlayerActionStyle.Punch;
@@ -86,6 +88,7 @@ public class KiWiraIdle : MonoBehaviour
 
     public void Cari()
     {
+        modelRoot = transform.Find(KiWiraBuilder.NamaModel);
         torso = Temukan("Torso");
         kepala = Temukan("Kepala");
         kakiKiri = Temukan("Kaki_Kiri");
@@ -93,6 +96,11 @@ public class KiWiraIdle : MonoBehaviour
         lenganKiri = Temukan("Lengan_Kiri");
         lenganKanan = Temukan("Lengan_Kanan");
 
+        if (modelRoot)
+        {
+            pModelRoot = modelRoot.localPosition;
+            rModelRoot = modelRoot.localRotation;
+        }
         if (torso) rTorso = torso.localRotation;
         if (kakiKiri) rKakiKiri = kakiKiri.localRotation;
         if (kakiKanan) rKakiKanan = kakiKanan.localRotation;
@@ -138,11 +146,108 @@ public class KiWiraIdle : MonoBehaviour
             return;
         }
 
-        // 2. Deteksi jalan / lari
+        // 1b. Animasi khusus berenang realistis (Gaya Bebas / Gaya Dada saat bergerak & mengapung treading water saat diam)
+        if (playerCtrl != null && playerCtrl.isSwimming)
+        {
+            float horizSpd = cc != null ? new Vector3(cc.velocity.x, 0f, cc.velocity.z).magnitude : 0f;
+            bool movingInWater = horizSpd > 0.25f;
+            bool sprintSwim = playerCtrl.IsSprinting && movingInWater;
+
+            float phaseSpeed = sprintSwim ? 7.8f : (movingInWater ? 5.2f : 2.8f);
+            swimAnimPhase += Time.deltaTime * phaseSpeed;
+
+            float lerpT = Time.deltaTime * 9.5f;
+            float stroke = Mathf.Sin(swimAnimPhase);
+            float strokeCos = Mathf.Cos(swimAnimPhase);
+            float kick = Mathf.Sin(swimAnimPhase * 2.0f);
+
+            if (movingInWater)
+            {
+                // Tubuh condong horizontal membelah air + sedikit oleng alami saat kayuhan gaya bebas
+                float bodyPitch = sprintSwim ? 72f : 56f;
+                float bodyRoll  = sprintSwim ? stroke * 12f : stroke * 4f;
+                float headLift  = sprintSwim ? -48f : -36f;
+
+                if (modelRoot)
+                {
+                    modelRoot.localRotation = Quaternion.Slerp(modelRoot.localRotation, rModelRoot * Quaternion.Euler(bodyPitch, 0f, bodyRoll), lerpT);
+                    modelRoot.localPosition = Vector3.Lerp(modelRoot.localPosition, pModelRoot + new Vector3(0f, sprintSwim ? 0.62f : 0.46f, 0f), lerpT);
+                }
+
+                // Kayuhan lengan: gaya bebas bergantian saat sprint, gaya dada simetris saat berenang santai
+                Quaternion targetArmL, targetArmR;
+                if (sprintSwim)
+                {
+                    targetArmL = rLenganKiri  * Quaternion.Euler(-115f + stroke * 72f,     0f,  18f + strokeCos * 22f);
+                    targetArmR = rLenganKanan * Quaternion.Euler(-115f - stroke * 72f,     0f, -18f + strokeCos * 22f);
+                }
+                else
+                {
+                    float sweep = stroke * 0.5f + 0.5f; // 0..1
+                    targetArmL = rLenganKiri  * Quaternion.Euler(Mathf.Lerp(-148f, -32f, sweep),  Mathf.Sin(sweep * Mathf.PI) * 32f,  20f + Mathf.Sin(sweep * Mathf.PI) * 52f);
+                    targetArmR = rLenganKanan * Quaternion.Euler(Mathf.Lerp(-148f, -32f, sweep), -Mathf.Sin(sweep * Mathf.PI) * 32f, -20f - Mathf.Sin(sweep * Mathf.PI) * 52f);
+                }
+
+                // Tendangan kaki bergantian (flutter kick) di belakang tubuh
+                Quaternion targetLegL = rKakiKiri  * Quaternion.Euler(14f + kick * 28f, 0f, 0f);
+                Quaternion targetLegR = rKakiKanan * Quaternion.Euler(14f - kick * 28f, 0f, 0f);
+
+                if (torso)       torso.localRotation       = Quaternion.Slerp(torso.localRotation,       rTorso, lerpT);
+                if (kepala)      kepala.localRotation      = Quaternion.Slerp(kepala.localRotation,      rKepala * Quaternion.Euler(headLift, 0f, 0f), lerpT);
+                if (lenganKiri)  lenganKiri.localRotation  = Quaternion.Slerp(lenganKiri.localRotation,  targetArmL, lerpT);
+                if (lenganKanan) lenganKanan.localRotation = Quaternion.Slerp(lenganKanan.localRotation, targetArmR, lerpT);
+                if (kakiKiri)    kakiKiri.localRotation    = Quaternion.Slerp(kakiKiri.localRotation,    targetLegL, lerpT);
+                if (kakiKanan)   kakiKanan.localRotation   = Quaternion.Slerp(kakiKanan.localRotation,   targetLegR, lerpT);
+            }
+            else
+            {
+                // Mengapung di tempat (treading water): tangan mengayuh lembut di samping & kaki mengayuh perlahan
+                if (modelRoot)
+                {
+                    modelRoot.localRotation = Quaternion.Slerp(modelRoot.localRotation, rModelRoot * Quaternion.Euler(10f, 0f, stroke * 3f), lerpT);
+                    modelRoot.localPosition = Vector3.Lerp(modelRoot.localPosition, pModelRoot + new Vector3(0f, Mathf.Sin(swimAnimPhase) * 0.06f, 0f), lerpT);
+                }
+
+                Quaternion treadArmL = rLenganKiri  * Quaternion.Euler(-28f + stroke * 18f,  16f,  42f + strokeCos * 18f);
+                Quaternion treadArmR = rLenganKanan * Quaternion.Euler(-28f - stroke * 18f, -16f, -42f - strokeCos * 18f);
+                Quaternion treadLegL = rKakiKiri    * Quaternion.Euler(-12f + stroke * 22f, 0f, 0f);
+                Quaternion treadLegR = rKakiKanan   * Quaternion.Euler(-12f - stroke * 22f, 0f, 0f);
+
+                if (torso)       torso.localRotation       = Quaternion.Slerp(torso.localRotation,       rTorso, lerpT);
+                if (kepala)      kepala.localRotation      = Quaternion.Slerp(kepala.localRotation,      rKepala * Quaternion.Euler(-6f, 0f, 0f), lerpT);
+                if (lenganKiri)  lenganKiri.localRotation  = Quaternion.Slerp(lenganKiri.localRotation,  treadArmL, lerpT);
+                if (lenganKanan) lenganKanan.localRotation = Quaternion.Slerp(lenganKanan.localRotation, treadArmR, lerpT);
+                if (kakiKiri)    kakiKiri.localRotation    = Quaternion.Slerp(kakiKiri.localRotation,    treadLegL, lerpT);
+                if (kakiKanan)   kakiKanan.localRotation   = Quaternion.Slerp(kakiKanan.localRotation,   treadLegR, lerpT);
+            }
+            return;
+        }
+
+        // Kembalikan orientasi tubuh tegak mulus setelah keluar dari air
+        if (modelRoot)
+        {
+            float restoreT = Time.deltaTime * 11f;
+            float flyLean = 0f;
+            float flyHoverY = 0f;
+            if (playerCtrl != null && playerCtrl.IsFlying)
+            {
+                float hSpd = cc != null ? new Vector3(cc.velocity.x, 0f, cc.velocity.z).magnitude : 0f;
+                flyLean = Mathf.Clamp(hSpd * 1.15f, 0f, 18f);
+                flyHoverY = Mathf.Sin(Time.time * 3.2f) * 0.045f;
+            }
+            modelRoot.localRotation = Quaternion.Slerp(modelRoot.localRotation, rModelRoot * Quaternion.Euler(flyLean, 0f, 0f), restoreT);
+            modelRoot.localPosition = Vector3.Lerp(modelRoot.localPosition, pModelRoot + new Vector3(0f, flyHoverY, 0f), restoreT);
+        }
+
+        // 2. Deteksi jalan / lari (saat terbang di udara, kaki tetap tenang tertekuk ringan tanpa berlari di udara)
         bool bergerak = jalanDiTempat;
         float speedMultiplier = 1f;
 
-        if (cc != null)
+        if (playerCtrl != null && playerCtrl.IsFlying)
+        {
+            bergerak = false;
+        }
+        else if (cc != null)
         {
             Vector3 horizVel = new Vector3(cc.velocity.x, 0f, cc.velocity.z);
             float spd = horizVel.magnitude;

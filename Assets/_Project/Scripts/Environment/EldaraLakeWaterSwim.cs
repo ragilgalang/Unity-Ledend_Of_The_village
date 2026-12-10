@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using Eldara.OceanWorld;
 
 namespace Eldara
@@ -13,10 +14,33 @@ namespace Eldara
     [RequireComponent(typeof(CharacterController))]
     public class EldaraLakeWaterSwim : MonoBehaviour
     {
-        public float swimUpSpeed = 4.6f;
-        public float diveSpeed = 4.0f;
-        public float sprintSwimVerticalSpeed = 5.4f;
+        public float swimUpSpeed = 5.0f;
+        public float diveSpeed = 4.4f;
+        public float sprintSwimVerticalSpeed = 5.8f;
         public float idleSinkSpeed = 0.65f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void EnsureAttachedToPlayer()
+        {
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            SceneManager.sceneLoaded += HandleSceneLoaded;
+            AttachIfNeeded(SceneManager.GetActiveScene());
+        }
+
+        private static void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            AttachIfNeeded(scene);
+        }
+
+        private static void AttachIfNeeded(Scene scene)
+        {
+            if (!Application.isPlaying || !scene.IsValid() || scene.name == "MainMenu") return;
+            var pc = FindFirstObjectByType<PlayerController>();
+            if (pc == null) return;
+            if (pc.GetComponent<OceanWorldWaterSwim>() != null) return;
+            if (pc.GetComponent<EldaraLakeWaterSwim>() == null)
+                pc.gameObject.AddComponent<EldaraLakeWaterSwim>();
+        }
 
         private CharacterController cc;
         private PlayerController playerCtrl;
@@ -56,33 +80,43 @@ namespace Eldara
         {
             if (!hasEldaraLakes || cc == null || !cc.enabled) return;
 
+            if (playerCtrl != null && playerCtrl.IsFlying)
+            {
+                playerCtrl.isSwimming = false;
+                UpdateUnderwaterCameraFog();
+                return;
+            }
+
             Vector3 pos = transform.position;
             float waterY;
             bool insideLakeXZ = TryGetLakeWaterLevel(pos.x, pos.z, out waterY);
 
-            // Berenang aktif ketika pemain masuk cukup dalam di bawah permukaan air (jembatan Y=+0.42 & dermaga Y=+0.26 tetap aman!)
-            bool inWater = insideLakeXZ && pos.y < waterY - 0.58f;
+            // Berenang aktif ketika pemain masuk setidaknya setinggi pinggang di bawah permukaan air
+            // (jembatan Y=+0.42, dermaga Y=+0.26, & pulau pasir samudra tetap aman berjalan normal!)
+            bool inWater = insideLakeXZ && pos.y < waterY - 0.50f;
             if (playerCtrl != null) playerCtrl.isSwimming = inWater;
 
             UpdateUnderwaterCameraFog();
 
             if (!inWater) return;
 
-            float vy = -idleSinkSpeed;
+            // Daya apung alami ala berenang: mengapung lembut di dekat permukaan (dada terendam) kecuali pemain menyelam!
+            float targetSurfaceY = waterY - 0.88f + Mathf.Sin(Time.time * 2.1f) * 0.08f;
+            float vy = Mathf.Clamp((targetSurfaceY - pos.y) * 2.2f, -idleSinkSpeed, 2.4f);
 
             bool sprintSwim = playerCtrl != null && playerCtrl.IsSprinting;
             if (sprintSwim && Camera.main != null)
             {
                 float pitchY = Camera.main.transform.forward.y;
                 vy = pitchY * sprintSwimVerticalSpeed;
-                if (pos.y >= waterY - 0.62f && vy > 0f)
+                if (pos.y >= waterY - 0.60f && vy > 0f)
                     vy = 0f;
             }
 
             if (EldaraInputBindings.IsPressed(ControlAction.Jump))
             {
-                // Izinkan naik keluar jika sudah di tepi pantai dangkal; di tengah danau tahan mulus di permukaan
-                vy = (pos.y < waterY - 0.62f) ? swimUpSpeed : 1.2f;
+                // Izinkan naik keluar jika sudah di tepi pantai dangkal; di tengah laut tahan mulus di permukaan
+                vy = (pos.y < waterY - 0.56f) ? swimUpSpeed : 1.6f;
             }
             else if (EldaraInputBindings.IsPressed(ControlAction.Sneak))
             {
@@ -139,7 +173,7 @@ namespace Eldara
                 return true;
             }
 
-            // 2. Empat Danau Alami di sekitar dunia luar desa
+            // 2. Lima Danau & Oasis Alami di sekitar dunia luar desa
             Vector2 p = new Vector2(x, z);
             var lakes = SmoothMinecraftWorldGenerator.NaturalLakes;
             for (int i = 0; i < lakes.Length; i++)
@@ -148,6 +182,17 @@ namespace Eldara
                 if ((p - lakes[i].centerXZ).sqrMagnitude <= r * r)
                 {
                     waterY = lakes[i].waterY;
+                    return true;
+                }
+            }
+
+            // 3. Samudra Barat Terbuka Luas (Ocean_OpenSea_Main, muka air Y = OceanSeaLevel = -0.55m)
+            if (x < -190f && SmoothMinecraftWorldGenerator.GetOceanZWindow(z) > 0.12f)
+            {
+                float coastX = SmoothMinecraftWorldGenerator.GetOceanCoastlineX(z);
+                if (x <= coastX + 14f)
+                {
+                    waterY = SmoothMinecraftWorldGenerator.OceanSeaLevel;
                     return true;
                 }
             }

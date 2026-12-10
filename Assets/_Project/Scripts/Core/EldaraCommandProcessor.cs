@@ -28,7 +28,7 @@ public static class EldaraCommandProcessor
     {
         "/help", "/time", "/weather", "/gamemode", "/difficulty",
         "/tp", "/give", "/summon", "/clear", "/kill",
-        "/gamerule", "/heal", "/feed", "/xp", "/seed", "/locate"
+        "/gamerule", "/heal", "/feed", "/xp", "/seed", "/locate", "/story"
     };
 
     private static readonly Dictionary<string, Vector3> LandmarkCoords = new Dictionary<string, Vector3>(StringComparer.OrdinalIgnoreCase)
@@ -40,14 +40,16 @@ public static class EldaraCommandProcessor
         { "desert",     new Vector3( 360f, 0f, -260f) },
         { "gurun",      new Vector3( 360f, 0f, -260f) },
         { "oasis",      new Vector3( 560f, 0f, -490f) },
-        { "ocean",      new Vector3(-520f, 0f,   40f) },
-        { "pantai",     new Vector3(-420f, 0f,   40f) },
-        { "laut",       new Vector3(-520f, 0f,   40f) },
-        { "sea",        new Vector3(-520f, 0f,   40f) },
-        { "jungle",     new Vector3( 335f, 0f,  335f) },
-        { "rimba",      new Vector3( 460f, 0f,  460f) },
+        { "ocean",      new Vector3(-214f, 0f,   18f) },
+        { "pantai",     new Vector3(-214f, 0f,   18f) },
+        { "laut",       new Vector3(-214f, 0f,   18f) },
+        { "sea",        new Vector3(-214f, 0f,   18f) },
+        { "jungle",     new Vector3( 350f, 0f,  282f) },
+        { "rimba",      new Vector3( 350f, 0f,  282f) },
         { "cherry",     new Vector3(-350f, 0f,  440f) },
-        { "sakura",     new Vector3(-350f, 0f,  440f) }
+        { "sakura",     new Vector3(-350f, 0f,  440f) },
+        { "goblin",     new Vector3(-360f, 0f, -605f) },
+        { "rawagoblin", new Vector3(-360f, 0f, -605f) }
     };
 
     private static readonly string[] GameRuleNames =
@@ -113,6 +115,7 @@ public static class EldaraCommandProcessor
             "/experience" => HandleXp(parts),
             "/seed"       => HandleSeed(),
             "/locate"     => HandleLocate(parts),
+            "/story"      => HandleStory(parts),
             _             => new CommandResult
             {
                 success = false,
@@ -153,11 +156,15 @@ public static class EldaraCommandProcessor
         string[] pool = null;
         if (cmd == "/time")
         {
-            if (argIdx == 1) pool = new[] { "set", "add", "query" };
+            if (argIdx == 1) pool = new[] { "set", "setday", "add", "query" };
             else if (argIdx == 2 && tokens[1].Equals("set", StringComparison.OrdinalIgnoreCase))
                 pool = new[] { "day", "noon", "sunset", "night", "midnight", "sunrise" };
             else if (argIdx == 2 && tokens[1].Equals("query", StringComparison.OrdinalIgnoreCase))
                 pool = new[] { "daytime", "day" };
+        }
+        else if (cmd == "/story" && argIdx == 1)
+        {
+            pool = new[] { "day5", "day8", "penjaga", "serbu", "reset" };
         }
         else if (cmd == "/weather" && argIdx == 1)
         {
@@ -173,11 +180,11 @@ public static class EldaraCommandProcessor
         }
         else if (cmd == "/summon" && argIdx == 1)
         {
-            pool = new[] { "cow", "sheep", "pig", "chicken", "sapi", "domba", "babi", "ayam" };
+            pool = new[] { "cow", "sheep", "pig", "chicken", "camel", "goblin", "raja_goblin", "sapi", "domba", "babi", "ayam", "unta" };
         }
         else if (cmd == "/kill" && argIdx == 1)
         {
-            pool = new[] { "@s", "@e", "@e[type=cow]", "@e[type=sheep]", "@e[type=pig]", "@e[type=chicken]", "@e[type=goblin]" };
+            pool = new[] { "@s", "@e", "@e[type=cow]", "@e[type=sheep]", "@e[type=pig]", "@e[type=chicken]", "@e[type=camel]", "@e[type=goblin]" };
         }
         else if (cmd == "/gamerule")
         {
@@ -187,7 +194,7 @@ public static class EldaraCommandProcessor
         else if (cmd == "/tp" || cmd == "/teleport" || cmd == "/locate")
         {
             if (argIdx == 1 || (argIdx == 2 && IsSelfSelector(tokens[1])))
-                pool = new[] { "desa", "palegarden", "desert", "oasis", "ocean", "jungle", "cherry", "~ ~ ~" };
+                pool = new[] { "desa", "palegarden", "desert", "oasis", "ocean", "jungle", "cherry", "goblin", "~ ~ ~" };
         }
         else if (cmd == "/give")
         {
@@ -267,6 +274,7 @@ public static class EldaraCommandProcessor
             sb.AppendLine("<color=#D8EEFF>/heal [jumlah]</color> & <color=#D8EEFF>/feed [jumlah]</color> — Pulihkan darah & rasa lapar");
             sb.AppendLine("<color=#D8EEFF>/xp add <jumlah></color> — Tambah pengalaman (XP) pemain");
             sb.AppendLine("<color=#D8EEFF>/locate <desa|palegarden|desert|ocean|jungle|cherry></color> — Cari koordinat biome");
+            sb.AppendLine("<color=#D8EEFF>/story <day5|day8|reset></color> — Putar adegan Penjaga Terluka (Hari 5) / Serangan Goblin (Hari 8)");
             sb.Append("<color=#D8EEFF>/seed</color> — Lihat seed dunia saat ini");
         }
 
@@ -302,6 +310,14 @@ public static class EldaraCommandProcessor
         {
             EldaraWorldStore.ActiveWorld.daylightCycleMode = 0;
             EldaraWorldStore.SaveToDisk();
+        }
+
+        if (sub == "setday")
+        {
+            if (!int.TryParse(parts[2], out int targetDay) || targetDay < 1)
+                return Fail("Masukkan nomor hari yang valid (contoh: /time setday 5 atau /time setday 8).");
+            dnc.SetTime(8.0f, targetDay);
+            return Ok($"Hari dunia diubah ke Hari ke-{dnc.DayCount} (08:00).");
         }
 
         if (sub == "set")
@@ -398,7 +414,7 @@ public static class EldaraCommandProcessor
             if (h != null) h.SetCurrent(h.max);
             var hu = PlayerHunger.EnsureOnPlayer();
             if (hu != null) hu.ResetToFull();
-            return Ok("Mode permainan diubah ke Kreatif (Creative — kebal serangan & tidak lapar).");
+            return Ok("Mode permainan diubah ke Kreatif (Creative — kebal serangan, tanpa HP/lapar, tekan 2x Spasi untuk Terbang).");
         }
 
         return Fail($"Mode tidak dikenal: '{mode}'. Gunakan survival (0) atau creative (1).");
@@ -425,6 +441,9 @@ public static class EldaraCommandProcessor
 
         world.difficulty = next;
         EldaraWorldStore.SaveWorld(world);
+        EldaraPeacefulSupervisor.RefreshNow();
+        if (next == 0)
+            return Ok("Tingkat kesulitan dunia diubah menjadi Damai (Peaceful — semua mob jahat dihilangkan, hanya mob jinak yang tersisa).");
         return Ok($"Tingkat kesulitan dunia diubah menjadi {world.GetDifficultyText()}.");
     }
 
@@ -548,6 +567,27 @@ public static class EldaraCommandProcessor
         if (rawType.StartsWith("minecraft:")) rawType = rawType.Substring("minecraft:".Length);
         if (rawType.StartsWith("eldara:"))    rawType = rawType.Substring("eldara:".Length);
 
+        if (rawType == "goblin" || rawType == "goblin_warrior" || rawType == "goblin_scout" || rawType == "goblin_shaman" || rawType == "raja_goblin" || rawType == "goblin_king")
+        {
+            if (EldaraWorldStore.IsPeacefulMode)
+                return Fail("Tidak dapat memunculkan mob jahat saat tingkat kesulitan Damai (Peaceful). Ubah dulu lewat /difficulty normal.");
+
+            var p = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
+            Vector3 bp = p != null ? p.transform.position + p.transform.forward * 5.0f : Vector3.zero;
+            bp.y = SampleSafeGroundY(bp.x, bp.z, bp.y);
+            GoblinRole role = rawType.Contains("raja") || rawType.Contains("king") ? GoblinRole.King
+                            : (rawType.Contains("shaman") ? GoblinRole.Shaman
+                            : (rawType.Contains("scout") ? GoblinRole.Scout : GoblinRole.Warrior));
+            int qty = (parts.Length >= 3 && int.TryParse(parts[2], out int gq)) ? Mathf.Clamp(gq, 1, 8) : 1;
+            for (int i = 0; i < qty; i++)
+            {
+                Vector3 sp = bp + (qty == 1 ? Vector3.zero : new Vector3(UnityEngine.Random.Range(-2.5f, 2.5f), 0f, UnityEngine.Random.Range(-2.5f, 2.5f)));
+                sp.y = SampleSafeGroundY(sp.x, sp.z, sp.y);
+                GoblinWildAI.SpawnSingle(role, i, sp, UnityEngine.Random.Range(0f, 360f), null);
+            }
+            return Ok($"Memunculkan {qty}x {role} Goblin di ({bp.x:F1}, {bp.y:F1}, {bp.z:F1}).");
+        }
+
         LivestockSpecies species;
         string indoLabel;
         switch (rawType)
@@ -556,8 +596,9 @@ public static class EldaraCommandProcessor
             case "sheep":   case "domba": species = LivestockSpecies.Sheep;   indoLabel = "Domba"; break;
             case "pig":     case "babi":  species = LivestockSpecies.Pig;     indoLabel = "Babi"; break;
             case "chicken": case "ayam":  species = LivestockSpecies.Chicken; indoLabel = "Ayam"; break;
+            case "camel":   case "unta":  species = LivestockSpecies.Camel;   indoLabel = "Unta Gurun"; break;
             default:
-                return Fail($"Entitas '{rawType}' tidak didukung. Gunakan: cow/sapi, sheep/domba, pig/babi, atau chicken/ayam.");
+                return Fail($"Entitas '{rawType}' tidak didukung. Gunakan: cow/sapi, sheep/domba, pig/babi, chicken/ayam, atau camel/unta.");
         }
 
         var player = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
@@ -656,10 +697,10 @@ public static class EldaraCommandProcessor
 
             int killed = 0;
 
-            // 1. Ternak (Sapi, Domba, Babi, Ayam)
+            // 1. Ternak (Sapi, Domba, Babi, Ayam, Unta)
             if (string.IsNullOrEmpty(typeFilter) || typeFilter == "cow" || typeFilter == "sapi" ||
                 typeFilter == "sheep" || typeFilter == "domba" || typeFilter == "pig" || typeFilter == "babi" ||
-                typeFilter == "chicken" || typeFilter == "ayam" || typeFilter == "livestock")
+                typeFilter == "chicken" || typeFilter == "ayam" || typeFilter == "camel" || typeFilter == "unta" || typeFilter == "livestock")
             {
                 var animals = UnityEngine.Object.FindObjectsByType<EldaraLivestockAI>(FindObjectsSortMode.None);
                 for (int i = 0; i < animals.Length; i++)
@@ -684,6 +725,11 @@ public static class EldaraCommandProcessor
                     if (gh != null) gh.Damage(9999f);
                     else UnityEngine.Object.Destroy(g.gameObject);
                     killed++;
+                }
+                var wildGoblins = UnityEngine.Object.FindObjectsByType<GoblinWildAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < wildGoblins.Length; i++)
+                {
+                    if (wildGoblins[i] != null) { wildGoblins[i].TakeDamage(9999f); killed++; }
                 }
             }
 
@@ -854,6 +900,38 @@ public static class EldaraCommandProcessor
         return Ok($"Lokasi '{key}' berada di ({target.x:F0}, {ty:F0}, {target.z:F0}) — berjarak ~{dist:F0}m dari posisimu.");
     }
 
+    private static CommandResult HandleStory(string[] parts)
+    {
+        var raidDir = EldaraGoblinRaidDirector.EnsureExists();
+        if (raidDir == null)
+            return Fail("Pengarah cerita (EldaraGoblinRaidDirector) tidak tersedia di scene ini.");
+
+        string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "";
+        switch (sub)
+        {
+            case "day5":
+            case "day6":
+            case "penjaga":
+            case "guard":
+                raidDir.TriggerDay5GuardSceneImmediate();
+                return Ok("Memulai adegan Hari ke-5: Penjaga Desa (Praka Raka) kembali terluka & melapor!");
+
+            case "day8":
+            case "serbu":
+            case "raid":
+            case "invasion":
+                raidDir.TriggerDay8InvasionImmediate();
+                return Ok("Memulai adegan Hari ke-8: Penyerangan besar pasukan Goblin ke Desa Eldara (3 Gelombang)!");
+
+            case "reset":
+                raidDir.ResetStoryEvents();
+                return Ok("Status adegan cerita Hari ke-5/6 & Hari ke-8 telah di-reset.");
+
+            default:
+                return Fail("Penggunaan: /story <day5|day8|reset>");
+        }
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     //  HELPER UTILITAS
     // ═══════════════════════════════════════════════════════════════════════
@@ -873,6 +951,7 @@ public static class EldaraCommandProcessor
             LivestockSpecies.Sheep   => filter == "sheep" || filter == "domba",
             LivestockSpecies.Pig     => filter == "pig" || filter == "babi",
             LivestockSpecies.Chicken => filter == "chicken" || filter == "ayam",
+            LivestockSpecies.Camel   => filter == "camel" || filter == "unta",
             _ => false
         };
     }

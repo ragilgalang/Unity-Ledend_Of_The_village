@@ -95,6 +95,10 @@ public partial class EldaraLivestockAI : Interactable, IDamageable
                 displayName = string.IsNullOrEmpty(customName) ? "Ayam" : customName;
                 maxHealth = 16f; walkSpeed = 1.05f; fleeSpeed = 3.15f; turnSpeedDeg = 230f; wanderRadius = 9f;
                 break;
+            case LivestockSpecies.Camel:
+                displayName = string.IsNullOrEmpty(customName) ? "Unta Gurun" : customName;
+                maxHealth = 52f; walkSpeed = 1.48f; fleeSpeed = 3.65f; turnSpeedDeg = 128f; wanderRadius = 16f;
+                break;
         }
         currentHealth = maxHealth;
         RefreshPrompt();

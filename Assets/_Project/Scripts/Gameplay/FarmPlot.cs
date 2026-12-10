@@ -69,12 +69,12 @@ public class FarmPlot : Interactable
         col.center = new Vector3(0f, 0.16f, 0f);
         col.size   = new Vector3(1.34f, 0.36f, 1.34f);
 
-        // Dasar gundukan tanah gembur
+        // Dasar gundukan tanah gembur (cukup tebal agar selalu tampil tegas di atas petak lumut Rimba)
         var baseBed = GameObject.CreatePrimitive(PrimitiveType.Cube);
         baseBed.name = "SoilBed";
         baseBed.transform.SetParent(transform, false);
-        baseBed.transform.localPosition = new Vector3(0f, 0.03f, 0f);
-        baseBed.transform.localScale    = new Vector3(1.30f, 0.07f, 1.30f);
+        baseBed.transform.localPosition = new Vector3(0f, 0.045f, 0f);
+        baseBed.transform.localScale    = new Vector3(1.30f, 0.09f, 1.30f);
         Destroy(baseBed.GetComponent<Collider>());
         var baseRend = baseBed.GetComponent<Renderer>();
         baseRend.sharedMaterial = drySoilMat;

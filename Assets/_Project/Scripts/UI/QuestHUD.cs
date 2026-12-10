@@ -6,14 +6,12 @@ public class QuestHUD : MonoBehaviour
 {
     [SerializeField] TMP_Text text;
 
+    RectTransform cachedRt;
+
     void Start()
     {
-        // Pastikan teks Quest di pojok kanan atas berada tepat di bawah bar kelaparan (Hunger)
-        var rt = GetComponent<RectTransform>();
-        if (rt != null && rt.anchorMin.x > 0.8f && rt.anchorMax.y > 0.8f && rt.anchoredPosition.y > -72f)
-        {
-            rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, -74f);
-        }
+        cachedRt = GetComponent<RectTransform>();
+        UpdateVerticalOffset();
 
         if (QuestManager.Instance)
         {
@@ -21,6 +19,22 @@ public class QuestHUD : MonoBehaviour
             QuestManager.Instance.OnQuestCompleted += _ => Refresh();
         }
         Refresh();
+    }
+
+    void Update()
+    {
+        UpdateVerticalOffset();
+    }
+
+    void UpdateVerticalOffset()
+    {
+        if (cachedRt != null && cachedRt.anchorMin.x > 0.8f && cachedRt.anchorMax.y > 0.8f)
+        {
+            // Geser teks Quest rapi di bawah Minimap saat Minimap aktif, atau di bawah Hunger saat Minimap dimatikan
+            float targetY = EldaraWorldMapUI.IsMinimapVisible ? -324f : -74f;
+            if (Mathf.Abs(cachedRt.anchoredPosition.y - targetY) > 0.5f)
+                cachedRt.anchoredPosition = new Vector2(cachedRt.anchoredPosition.x, targetY);
+        }
     }
 
     void OnDestroy()

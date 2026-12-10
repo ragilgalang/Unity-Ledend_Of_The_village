@@ -66,10 +66,16 @@ public static class EldaraLivestockSpawner
         new HerdSpec { areaName = "Jungle_Babi",             species = LivestockSpecies.Pig,     center = new Vector3( 365f, 0f,  325f), spreadRadius = 12f, count = 3, variants = new[] { 0, 2, 1 } },
         new HerdSpec { areaName = "Jungle_Sapi",             species = LivestockSpecies.Cow,     center = new Vector3( 520f, 0f,  460f), spreadRadius = 12f, count = 3, variants = new[] { 1, 0, 2 } },
 
-        // C. Desert & Oasis (Timur & Tenggara)
-        new HerdSpec { areaName = "Desert_Sapi",             species = LivestockSpecies.Cow,     center = new Vector3( 210f, 0f, -150f), spreadRadius = 12f, count = 3, variants = new[] { 2, 1, 0 } },
-        new HerdSpec { areaName = "Desert_Domba",            species = LivestockSpecies.Sheep,   center = new Vector3( 390f, 0f, -240f), spreadRadius = 12f, count = 3, variants = new[] { 2, 0, 1 } },
-        new HerdSpec { areaName = "DesertOasis_Ayam",        species = LivestockSpecies.Chicken, center = new Vector3( 620f, 0f, -540f), spreadRadius = 11f, count = 4, variants = new[] { 1, 2, 0, 1 } },
+        // C. Desert & Oasis (Timur, Tenggara & Tengah Selatan — Padang Pasir Luas + Kawanan Unta!)
+        new HerdSpec { areaName = "Desert_Unta_Gerbang",      species = LivestockSpecies.Camel,   center = new Vector3( 160f, 0f, -155f), spreadRadius = 14f, count = 4, variants = new[] { 0, 1, 2, 0 } },
+        new HerdSpec { areaName = "Desert_Unta_OasisUtama",   species = LivestockSpecies.Camel,   center = new Vector3( 265f, 0f, -225f), spreadRadius = 15f, count = 4, variants = new[] { 0, 2, 1, 0 } },
+        new HerdSpec { areaName = "Desert_Unta_OasisBarat",   species = LivestockSpecies.Camel,   center = new Vector3( 175f, 0f, -385f), spreadRadius = 15f, count = 4, variants = new[] { 1, 0, 2, 1 } },
+        new HerdSpec { areaName = "Desert_Unta_Tengah",       species = LivestockSpecies.Camel,   center = new Vector3( 365f, 0f, -275f), spreadRadius = 16f, count = 4, variants = new[] { 0, 1, 2, 1 } },
+        new HerdSpec { areaName = "Desert_Unta_OasisTimur",   species = LivestockSpecies.Camel,   center = new Vector3( 585f, 0f, -245f), spreadRadius = 15f, count = 4, variants = new[] { 2, 0, 1, 0 } },
+        new HerdSpec { areaName = "Desert_Unta_OasisDalam",   species = LivestockSpecies.Camel,   center = new Vector3( 515f, 0f, -495f), spreadRadius = 16f, count = 4, variants = new[] { 0, 1, 2, 2 } },
+        new HerdSpec { areaName = "Desert_Unta_OasisSelatan", species = LivestockSpecies.Camel,   center = new Vector3( 355f, 0f, -630f), spreadRadius = 15f, count = 4, variants = new[] { 1, 2, 0, 1 } },
+        new HerdSpec { areaName = "Desert_Domba",             species = LivestockSpecies.Sheep,   center = new Vector3( 410f, 0f, -360f), spreadRadius = 12f, count = 3, variants = new[] { 2, 0, 1 } },
+        new HerdSpec { areaName = "DesertOasis_Ayam",         species = LivestockSpecies.Chicken, center = new Vector3( 620f, 0f, -540f), spreadRadius = 11f, count = 4, variants = new[] { 1, 2, 0, 1 } },
 
         // D. Pale Garden (Barat Daya & Selatan)
         new HerdSpec { areaName = "PaleGarden_Babi",         species = LivestockSpecies.Pig,     center = new Vector3(-220f, 0f, -280f), spreadRadius = 11f, count = 3, variants = new[] { 1, 2, 0 } },
@@ -103,9 +109,10 @@ public static class EldaraLivestockSpawner
         if (SceneManager.GetActiveScene().name != "SampleScene")
             return true;
 
-        // 1. Kecualikan Lautan (Ocean) agar hewan ternak darat hanya di daratan
+        // 1. Kecualikan Lautan (Ocean) & Rawa Goblin agar hewan ternak pasif tidak masuk wilayah monster/air
         var biome = Eldara.SmoothMinecraftWorldGenerator.ClassifyBiome(x, z);
-        if (biome == Eldara.SmoothMinecraftWorldGenerator.BiomeKind.Ocean)
+        if (biome == Eldara.SmoothMinecraftWorldGenerator.BiomeKind.Ocean ||
+            biome == Eldara.SmoothMinecraftWorldGenerator.BiomeKind.GoblinBiome)
             return false;
 
         // 2. Kecualikan Lautan / Kolam Kuil Laut Barat (-380, 0), Danau Desa, 4 Danau Alami, & Sungai
@@ -144,7 +151,7 @@ public static class EldaraLivestockSpawner
             case Eldara.SmoothMinecraftWorldGenerator.BiomeKind.PaleGarden:
                 return r < 0.34 ? LivestockSpecies.Pig : (r < 0.64 ? LivestockSpecies.Chicken : (r < 0.84 ? LivestockSpecies.Cow : LivestockSpecies.Sheep));
             case Eldara.SmoothMinecraftWorldGenerator.BiomeKind.Desert:
-                return r < 0.38 ? LivestockSpecies.Cow : (r < 0.68 ? LivestockSpecies.Sheep : (r < 0.88 ? LivestockSpecies.Chicken : LivestockSpecies.Pig));
+                return r < 0.72 ? LivestockSpecies.Camel : (r < 0.88 ? LivestockSpecies.Sheep : LivestockSpecies.Chicken);
             default:
                 return r < 0.27 ? LivestockSpecies.Cow : (r < 0.54 ? LivestockSpecies.Sheep : (r < 0.78 ? LivestockSpecies.Pig : LivestockSpecies.Chicken));
         }
@@ -209,11 +216,22 @@ public static class EldaraLivestockSpawner
 
         if (Application.isPlaying)
         {
+            int camelCount = 0;
+            if (existing != null)
+            {
+                for (int i = 0; i < existing.Length; i++)
+                    if (existing[i] != null && existing[i].species == LivestockSpecies.Camel) camelCount++;
+            }
+
             if (validCount == 0 || outerBiomeCount < 25)
             {
                 GameObject root = GameObject.Find(RootObjectName) ?? new GameObject(RootObjectName);
                 var runner = root.GetComponent<AsyncLivestockSpawnRunner>() ?? root.AddComponent<AsyncLivestockSpawnRunner>();
                 runner.BeginSpawn(spawnVillage: validCount == 0, existingOccupied: occupiedSpots);
+            }
+            else if (camelCount < 8 && scene.name == "SampleScene")
+            {
+                EnsureDesertCamelsInScene(occupiedSpots);
             }
             EnsureWorldDirector();
             return;
@@ -364,6 +382,29 @@ public static class EldaraLivestockSpawner
             root.AddComponent<EldaraLivestockWorldDirector>();
     }
 
+    public static int EnsureDesertCamelsInScene(List<Vector3> occupiedSpots = null)
+    {
+        GameObject root = GameObject.Find(RootObjectName) ?? new GameObject(RootObjectName);
+        Transform outerRoot = root.transform.Find(OuterBiomesGroupName);
+        if (outerRoot == null)
+        {
+            var go = new GameObject(OuterBiomesGroupName);
+            go.transform.SetParent(root.transform, false);
+            outerRoot = go.transform;
+        }
+
+        var occ = occupiedSpots ?? new List<Vector3>();
+        int spawned = 0;
+        for (int i = 0; i < OuterBiomeCuratedHerds.Length; i++)
+        {
+            var h = OuterBiomeCuratedHerds[i];
+            if (h.species != LivestockSpecies.Camel) continue;
+            if (outerRoot.Find(h.areaName) != null) continue;
+            spawned += SpawnSingleHerdSpec(h, outerRoot, occ, 6200 + i * 97);
+        }
+        return spawned;
+    }
+
     public static int SpawnAllHerds(bool destroyExisting)
     {
         GameObject root = GameObject.Find(RootObjectName);
@@ -509,6 +550,7 @@ public static class EldaraLivestockSpawner
             LivestockSpecies.Sheep   => "Domba",
             LivestockSpecies.Pig     => "Babi",
             LivestockSpecies.Chicken => "Ayam",
+            LivestockSpecies.Camel   => "Unta",
             _                        => "Ternak"
         };
 
@@ -526,8 +568,8 @@ public static class EldaraLivestockSpawner
         Vector3 center, float spread, LivestockSpecies species,
         List<Vector3> occupied, System.Random rng, out Vector3 validPos)
     {
-        float minSeparation = species == LivestockSpecies.Cow ? 2.8f : (species == LivestockSpecies.Chicken ? 1.5f : 2.2f);
-        float checkRadius = species == LivestockSpecies.Cow ? 0.90f : (species == LivestockSpecies.Chicken ? 0.45f : 0.72f);
+        float minSeparation = species == LivestockSpecies.Camel ? 3.4f : (species == LivestockSpecies.Cow ? 2.8f : (species == LivestockSpecies.Chicken ? 1.5f : 2.2f));
+        float checkRadius = species == LivestockSpecies.Camel ? 1.05f : (species == LivestockSpecies.Cow ? 0.90f : (species == LivestockSpecies.Chicken ? 0.45f : 0.72f));
 
         for (int attempt = 0; attempt < 24; attempt++)
         {

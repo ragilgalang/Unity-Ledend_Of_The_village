@@ -16,7 +16,7 @@ public class HarvestableWorldSystem : MonoBehaviour
 {
     public static HarvestableWorldSystem Instance { get; private set; }
 
-    public enum HarvestKind { None, Tree, Rock, Bush, MatureCrop }
+    public enum HarvestKind { None, Tree, Rock, Bush, MatureCrop, CocoaPod, Sapling, Watermelon }
 
     public bool HasTarget { get; private set; }
     public bool IsActivelyHarvesting { get; private set; }
@@ -25,7 +25,8 @@ public class HarvestableWorldSystem : MonoBehaviour
     public string CurrentActionHint { get; private set; }
     public float Progress01 { get; private set; }
 
-    private const float HarvestReach = 5.0f;
+    private const float HarvestReach     = 5.2f;
+    private const float TreeHarvestReach = 6.2f;
 
     private PlayerController player;
     private Transform activeTarget;
@@ -101,7 +102,8 @@ public class HarvestableWorldSystem : MonoBehaviour
             (DialogueManager.Instance != null && DialogueManager.Instance.IsActive) ||
             (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) ||
             (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
-            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen))
+            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen) ||
+            EldaraWorldMapUI.IsFullMapOpen)
         {
             ResetHarvestProgress();
             return;
@@ -175,7 +177,7 @@ public class HarvestableWorldSystem : MonoBehaviour
             }
         }
 
-        float duration = GetHarvestDuration(foundKind, heldId);
+        float duration = GetHarvestDuration(foundTarget, foundKind, heldId);
         harvestProgress += Time.deltaTime / Mathf.Max(0.12f, duration);
         Progress01 = Mathf.Clamp01(harvestProgress);
 
@@ -218,12 +220,46 @@ public class HarvestableWorldSystem : MonoBehaviour
             if (h.collider.GetComponentInParent<IDamageable>() != null) return false;
 
             float distFromPlayer = Vector3.Distance(playerChest, h.point);
-            if (distFromPlayer > HarvestReach) continue;
+            if (distFromPlayer > TreeHarvestReach) continue;
+
+            // Cek Buah Kakao Rimba (Biji Coklat) yang menempel di batang Pohon Rimba
+            var cocoa = h.collider.GetComponentInParent<JungleCocoaPod>();
+            if (cocoa != null)
+            {
+                if (distFromPlayer > HarvestReach) continue;
+                target = cocoa.transform;
+                kind = HarvestKind.CocoaPod;
+                hitPoint = h.point;
+                return true;
+            }
+
+            // Cek Bibit Pohon (PlantedSapling) agar bisa dicabut & diambil kembali dengan Klik Kiri
+            var plantedSapling = h.collider.GetComponentInParent<PlantedSapling>();
+            if (plantedSapling != null)
+            {
+                if (distFromPlayer > HarvestReach) continue;
+                target = plantedSapling.transform;
+                kind = HarvestKind.Sapling;
+                hitPoint = h.point;
+                return true;
+            }
+
+            // Cek Tumbuhan Semangka (JungleWatermelonPlant)
+            var melonPlant = h.collider.GetComponentInParent<JungleWatermelonPlant>();
+            if (melonPlant != null)
+            {
+                if (distFromPlayer > HarvestReach) continue;
+                target = melonPlant.transform;
+                kind = HarvestKind.Watermelon;
+                hitPoint = h.point;
+                return true;
+            }
 
             // Cek FarmPlot matang
             var plot = h.collider.GetComponentInParent<FarmPlot>();
             if (plot != null)
             {
+                if (distFromPlayer > HarvestReach) continue;
                 if (plot.IsMature)
                 {
                     target = plot.transform;
@@ -237,6 +273,7 @@ public class HarvestableWorldSystem : MonoBehaviour
 
             if (ClassifyCollider(h.collider, out Transform rootTarget, out HarvestKind k))
             {
+                if (k != HarvestKind.Tree && distFromPlayer > HarvestReach) continue;
                 if (harvestedTargets.Contains(rootTarget)) continue;
                 target = rootTarget;
                 kind = k;
@@ -314,7 +351,9 @@ public class HarvestableWorldSystem : MonoBehaviour
             }
 
             if (n.Contains("realistic_oak") || n.Contains("realistic_pine") || n.Contains("realistic_birch") ||
-                n.Contains("realistic_autumn") || n.EndsWith("_tree") || n.Contains("pohon") ||
+                n.Contains("realistic_autumn") || n.Contains("gianttree") || n.Contains("midtree") ||
+                n.Contains("junglebiome_giant") || n.Contains("junglebiome_mid") || n.Contains("bamboo") ||
+                n.EndsWith("_tree") || n.Contains("pohon") ||
                 (n.Contains("tree") && !n.Contains("treehouse")))
             {
                 targetRoot = cur;
@@ -363,14 +402,25 @@ public class HarvestableWorldSystem : MonoBehaviour
         }
     }
 
-    private static float GetHarvestDuration(HarvestKind kind, string heldId)
+    private static float GetHarvestDuration(Transform target, HarvestKind kind, string heldId)
     {
         switch (kind)
         {
             case HarvestKind.Tree:
+                if (target != null && target.name.ToLowerInvariant().Contains("bamboo"))
+                    return 0.45f;
                 return EldaraMinecraftCatalog.IsAxe(heldId)
                     ? EldaraMinecraftCatalog.GetAxeChopDuration(heldId)
                     : 3.0f;
+
+            case HarvestKind.CocoaPod:
+                return 0.14f;
+
+            case HarvestKind.Sapling:
+                return 0.22f;
+
+            case HarvestKind.Watermelon:
+                return 0.22f;
 
             case HarvestKind.Rock:
                 return EldaraMinecraftCatalog.IsPickaxe(heldId)
@@ -394,16 +444,44 @@ public class HarvestableWorldSystem : MonoBehaviour
         switch (kind)
         {
             case HarvestKind.Tree:
-                if (n.Contains("pine"))  return "Pohon Pinus Rimba";
-                if (n.Contains("birch")) return "Pohon Birch Putih";
-                if (n.Contains("autumn")) return "Pohon Oak Gugur";
+                if (n.Contains("bamboo"))   return "Rumpun Bambu Rimba";
+                if (n.Contains("gianttree") || n.Contains("ancientgiant")) return "Pohon Rimba Raksasa";
+                if (n.Contains("midtree") || n.Contains("jungle")) return "Pohon Rimba";
+                if (n.Contains("goblin_swamp")) return "Pohon Rawa Purba";
+                if (n.Contains("datepalm")) return "Pohon Kurma Gurun";
+                if (n.Contains("palm"))     return "Pohon Kelapa Pantai";
+                if (n.Contains("cherry"))   return "Pohon Sakura";
+                if (n.Contains("pale"))     return "Pohon Pale Oak";
+                if (n.Contains("pine"))     return "Pohon Pinus Rimba";
+                if (n.Contains("birch"))    return "Pohon Birch Putih";
+                if (n.Contains("autumn"))   return "Pohon Oak Gugur";
                 return "Pohon Oak Eldara";
 
+            case HarvestKind.CocoaPod:
+            {
+                var pod = target != null ? target.GetComponent<JungleCocoaPod>() : null;
+                return pod != null ? pod.GetStatusTitle() : "Buah Kakao Rimba";
+            }
+
+            case HarvestKind.Sapling:
+            {
+                var sap = target != null ? target.GetComponent<PlantedSapling>() : null;
+                return sap != null ? sap.GetStatusSummary() : "Bibit Pohon";
+            }
+
+            case HarvestKind.Watermelon:
+            {
+                var melon = target != null ? target.GetComponent<JungleWatermelonPlant>() : null;
+                return melon != null ? melon.GetStatusTitle() : "Tumbuhan Semangka";
+            }
+
             case HarvestKind.Rock:
+                if (n.Contains("toxiccrystal")) return "Kristal Racun Goblin";
                 if (n.Contains("ore")) return "Urat Bijih Mineral";
                 return "Batu Gunung Eldara";
 
             case HarvestKind.Bush:
+                if (n.Contains("desertscrub")) return "Semak Kering Gurun";
                 return "Semak Rimba";
 
             case HarvestKind.MatureCrop:
@@ -430,6 +508,15 @@ public class HarvestableWorldSystem : MonoBehaviour
 
             case HarvestKind.Bush:
                 return "[Klik Kiri] Cari Benih Gandum & Daun Obat";
+
+            case HarvestKind.CocoaPod:
+                return "[Klik Kiri / E] Panen Biji Coklat (Kakao)";
+
+            case HarvestKind.Sapling:
+                return "[Klik Kiri] Cabut & Ambil Kembali  •  [Klik Kanan Ember Air] Siram";
+
+            case HarvestKind.Watermelon:
+                return "[Klik Kiri / E] Panen Semangka (tumbuh ulang otomatis)";
 
             case HarvestKind.MatureCrop:
                 return "[Klik Kiri / E] Panen Gandum";
@@ -470,10 +557,12 @@ public class HarvestableWorldSystem : MonoBehaviour
             EldaraGameplayFx.SpawnBurst(hitPt, new Color(0.76f, 0.78f, 0.84f), new Color(1.00f, 0.86f, 0.42f), 12, 3.6f, 0.07f, 1.4f);
             if (target != null && harvestProgress < 1f) StartCoroutine(ShakeTransformRoutine(target, 0.14f, 1.5f));
         }
-        else if (kind == HarvestKind.Bush)
+        else if (kind == HarvestKind.Bush || kind == HarvestKind.Sapling || kind == HarvestKind.Watermelon)
         {
             EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.CropHarvest, 0.55f);
             EldaraGameplayFx.SpawnBurst(hitPt, new Color(0.28f, 0.72f, 0.24f), new Color(0.65f, 0.86f, 0.30f), 12, 2.4f, 0.07f, 0.8f);
+            if ((kind == HarvestKind.Sapling || kind == HarvestKind.Watermelon) && target != null && harvestProgress < 1f)
+                StartCoroutine(ShakeTransformRoutine(target, 0.14f, 3.5f));
         }
     }
 
@@ -482,6 +571,27 @@ public class HarvestableWorldSystem : MonoBehaviour
         if (kind == HarvestKind.MatureCrop && plot != null)
         {
             plot.TryHarvest();
+            return;
+        }
+
+        if (kind == HarvestKind.CocoaPod)
+        {
+            var cocoa = target != null ? target.GetComponent<JungleCocoaPod>() : null;
+            if (cocoa != null) cocoa.TryHarvest();
+            return;
+        }
+
+        if (kind == HarvestKind.Sapling)
+        {
+            var sap = target != null ? target.GetComponent<PlantedSapling>() : null;
+            if (sap != null) sap.TryUprootAndCollect();
+            return;
+        }
+
+        if (kind == HarvestKind.Watermelon)
+        {
+            var melon = target != null ? target.GetComponent<JungleWatermelonPlant>() : null;
+            if (melon != null) melon.TryHarvestOrUproot(allowUprootPlanted: true);
             return;
         }
 
@@ -496,24 +606,43 @@ public class HarvestableWorldSystem : MonoBehaviour
             PlantedSapling.TreeSpecies species = PlantedSapling.ParseSpecies(target.name);
             string saplingId = PlantedSapling.GetSaplingItemId(species);
 
-            int woodQty    = Random.Range(3, 6);
-            int saplingQty = Random.value < 0.20f ? 2 : 1;
+            bool isBamboo = species == PlantedSapling.TreeSpecies.Bamboo;
+            bool isGiantJungle = target.name.ToLowerInvariant().Contains("giant");
+            int woodQty    = isBamboo ? Random.Range(4, 8) : (isGiantJungle ? Random.Range(6, 10) : Random.Range(3, 6));
+            int saplingQty = isBamboo ? 0 : (Random.value < 0.25f ? 2 : 1);
 
             // Khusus pohon Oak: peluang kecil (~10%) menjatuhkan 1 Apel Segar — tidak terlalu sering seperti Minecraft!
             bool isOakTree = species == PlantedSapling.TreeSpecies.Oak || species == PlantedSapling.TreeSpecies.AutumnOak;
             bool gotApple  = isOakTree && Random.value < 0.10f;
 
+            // Pohon Rimba dapat menjatuhkan Biji Coklat (+ dari Buah Kakao yang menempel di batangnya!)
+            int cocoaQty = 0;
+            if (species == PlantedSapling.TreeSpecies.Jungle)
+            {
+                var attachedPods = target.GetComponentsInChildren<JungleCocoaPod>(true);
+                for (int c = 0; c < attachedPods.Length; c++)
+                {
+                    if (attachedPods[c] != null && attachedPods[c].IsRipe) cocoaQty += Random.Range(2, 4);
+                }
+                if (cocoaQty == 0 && Random.value < 0.45f)
+                    cocoaQty = Random.Range(1, 3);
+            }
+
+            // Pohon Kurma Gurun menjatuhkan Buah Kurma (2-5 buah) + Sapling Kurma!
+            int dateQty = species == PlantedSapling.TreeSpecies.DatePalm ? Random.Range(2, 6) : 0;
+
             if (EldaraMinecraftCatalog.IsAxe(heldId) && Inventory.Instance != null)
                 Inventory.Instance.DamageDurability(heldId, 0.015f);
 
-            if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.55f);
+            if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(isBamboo ? 0.25f : 0.55f);
 
             EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.TreeFall, 0.78f);
             EldaraGameplayFx.SpawnBurst(hitPt + Vector3.up * 0.8f,
                 new Color(0.26f, 0.65f, 0.22f), new Color(0.66f, 0.44f, 0.22f), 22, 4.0f, 0.12f, 0.9f);
 
             Vector3 away = player != null ? (target.position - player.transform.position) : target.forward;
-            FallingTreeAnimator.SpawnAndPlay(target, hitPt, away, woodQty, saplingId, saplingQty, gotApple);
+            FallingTreeAnimator.SpawnAndPlay(target, hitPt, away, woodQty, saplingId, saplingQty, gotApple,
+                primaryItemId: isBamboo ? "bamboo" : "wood", extraCocoaQty: cocoaQty, extraDateQty: dateQty);
         }
         else if (kind == HarvestKind.Rock)
         {

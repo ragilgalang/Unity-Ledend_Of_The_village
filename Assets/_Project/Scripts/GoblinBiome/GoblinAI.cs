@@ -9,7 +9,7 @@ using UnityEngine.AI;
 /// Mengimplementasikan IDamageable.
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
-public class GoblinAI : MonoBehaviour, IDamageable
+public class GoblinAI : HostileMobBase, IDamageable
 {
     public enum State { Patrol, Investigate, Chase, Attack, Dead }
     public enum Role { Warrior, Scout, Thrower }
@@ -32,6 +32,8 @@ public class GoblinAI : MonoBehaviour, IDamageable
 
     [Header("Serangan")]
     public float chaseSpeed = 4.2f;
+    public float maxChaseDistance = 28f;            // berhenti mengejar jika pemain terlalu jauh
+    public float leashRadius = 35f;                 // batas maksimal jarak dari pos patroli awal
     public float attackRange = 1.8f;                // thrower: isi 12
     public float attackDamage = 8f;
     public float attackCooldown = 1.2f;
@@ -42,12 +44,22 @@ public class GoblinAI : MonoBehaviour, IDamageable
 
     public State Current { get; private set; } = State.Patrol;
 
+    public override bool IsMobDead => Current == State.Dead;
+
+    public override void OnRestoredFromPeaceful()
+    {
+        if (Current == State.Dead) return;
+        Current = State.Patrol;
+        GoToNextPatrolPoint();
+    }
+
     NavMeshAgent agent;
     Transform player;
     IDamageable playerDamage;
     int patrolIndex;
     float waitTimer, lostTimer, nextAttack;
     Vector3 lastKnown;
+    Vector3 homePosition;
 
     void Awake()
     {
@@ -67,6 +79,7 @@ public class GoblinAI : MonoBehaviour, IDamageable
 
     void Start()
     {
+        homePosition = transform.position;
         if (player == null) FindPlayerTarget();
         GoToNextPatrolPoint();
     }
@@ -80,6 +93,18 @@ public class GoblinAI : MonoBehaviour, IDamageable
             if (player == null) return;
         }
         if (agent == null || !agent.isOnNavMesh) return;
+
+        if (ShouldIgnorePlayer)
+        {
+            if (Current == State.Chase || Current == State.Attack || Current == State.Investigate)
+            {
+                Current = State.Patrol;
+                GoToNextPatrolPoint();
+            }
+            agent.speed = patrolSpeed;
+            PatrolTick();
+            return;
+        }
 
         bool sees = CanSeePlayer();
         bool hears = Vector3.Distance(transform.position, player.position) < hearingRange;
@@ -108,6 +133,14 @@ public class GoblinAI : MonoBehaviour, IDamageable
                 else lostTimer += Time.deltaTime;
 
                 float dist = Vector3.Distance(transform.position, player.position);
+                float distHome = Vector3.Distance(transform.position, homePosition);
+                if (dist > maxChaseDistance || distHome > leashRadius)
+                {
+                    Current = State.Patrol;
+                    agent.speed = patrolSpeed * 1.4f;
+                    agent.SetDestination(homePosition);
+                    break;
+                }
                 if (dist <= attackRange && sees) { Current = State.Attack; agent.ResetPath(); break; }
 
                 if (keepDistance > 0 && dist < keepDistance) FleeFromPlayer();
@@ -123,7 +156,7 @@ public class GoblinAI : MonoBehaviour, IDamageable
                 if (Time.time >= nextAttack)
                 {
                     nextAttack = Time.time + attackCooldown;
-                    playerDamage?.TakeDamage(attackDamage);
+                    if (!ShouldIgnorePlayer) playerDamage?.TakeDamage(attackDamage);
                     // Panggil animasi serang / lempar proyektil (thrower) jika ada
                 }
                 break;
@@ -133,6 +166,7 @@ public class GoblinAI : MonoBehaviour, IDamageable
     // ---------- Deteksi ----------
     bool CanSeePlayer()
     {
+        if (ShouldIgnorePlayer) return false;
         Vector3 eye = transform.position + Vector3.up * 1f;
         Vector3 target = player.position + Vector3.up * 1f;
         Vector3 dir = target - eye;
@@ -154,7 +188,7 @@ public class GoblinAI : MonoBehaviour, IDamageable
     // ---------- Dipanggil dari luar (AlarmBell, suara, dll.) ----------
     public void Alert(Vector3 position)
     {
-        if (Current == State.Dead) return;
+        if (Current == State.Dead || ShouldIgnorePlayer) return;
         lastKnown = position;
         if (Current == State.Patrol || Current == State.Investigate) Investigate(position);
     }
@@ -208,7 +242,7 @@ public class GoblinAI : MonoBehaviour, IDamageable
         if (Current == State.Dead) return;
         health -= amount;
         if (health <= 0) Die();
-        else if (Current == State.Patrol || Current == State.Investigate) OnSpotted();
+        else if (!ShouldIgnorePlayer && (Current == State.Patrol || Current == State.Investigate)) OnSpotted();
     }
 
     void Die()

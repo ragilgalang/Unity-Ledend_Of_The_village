@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.AI;
 
 [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
-public class EnemyAI : MonoBehaviour
+public class EnemyAI : HostileMobBase
 {
     [SerializeField] string enemyId = "goblin";
     [SerializeField] string[] targetTags = { "Player", "Defend" };
@@ -15,6 +15,16 @@ public class EnemyAI : MonoBehaviour
     Vector3 homePoint;
     float nextAttack, nextRetarget;
     bool retreating, dead;
+
+    public override bool IsMobDead => dead;
+
+    public override void OnRestoredFromPeaceful()
+    {
+        if (dead) return;
+        target = null;
+        if (agent != null && agent.enabled && agent.isOnNavMesh && agent.hasPath)
+            agent.ResetPath();
+    }
 
     void Awake()
     {
@@ -62,12 +72,20 @@ public class EnemyAI : MonoBehaviour
         if (anim && agent.enabled) anim.SetFloat("Speed", agent.velocity.magnitude);
         if (retreating) return;
 
+        if (target != null && !CanTarget(target))
+            target = null;
+
         if (Time.time >= nextRetarget)
         {
             nextRetarget = Time.time + 0.5f;
             target = FindTarget();
         }
-        if (!target) return;
+        if (!target)
+        {
+            if (agent != null && agent.enabled && agent.isOnNavMesh && agent.hasPath)
+                agent.ResetPath();
+            return;
+        }
 
         float dist = Vector3.Distance(transform.position, target.position);
         if (dist <= attackRange)
@@ -81,8 +99,7 @@ public class EnemyAI : MonoBehaviour
             {
                 nextAttack = Time.time + attackCooldown;
                 if (anim) anim.SetTrigger("Attack");
-                var h = target.GetComponentInParent<Health>();
-                if (h) h.Damage(attackDamage);
+                TryDealDamage(target, attackDamage);
             }
         }
         else
@@ -99,6 +116,7 @@ public class EnemyAI : MonoBehaviour
         foreach (var tag in targetTags)
             foreach (var go in GameObject.FindGameObjectsWithTag(tag))
             {
+                if (!CanTarget(go.transform)) continue;
                 float d = (go.transform.position - transform.position).sqrMagnitude;
                 if (d < bestDist) { best = go.transform; bestDist = d; }
             }

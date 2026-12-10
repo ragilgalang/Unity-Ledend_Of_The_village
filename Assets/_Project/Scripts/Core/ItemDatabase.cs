@@ -308,6 +308,89 @@ public static class ItemDatabase
 
         Register(new ItemData
         {
+            id = "sapling_jungle",
+            name = "Bibit Pohon Rimba",
+            description = "Tunas pohon raksasa hutan hujan tropis. Klik Kanan pada tanah rumput untuk menanam Pohon Rimba berakar banir.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.14f, 0.62f, 0.20f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "sapling_date_palm",
+            name = "Sapling Kurma",
+            description = "Bibit Pohon Kurma Gurun dari Oasis Eldara. Klik Kanan pada tanah subur atau tepi hijau Oasis (tidak bisa ditanam di pasir kering).",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.32f, 0.72f, 0.24f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "date_fruit",
+            name = "Buah Kurma",
+            description = "Buah kurma manis keemasan dari Pohon Kurma Oasis Gurun. Dapat dimakan langsung untuk memulihkan rasa lapar dan kesehatan.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 14f,
+            hungerAmount = 22f,
+            maxStack = 64,
+            iconColor = new Color(0.76f, 0.44f, 0.14f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "bamboo",
+            name = "Bambu Rimba",
+            description = "Batang bambu hijau segar dari Bioma Jungle. Dapat ditanam langsung di tanah atau dirakit menjadi tongkat & perancah.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.38f, 0.72f, 0.22f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "cocoa_beans",
+            name = "Biji Coklat (Kakao)",
+            description = "Biji kakao tropis yang tumbuh di batang Pohon Rimba. Klik Kanan batang Pohon Rimba untuk menanamnya, atau olah jadi kue coklat!",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.48f, 0.24f, 0.11f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "melon_slice",
+            name = "Potongan Semangka Segar",
+            description = "Irisan semangka merah manis berair dari Bioma Jungle. Memulihkan rasa lapar dan menyegarkan petualang!",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 10f,
+            hungerAmount = 20f,
+            maxStack = 64,
+            iconColor = new Color(0.94f, 0.26f, 0.30f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "melon_seeds",
+            name = "Benih Semangka",
+            description = "Biji tumbuhan semangka tropis. Klik Kanan pada tanah subur di desa atau mana saja (kecuali pasir) untuk menanamnya!",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.24f, 0.36f, 0.16f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
             id = "sapling",
             name = "Bibit Pohon (Sapling)",
             description = "Bibit pohon muda siap tanam. Klik Kanan pada tanah rumput untuk menumbuhkan pohon rimba.",
@@ -417,9 +500,37 @@ public static class ItemDatabase
 
         Register(new ItemData
         {
+            id = "raw_camel_meat",
+            name = "Daging Unta Mentah",
+            description = "Potongan daging unta gurun segar kaya protein. Panggang di Tungku [C] menjadi Daging Unta Panggang yang sangat mengenyangkan.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 8f,
+            hungerAmount = 18f,
+            maxStack = 64,
+            iconColor = new Color(0.78f, 0.22f, 0.20f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "cooked_camel_meat",
+            name = "Daging Unta Panggang",
+            description = "Daging unta gurun panggang berbumbu rempah oasis yang empuk. Memulihkan banyak energi dan kesehatan petualang.",
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            healAmount = 30f,
+            hungerAmount = 52f,
+            maxStack = 64,
+            iconColor = new Color(0.52f, 0.24f, 0.11f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
             id = "leather",
-            name = "Kulit Sapi Lembut",
-            description = "Lembaran kulit sapi berkualitas dari padang rumput Desa Eldara untuk bahan kerajinan dan pelindung.",
+            name = "Kulit Lembut",
+            description = "Lembaran kulit tebal berkualitas dari Sapi dan Unta Gurun untuk bahan zirah, pelana, dan kerajinan.",
             category = ItemCategory.Bahan,
             maxStack = 64,
             iconColor = new Color(0.68f, 0.42f, 0.22f),

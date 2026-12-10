@@ -20,7 +20,8 @@ public static class EldaraGameplayFx
         BowDraw,
         BowShoot,
         ArrowHit,
-        HitConfirm
+        HitConfirm,
+        PlayerHurt
     }
 
     private static readonly Dictionary<SfxType, AudioClip> clipCache = new Dictionary<SfxType, AudioClip>();
@@ -67,6 +68,7 @@ public static class EldaraGameplayFx
             SfxType.BowShoot    => 0.22f,
             SfxType.SwordSwing  => 0.18f,
             SfxType.CropHarvest => 0.22f,
+            SfxType.PlayerHurt  => 0.24f,
             _                   => 0.16f
         };
 
@@ -161,6 +163,13 @@ public static class EldaraGameplayFx
                 case SfxType.HitConfirm:
                     // Denting singkat konfirmasi serangan kena musuh
                     val = (Mathf.Sin(2f * Mathf.PI * 660f * t) * 0.55f + Mathf.Sin(2f * Mathf.PI * 990f * t) * 0.35f) * Mathf.Exp(-u * 14f);
+                    break;
+
+                case SfxType.PlayerHurt:
+                    // Hentakan berat + retak singkat saat Ki Wira terkena serangan musuh
+                    lp = Mathf.Lerp(lp, noise, 0.32f);
+                    float punch = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(150f, 52f, u) * t) * 0.80f;
+                    val = (punch + lp * 0.55f) * Mathf.Exp(-u * 10.5f);
                     break;
             }
 

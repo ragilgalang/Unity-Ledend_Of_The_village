@@ -125,6 +125,20 @@ public static class EldaraWorldStore
     public static bool AlwaysDayActive => ActiveWorld != null && ActiveWorld.cheatsEnabled && ActiveWorld.daylightCycleMode == 1;
     public static bool WeatherCyclePaused => ActiveWorld != null && ActiveWorld.cheatsEnabled && !ActiveWorld.weatherCycle;
 
+    /// <summary>
+    /// True jika pemain tidak boleh diserang / dikejar oleh hostile mob (Mode Kreatif atau Kesulitan Damai).
+    /// </summary>
+    public static bool ShouldIgnorePlayerHostility => IsCreativeMode || IsPeacefulMode;
+
+    /// <summary>
+    /// Mengembalikan true jika target adalah Pemain dan sedang kebal agresi mob (Kreatif / Damai).
+    /// </summary>
+    public static bool IsPlayerProtectedFromMobs(Component target)
+    {
+        if (!ShouldIgnorePlayerHostility || target == null) return false;
+        return target.GetComponentInParent<PlayerController>() != null || target.CompareTag("Player");
+    }
+
     public static string GetSaveFileName(string worldId)
     {
         if (string.IsNullOrWhiteSpace(worldId))

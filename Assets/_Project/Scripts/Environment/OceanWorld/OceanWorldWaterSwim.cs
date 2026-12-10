@@ -29,6 +29,12 @@ namespace Eldara.OceanWorld
             if (worldManager == null) worldManager = FindFirstObjectByType<WorldManager>();
             if (worldManager == null || cc == null || !cc.enabled) return;
 
+            if (playerCtrl != null && playerCtrl.IsFlying)
+            {
+                playerCtrl.isSwimming = false;
+                return;
+            }
+
             float sea = worldManager.settings.seaLevel;
             bool inWater = transform.position.y < sea - 0.50f;
             if (playerCtrl != null) playerCtrl.isSwimming = inWater;

@@ -20,13 +20,16 @@ public class FallingTreeAnimator : MonoBehaviour
         int woodQty,
         string saplingId,
         int saplingQty,
-        bool gotApple)
+        bool gotApple,
+        string primaryItemId = "wood",
+        int extraCocoaQty = 0,
+        int extraDateQty = 0)
     {
         if (sourceTree == null) return null;
 
         var host = new GameObject("Eldara_FallingTreeEffect");
         var anim = host.AddComponent<FallingTreeAnimator>();
-        anim.StartCoroutine(anim.RunSequence(sourceTree, chopHitPt, fallDirHoriz, woodQty, saplingId, saplingQty, gotApple));
+        anim.StartCoroutine(anim.RunSequence(sourceTree, chopHitPt, fallDirHoriz, woodQty, saplingId, saplingQty, gotApple, primaryItemId, extraCocoaQty, extraDateQty));
         return anim;
     }
 
@@ -49,17 +52,22 @@ public class FallingTreeAnimator : MonoBehaviour
         int woodQty,
         string saplingId,
         int saplingQty,
-        bool gotApple)
+        bool gotApple,
+        string primaryItemId,
+        int extraCocoaQty,
+        int extraDateQty)
     {
         if (sourceTree == null) { Destroy(gameObject); yield break; }
 
         EnsureHeartwoodMaterial();
 
-        // Nonaktifkan collider pada pohon asli agar tidak mendorong pemain/kamera saat tumbang
+        // Nonaktifkan collider & komponen sway angin pada pohon asli (baik TreeWindSway maupun JungleTreeSway)
         foreach (var col in sourceTree.GetComponentsInChildren<Collider>(true))
             col.enabled = false;
         var origSway = sourceTree.GetComponent<TreeWindSway>();
         if (origSway != null) origSway.enabled = false;
+        var origJungleSway = sourceTree.GetComponent<JungleTreeSway>();
+        if (origJungleSway != null) origJungleSway.enabled = false;
 
         Vector3 fallDir = awayDir;
         fallDir.y = 0f;
@@ -71,8 +79,8 @@ public class FallingTreeAnimator : MonoBehaviour
         float stumpGroundY = SampleTerrainY(sourceTree.position.x, sourceTree.position.z, chopHitPt.y);
         float cutWorldY = Mathf.Max(sourceTree.position.y + 0.18f, stumpGroundY + 0.48f);
 
-        Transform trunkTr = sourceTree.Find("Trunk");
-        Transform canopyTr = sourceTree.Find("Canopy_Foliage");
+        Transform trunkTr = sourceTree.Find("Trunk") ?? sourceTree.Find("BambooCulms");
+        Transform canopyTr = sourceTree.Find("Canopy_Foliage") ?? sourceTree.Find("Canopy") ?? sourceTree.Find("BambooLeaves") ?? sourceTree.Find("Canopy_Fronds");
         MeshFilter trunkMf = trunkTr != null ? trunkTr.GetComponent<MeshFilter>() : null;
         MeshRenderer trunkMr = trunkTr != null ? trunkTr.GetComponent<MeshRenderer>() : null;
         MeshFilter canopyMf = canopyTr != null ? canopyTr.GetComponent<MeshFilter>() : null;
@@ -174,9 +182,12 @@ public class FallingTreeAnimator : MonoBehaviour
             sourceTree.SetParent(fallingPivot, true);
         }
 
-        // 2. Hitung sudut mendarat aktual mengikuti kontur tanah sepanjang arah jatuh!
-        float approxTreeHeight = Mathf.Max(5f, sourceTree.localScale.y * 6.5f);
-        float midDist = approxTreeHeight * 0.62f;
+        // 2. Hitung tinggi aktual pohon (mendukung pohon 8m maupun Pohon Rimba 48m!) & sudut mendarat mengikuti kontur lereng
+        float meshHeight = (trunkMf != null && trunkMf.sharedMesh != null)
+            ? trunkMf.sharedMesh.bounds.size.y * Mathf.Max(0.4f, sourceTree.lossyScale.y)
+            : sourceTree.localScale.y * 6.5f;
+        float approxTreeHeight = Mathf.Clamp(meshHeight, 5f, 44f);
+        float midDist = Mathf.Min(11f, approxTreeHeight * 0.48f);
         float landY = SampleTerrainY(hingePos.x + fallDir.x * midDist, hingePos.z + fallDir.z * midDist, stumpGroundY);
         float slopeDeg = Mathf.Atan2(landY - hingePos.y, midDist) * Mathf.Rad2Deg;
         float impactAngle = Mathf.Clamp(88f - slopeDeg, 68f, 108f);
@@ -213,10 +224,12 @@ public class FallingTreeAnimator : MonoBehaviour
             yield return null;
         }
 
-        // 4. Hentaman ke tanah: partikel debu & dedaunan sepanjang batang jatuh + pantulan elastis berat!
-        Vector3 midImpactPos = hingePos + fallDir * (approxTreeHeight * 0.48f);
+        // 4. Hentaman ke tanah: jaga lokasi drop tetap dalam jangkauan magnet pemain (<= 9m dari titik tebang!)
+        float dropMidOffset = Mathf.Min(5.2f, approxTreeHeight * 0.42f);
+        float dropTipOffset = Mathf.Min(8.5f, approxTreeHeight * 0.72f);
+        Vector3 midImpactPos = hingePos + fallDir * dropMidOffset;
         midImpactPos.y = SampleTerrainY(midImpactPos.x, midImpactPos.z, landY) + 0.35f;
-        Vector3 tipImpactPos = hingePos + fallDir * (approxTreeHeight * 0.85f);
+        Vector3 tipImpactPos = hingePos + fallDir * dropTipOffset;
         tipImpactPos.y = SampleTerrainY(tipImpactPos.x, tipImpactPos.z, landY) + 0.45f;
 
         EldaraGameplayFx.SpawnBurst(midImpactPos,
@@ -224,8 +237,8 @@ public class FallingTreeAnimator : MonoBehaviour
         EldaraGameplayFx.SpawnBurst(tipImpactPos,
             new Color(0.24f, 0.62f, 0.20f), new Color(0.46f, 0.72f, 0.24f), 26, 4.0f, 0.16f, 0.7f);
 
-        // Spawn drop fisik 3D dari titik benturan pohon dengan tanah (kayu dari batang, sapling/apel dari tajuk!)
-        SpawnTreeDrops(midImpactPos, tipImpactPos, fallDir, woodQty, saplingId, saplingQty, gotApple);
+        // Spawn drop fisik 3D dari titik benturan pohon dengan tanah (kayu/bambu dari batang, sapling/apel/kakao dari tajuk!)
+        SpawnTreeDrops(midImpactPos, tipImpactPos, fallDir, woodQty, saplingId, saplingQty, gotApple, primaryItemId, extraCocoaQty, extraDateQty);
 
         // Pantulan kayu berat saat membentur tanah (~0.36 detik)
         float bounceElapsed = 0f;
@@ -280,16 +293,36 @@ public class FallingTreeAnimator : MonoBehaviour
 
     private static void SpawnTreeDrops(
         Vector3 logPos, Vector3 canopyPos, Vector3 fallDir,
-        int woodQty, string saplingId, int saplingQty, bool gotApple)
+        int woodQty, string saplingId, int saplingQty, bool gotApple,
+        string primaryItemId, int extraCocoaQty, int extraDateQty)
     {
         Vector3 sideRight = Vector3.Cross(Vector3.up, fallDir).normalized;
 
-        EldaraWorldDrop.Spawn("wood", woodQty, logPos + Vector3.up * 0.45f, sideRight - fallDir * 0.3f, 0.45f);
+        if (primaryItemId == "bamboo")
+        {
+            EldaraWorldDrop.Spawn("bamboo", woodQty, logPos + Vector3.up * 0.45f, sideRight - fallDir * 0.3f, 0.42f);
+            InventoryUI.ShowToast($"<color=#7CEB54>+{woodQty} Bambu Rimba!</color>");
+            return;
+        }
+
+        EldaraWorldDrop.Spawn(primaryItemId, woodQty, logPos + Vector3.up * 0.45f, sideRight - fallDir * 0.3f, 0.45f);
         EldaraWorldDrop.Spawn(saplingId, saplingQty, canopyPos + Vector3.up * 0.35f, -sideRight - fallDir * 0.25f, 0.58f);
 
         var sapDef = ItemDatabase.Get(saplingId);
         string sapName = sapDef != null ? sapDef.name : "Bibit Pohon";
         string summary = $"<color=#FFD76A>+{woodQty} Balok Kayu</color>  •  <color=#7CFF88>+{saplingQty} {sapName}</color>";
+
+        if (extraCocoaQty > 0)
+        {
+            EldaraWorldDrop.Spawn("cocoa_beans", extraCocoaQty, logPos + Vector3.up * 0.65f, -sideRight * 0.5f, 0.52f);
+            summary += $"  •  <color=#D98B4C>+{extraCocoaQty} Biji Coklat</color>";
+        }
+
+        if (extraDateQty > 0)
+        {
+            EldaraWorldDrop.Spawn("date_fruit", extraDateQty, canopyPos + Vector3.up * 0.50f, sideRight * 0.45f, 0.54f);
+            summary += $"  •  <color=#F5B042>+{extraDateQty} Buah Kurma</color>";
+        }
 
         if (gotApple)
         {

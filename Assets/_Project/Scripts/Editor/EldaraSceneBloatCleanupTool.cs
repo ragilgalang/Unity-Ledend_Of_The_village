@@ -73,7 +73,6 @@ namespace Eldara.EditorTools
                 {
                     var rootsToDelete = new HashSet<string>
                     {
-                        "--- JUNGLE BIOME ---",
                         "--- JUNGLE GRASS & FLOWERS ---",
                         "--- JUNGLE PORTAL (VILLAGE) ---",
                         "--- LIVESTOCK PASTURES ---",

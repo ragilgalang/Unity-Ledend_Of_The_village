@@ -1604,7 +1604,7 @@ public class EldaraWorldHubUI : MonoBehaviour
         {
             difficultyDescLabel.text = workingProfile.difficulty switch
             {
-                0 => "Tidak ada mob jahat yang menyerang. Kesehatan pulih otomatis dan kelaparan tidak berkurang.",
+                0 => "Tidak ada mob jahat yang muncul atau menyerang (tersisa mob jinak). Kesehatan pulih otomatis dan kelaparan tidak berkurang.",
                 1 => "Mob jahat muncul dengan kerusakan ringan. Bar kelaparan berkurang perlahan.",
                 2 => "Mob jahat muncul dan menimbulkan kerusakan standar. Bar Kelaparan habis dan menguras kesehatan hingga tinggal setengah hati.",
                 _ => "Mob jahat lebih berbahaya dan menimbulkan kerusakan tinggi. Kelaparan dapat menguras kesehatan hingga batas kritis."

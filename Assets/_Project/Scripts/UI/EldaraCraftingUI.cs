@@ -90,6 +90,7 @@ public class EldaraCraftingUI : MonoBehaviour
         R("planks",         4, "Olahan kayu gelondong jadi 4 papan",     CraftCategory.MaterialsFood, false, In("wood", 1)),
         R("poplar_planks",  4, "Papan kayu putih pucat (v26)",           CraftCategory.MaterialsFood, true,  In("wood", 1)),
         R("stick",          4, "Tangkai gagang alat & tombak (4 buah)",  CraftCategory.MaterialsFood, false, In("planks", 2)),
+        R("stick",          2, "Tangkai dari 2 batang Bambu Rimba",       CraftCategory.MaterialsFood, true,  In("bamboo", 2)),
         R("string_item",    4, "Pintalan serat benang dari wol",         CraftCategory.MaterialsFood, false, In("wool", 1)),
         R("paper",          3, "Lembaran kertas tulis dari serat gandum",CraftCategory.MaterialsFood, false, In("wheat", 3)),
         R("book",           1, "Buku bersampul kulit untuk rak & sihir", CraftCategory.MaterialsFood, false, In("paper", 3), In("leather", 1)),
@@ -110,7 +111,9 @@ public class EldaraCraftingUI : MonoBehaviour
         // ── MAKANAN & RAMUAN v26 ──
         R("bread",            1, "Memulihkan +35 Kenyang & +15 HP",        CraftCategory.MaterialsFood, false, In("wheat", 3)),
         R("sugar",            2, "Pemanis halus dari gandum pilihan",      CraftCategory.MaterialsFood, false, In("wheat", 2)),
-        R("cookie",           8, "Kue kering renyah (isi 8 buah)",         CraftCategory.MaterialsFood, false, In("wheat", 2), In("sugar", 1)),
+        R("cookie",           8, "Kue kering coklat renyah (Biji Coklat)",  CraftCategory.MaterialsFood, false, In("wheat", 2), In("cocoa_beans", 1)),
+        R("melon_seeds",      2, "Ekstrak 2 Benih Semangka siap tanam",     CraftCategory.MaterialsFood, false, In("melon_slice", 1)),
+        R("cookie",           8, "Kue kering manis (Gandum + Gula)",        CraftCategory.MaterialsFood, false, In("wheat", 2), In("sugar", 1)),
         R("pumpkin_pie",      1, "Pai panggang hangat apel, gula & telur", CraftCategory.MaterialsFood, false, In("apple", 2), In("sugar", 1), In("egg", 1)),
         R("cake",             1, "Kue tart pesta krim susu, telur & gula", CraftCategory.MaterialsFood, false, In("milk_bucket", 1), In("sugar", 2), In("egg", 1), In("wheat", 3)),
         R("golden_apple",     1, "Apel emas pemulih +85 HP & +55 Kenyang", CraftCategory.MaterialsFood, false, In("apple", 1), In("gold_ingot", 8)),
@@ -304,7 +307,8 @@ public class EldaraCraftingUI : MonoBehaviour
         // ═══════════════════════════════════════════════════════════════════════
         // TAB 2: TUNGKU / FURNACE (MEMASAK & MELEBUR -> MEMBERIKAN XP!)
         // ═══════════════════════════════════════════════════════════════════════
-        Smelt("cooked_beef",     1, "Panggang Daging Sapi (+48 Kenyang • +8 XP)",  8f,  false, In("raw_beef", 1)),
+        Smelt("cooked_beef",      1, "Panggang Daging Sapi (+48 Kenyang • +8 XP)",   8f,  false, In("raw_beef", 1)),
+        Smelt("cooked_camel_meat",1, "Panggang Daging Unta (+52 Kenyang • +10 XP)", 10f,  true,  In("raw_camel_meat", 1)),
         Smelt("cooked_porkchop", 1, "Panggang Daging Babi (+46 Kenyang • +8 XP)",  8f,  false, In("raw_porkchop", 1)),
         Smelt("cooked_mutton",   1, "Panggang Daging Domba (+42 Kenyang • +7 XP)", 7f,  false, In("raw_mutton", 1)),
         Smelt("cooked_chicken",  1, "Panggang Daging Ayam (+38 Kenyang • +7 XP)",  7f,  false, In("raw_chicken", 1)),
@@ -519,6 +523,8 @@ public class EldaraCraftingUI : MonoBehaviour
 
         if (open && InventoryUI.Instance != null && InventoryUI.Instance.IsOpen)
             InventoryUI.Instance.SetOpen(false);
+        if (open && EldaraWorldMapUI.IsFullMapOpen)
+            EldaraWorldMapUI.CloseFullMapStatic();
 
         IsOpen = open;
         if (canvasGo != null)
@@ -1184,6 +1190,7 @@ public class EldaraCraftingUI : MonoBehaviour
         "relic_shard"     => "Relik",
         "fish"            => "Ikan",
         "raw_beef"        => "Daging Sapi",
+        "raw_camel_meat"  => "Daging Unta",
         "raw_porkchop"    => "Daging Babi",
         "raw_mutton"      => "Daging Domba",
         "raw_chicken"     => "Daging Ayam",

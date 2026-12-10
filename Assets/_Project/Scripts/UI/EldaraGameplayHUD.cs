@@ -21,10 +21,16 @@ public class EldaraGameplayHUD : MonoBehaviour
     private readonly RectTransform[] tickRts = new RectTransform[4];
     private readonly Image[] tickImgs = new Image[4];
 
-    // Hitmarker X
+    // Hitmarker X & Vignette Luka Merah
     private CanvasGroup hitmarkerGroup;
     private readonly Image[] hitLines = new Image[4];
     private float hitmarkerTimer;
+    private Image hurtVignetteImg;
+    private Sprite hurtVignetteSprite;
+    private float hurtFlashAlpha;
+    private Health trackedPlayerHealth;
+    private bool hasTrackedHp;
+    private float lastTrackedHp;
 
     // Info Target & Bar Progres di bawah crosshair
     private GameObject infoPillGo;
@@ -64,6 +70,9 @@ public class EldaraGameplayHUD : MonoBehaviour
             hud.canvasGo.SetActive(true);
             var cv = hud.canvasGo.GetComponent<Canvas>();
             if (cv) cv.enabled = true;
+            hud.trackedPlayerHealth = null;
+            hud.hasTrackedHp = false;
+            hud.hurtFlashAlpha = 0f;
         }
     }
 
@@ -118,6 +127,17 @@ public class EldaraGameplayHUD : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);
         scaler.matchWidthOrHeight = 0.5f;
+
+        // ── 0. VIGNETTE MERAH SAAT KI WIRA TERKENA SERANGAN ──
+        var hurtGo = new GameObject("HurtVignette", typeof(RectTransform), typeof(Image));
+        hurtGo.transform.SetParent(canvasGo.transform, false);
+        var hurtRt = hurtGo.GetComponent<RectTransform>();
+        hurtRt.anchorMin = Vector2.zero; hurtRt.anchorMax = Vector2.one;
+        hurtRt.offsetMin = Vector2.zero; hurtRt.offsetMax = Vector2.zero;
+        hurtVignetteImg = hurtGo.GetComponent<Image>();
+        hurtVignetteImg.sprite = GetOrCreateHurtVignetteSprite();
+        hurtVignetteImg.color = new Color(0.88f, 0.08f, 0.08f, 0f);
+        hurtVignetteImg.raycastTarget = false;
 
         var rootGo = new GameObject("CrosshairRoot", typeof(RectTransform), typeof(CanvasGroup));
         rootGo.transform.SetParent(canvasGo.transform, false);
@@ -239,13 +259,16 @@ public class EldaraGameplayHUD : MonoBehaviour
 
         float dt = Time.unscaledDeltaTime;
 
+        UpdatePlayerHurtFeedback(dt);
+
         bool hidden =
             Time.timeScale <= 0.001f ||
             (DialogueManager.Instance != null && DialogueManager.Instance.IsActive) ||
             (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) ||
             (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
             (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen) ||
-            EldaraCommandConsoleUI.IsAnyOpen;
+            EldaraCommandConsoleUI.IsAnyOpen ||
+            EldaraWorldMapUI.IsFullMapOpen;
 
         if (rootGroup != null)
         {
@@ -320,7 +343,9 @@ public class EldaraGameplayHUD : MonoBehaviour
                 ? new Color(0.95f, 0.72f, 0.30f, 1f)
                 : (harvest.CurrentKind == HarvestableWorldSystem.HarvestKind.Rock
                     ? new Color(0.55f, 0.82f, 1.00f, 1f)
-                    : new Color(0.48f, 0.94f, 0.44f, 1f));
+                    : (harvest.CurrentKind == HarvestableWorldSystem.HarvestKind.Watermelon
+                        ? new Color(0.95f, 0.34f, 0.36f, 1f)
+                        : new Color(0.48f, 0.94f, 0.44f, 1f)));
         }
         else if (farm != null && !string.IsNullOrEmpty(farm.CurrentFarmLabel))
         {
@@ -383,5 +408,83 @@ public class EldaraGameplayHUD : MonoBehaviour
         t.overflowMode = TextOverflowModes.Overflow;
         t.raycastTarget = false;
         return t;
+    }
+
+    private void UpdatePlayerHurtFeedback(float dt)
+    {
+        if (trackedPlayerHealth == null)
+        {
+            var pc = FindFirstObjectByType<PlayerController>();
+            if (pc != null)
+            {
+                trackedPlayerHealth = pc.GetComponent<Health>()
+                    ?? pc.GetComponentInChildren<Health>()
+                    ?? pc.GetComponentInParent<Health>();
+                hasTrackedHp = false;
+            }
+        }
+
+        if (trackedPlayerHealth != null)
+        {
+            float cur = trackedPlayerHealth.Current;
+            if (!hasTrackedHp)
+            {
+                lastTrackedHp = cur;
+                hasTrackedHp = true;
+            }
+            else if (cur < lastTrackedHp - 0.01f)
+            {
+                if (Time.timeSinceLevelLoad > 0.5f)
+                {
+                    hurtFlashAlpha = Mathf.Max(hurtFlashAlpha, 0.62f);
+                    EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.PlayerHurt, 0.72f, 0.10f);
+                }
+                lastTrackedHp = cur;
+            }
+            else
+            {
+                lastTrackedHp = cur;
+            }
+        }
+
+        if (hurtVignetteImg != null)
+        {
+            if (hurtFlashAlpha > 0.001f)
+            {
+                hurtFlashAlpha = Mathf.MoveTowards(hurtFlashAlpha, 0f, dt * 1.9f);
+                hurtVignetteImg.color = new Color(0.88f, 0.08f, 0.08f, hurtFlashAlpha);
+            }
+            else if (hurtVignetteImg.color.a > 0f)
+            {
+                hurtVignetteImg.color = new Color(0.88f, 0.08f, 0.08f, 0f);
+            }
+        }
+    }
+
+    private Sprite GetOrCreateHurtVignetteSprite()
+    {
+        if (hurtVignetteSprite != null) return hurtVignetteSprite;
+        const int sz = 64;
+        var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false)
+        {
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear
+        };
+        float half = (sz - 1) * 0.5f;
+        for (int y = 0; y < sz; y++)
+        {
+            for (int x = 0; x < sz; x++)
+            {
+                float nx = (x - half) / half;
+                float ny = (y - half) / half;
+                float r = Mathf.Sqrt(nx * nx + ny * ny);
+                float a = Mathf.Clamp01((r - 0.52f) / 0.68f);
+                a = a * a;
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
+        }
+        tex.Apply();
+        hurtVignetteSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+        return hurtVignetteSprite;
     }
 }

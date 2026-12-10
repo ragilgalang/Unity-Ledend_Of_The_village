@@ -38,6 +38,7 @@ public class HotbarHUD : MonoBehaviour
     private readonly string[] slotItemIds = new string[SlotCount];
 
     // XP & Level UI
+    private GameObject xpTrackGo;
     private Image xpFillImg;
     private RectTransform xpFillRt;
     private TextMeshProUGUI levelText;
@@ -45,6 +46,8 @@ public class HotbarHUD : MonoBehaviour
     private float levelPopTimer = 0f;
 
     // Top-Left Hearts (HP) & Top-Right Drumsticks (Hunger)
+    private GameObject heartsRootGo;
+    private GameObject hungerRootGo;
     private readonly Image[] heartIcons = new Image[StatusIconCount];
     private readonly RectTransform[] heartRts = new RectTransform[StatusIconCount];
     private readonly int[] heartStates = new int[StatusIconCount];
@@ -517,7 +520,7 @@ public class HotbarHUD : MonoBehaviour
         // ── 5. BAR PENGALAMAN (XP BAR KAPSUL BERSEGMEN HALUS + ANGKA LEVEL ZAMRUD) ──
         const float xpW = 762f;
         const float xpH = 15f;
-        var xpTrackGo = new GameObject("XpBarTrack", typeof(RectTransform), typeof(Image));
+        xpTrackGo = new GameObject("XpBarTrack", typeof(RectTransform), typeof(Image));
         xpTrackGo.transform.SetParent(rootGo.transform, false);
         var xpTrackRt = xpTrackGo.GetComponent<RectTransform>();
         xpTrackRt.anchorMin = new Vector2(0.5f, 0f);
@@ -582,7 +585,7 @@ public class HotbarHUD : MonoBehaviour
         const float statusStride   = statusIconSize + statusIconGap;
         const float statusBarW     = StatusIconCount * statusIconSize + (StatusIconCount - 1) * statusIconGap;
 
-        var heartsRootGo = new GameObject("HeartsBarRoot", typeof(RectTransform));
+        heartsRootGo = new GameObject("HeartsBarRoot", typeof(RectTransform));
         heartsRootGo.transform.SetParent(rootGo.transform, false);
         var heartsRootRt = heartsRootGo.GetComponent<RectTransform>();
         heartsRootRt.anchorMin = new Vector2(0f, 1f);
@@ -614,7 +617,7 @@ public class HotbarHUD : MonoBehaviour
         }
 
         // ── 6B. BAR KELAPARAN 10 PAHA PANGGANG HALUS DI POJOK KANAN ATAS (SIMETRIS DENGAN HATI) ──
-        var hungerRootGo = new GameObject("HungerBarRoot", typeof(RectTransform));
+        hungerRootGo = new GameObject("HungerBarRoot", typeof(RectTransform));
         hungerRootGo.transform.SetParent(rootGo.transform, false);
         var hungerRootRt = hungerRootGo.GetComponent<RectTransform>();
         hungerRootRt.anchorMin = new Vector2(1f, 1f);
@@ -688,7 +691,8 @@ public class HotbarHUD : MonoBehaviour
             (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) ||
             (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
             (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen) ||
-            EldaraCommandConsoleUI.IsAnyOpen;
+            EldaraCommandConsoleUI.IsAnyOpen ||
+            EldaraWorldMapUI.IsFullMapOpen;
 
         if (rootGroup != null)
         {
@@ -731,9 +735,12 @@ public class HotbarHUD : MonoBehaviour
         }
 
         // 3. Pakai item konsumsi di slot aktif lewat pemetaan Gunakan Item atau tombol F
-        bool usePressed = EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem) ||
+        //    (Hanya saat kursor terkunci gameplay & tidak baru dipakai menanam/menyiram/membajak di EldaraFarmingSystem!)
+        bool gameplayLocked = Cursor.lockState == CursorLockMode.Locked;
+        bool usePressed = (gameplayLocked && EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem)) ||
                           (kb != null && kb.fKey.wasPressedThisFrame);
-        if (usePressed && !string.IsNullOrEmpty(SelectedItemId) && Inventory.Instance != null)
+        if (usePressed && !EldaraFarmingSystem.ConsumedUseThisFrame &&
+            !string.IsNullOrEmpty(SelectedItemId) && Inventory.Instance != null)
         {
             var def = ItemDatabase.Get(SelectedItemId);
             if (def != null && def.isUsable)
@@ -742,8 +749,10 @@ public class HotbarHUD : MonoBehaviour
             }
         }
 
-        // 4. Jatuhkan 1 item di slot aktif lewat pemetaan Jatuhkan Item (default Q)
-        if (EldaraInputBindings.WasPressedThisFrame(ControlAction.DropItem) &&
+        // 4. Jatuhkan 1 item di slot aktif lewat pemetaan Jatuhkan Item (default Q — dilarang keras dipicu oleh Klik Kanan!)
+        bool rightClickedThisFrame = ms != null && ms.rightButton.wasPressedThisFrame;
+        if (gameplayLocked && !rightClickedThisFrame && !EldaraFarmingSystem.ConsumedUseThisFrame &&
+            EldaraInputBindings.WasPressedThisFrame(ControlAction.DropItem) &&
             !string.IsNullOrEmpty(SelectedItemId) && Inventory.Instance != null)
         {
             Inventory.Instance.DropItem(SelectedItemId, 1);
@@ -882,6 +891,14 @@ public class HotbarHUD : MonoBehaviour
 
     private void RefreshStatusIcons()
     {
+        bool isCreative = EldaraWorldStore.IsCreativeMode;
+        if (heartsRootGo != null && heartsRootGo.activeSelf == isCreative) heartsRootGo.SetActive(!isCreative);
+        if (hungerRootGo != null && hungerRootGo.activeSelf == isCreative) hungerRootGo.SetActive(!isCreative);
+        if (xpTrackGo != null && xpTrackGo.activeSelf == isCreative)       xpTrackGo.SetActive(!isCreative);
+        if (levelText != null && levelText.gameObject.activeSelf == isCreative) levelText.gameObject.SetActive(!isCreative);
+
+        if (isCreative) return;
+
         float dt = Time.unscaledDeltaTime;
         if (hpPulseTimer > 0f) hpPulseTimer = Mathf.Max(0f, hpPulseTimer - dt);
         if (hungerPulseTimer > 0f) hungerPulseTimer = Mathf.Max(0f, hungerPulseTimer - dt);

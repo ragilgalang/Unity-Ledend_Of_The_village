@@ -10,18 +10,21 @@ using UnityEngine.SceneManagement;
 /// - Panen gandum matang dengan Klik Kiri atau [E].
 /// Otomatis aktif di semua scene gameplay.
 /// </summary>
+[DefaultExecutionOrder(-10)]
 public class EldaraFarmingSystem : MonoBehaviour
 {
     public static EldaraFarmingSystem Instance { get; private set; }
+    private static int consumedUseFrame = -1;
+    public static bool ConsumedUseThisFrame => Time.frameCount == consumedUseFrame;
 
     public string CurrentFarmLabel { get; private set; }
     public string CurrentFarmHint  { get; private set; }
 
-    private const float FarmReach              = 5.5f;
+    private const float FarmReach              = 5.8f;
     private const float SaplingReach           = 6.4f;
     private const float GridStep               = 1.45f;
-    private const float MaxHoeSlopeNormalY     = 0.78f; // ~38 deg untuk petak kebun
-    private const float MaxSaplingSlopeNormalY = 0.44f; // ~64 deg agar lereng bukit bisa ditanami pohon
+    private const float MaxHoeSlopeNormalY     = 0.56f; // ~56 deg agar tanah & bukit Bioma Jungle selalu bisa dicangkul!
+    private const float MaxSaplingSlopeNormalY = 0.42f; // ~65 deg agar lereng bukit bisa ditanami pohon & bambu
 
     private PlayerController player;
     private GameObject tillPreviewGo;
@@ -81,25 +84,29 @@ public class EldaraFarmingSystem : MonoBehaviour
             (DialogueManager.Instance != null && DialogueManager.Instance.IsActive) ||
             (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) ||
             (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
-            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen))
+            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen) ||
+            EldaraWorldMapUI.IsFullMapOpen)
         {
             HidePreview();
             return;
         }
 
         if (player == null) player = FindFirstObjectByType<PlayerController>();
-        if (player == null || player.inputLocked) { HidePreview(); return; }
+        if (player == null || player.inputLocked || Cursor.lockState != CursorLockMode.Locked) { HidePreview(); return; }
 
         Camera cam = Camera.main;
         if (cam == null) { HidePreview(); return; }
 
         string heldId = HotbarHUD.Instance != null ? HotbarHUD.Instance.SelectedItemId : null;
-        bool holdingHoe     = EldaraMinecraftCatalog.IsHoe(heldId);
-        bool holdingSeeds   = heldId == "wheat_seeds";
-        bool holdingWater   = heldId == "water_bucket";
-        bool holdingSapling = PlantedSapling.IsSaplingItemId(heldId);
+        bool holdingHoe        = EldaraMinecraftCatalog.IsHoe(heldId);
+        bool holdingSeeds      = heldId == "wheat_seeds";
+        bool holdingMelonSeeds = heldId == "melon_seeds";
+        bool holdingWater      = heldId == "water_bucket";
+        bool holdingSapling    = PlantedSapling.IsSaplingItemId(heldId);
+        bool holdingCocoa      = heldId == "cocoa_beans";
+        bool wantsGroundRay    = holdingHoe || holdingSapling || holdingSeeds || holdingMelonSeeds;
 
-        // Raycast dari tengah layar (abaikan collider pemain sendiri agar sudut miring & kamera dekat tidak terblokir)
+        // Raycast dari tengah layar (abaikan collider pemain & vegetasi penutup seperti semak/rumput saat membidik tanah!)
         Ray ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         Vector3 playerChest = player.transform.position + Vector3.up * 1.1f;
 
@@ -113,6 +120,7 @@ public class EldaraFarmingSystem : MonoBehaviour
             var c = rayHits[i].collider;
             if (c == null) continue;
             if (c.GetComponentInParent<PlayerController>() != null) continue;
+            if (wantsGroundRay && IsDecorativeFoliageCollider(c)) continue;
             hit = rayHits[i];
             hasHit = true;
             break;
@@ -137,11 +145,19 @@ public class EldaraFarmingSystem : MonoBehaviour
                     {
                         if (holdingWater)
                         {
-                            if (plot.TryWater()) TriggerArmSwing(PlayerActionStyle.PlantSeed, plot.transform.position);
+                            if (plot.TryWater())
+                            {
+                                consumedUseFrame = Time.frameCount;
+                                TriggerArmSwing(PlayerActionStyle.PlantSeed, plot.transform.position);
+                            }
                         }
-                        else if (holdingSeeds || !plot.HasCrop)
+                        else if (holdingSeeds || (!holdingSapling && !holdingMelonSeeds && !holdingHoe && !holdingCocoa && !plot.HasCrop))
                         {
-                            if (plot.TryPlantSeed()) TriggerArmSwing(PlayerActionStyle.PlantSeed, plot.transform.position);
+                            if (plot.TryPlantSeed())
+                            {
+                                consumedUseFrame = Time.frameCount;
+                                TriggerArmSwing(PlayerActionStyle.PlantSeed, plot.transform.position);
+                            }
                         }
                     }
                     return;
@@ -157,13 +173,105 @@ public class EldaraFarmingSystem : MonoBehaviour
 
                     if (EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem) && holdingWater)
                     {
-                        if (sapling.TryWater()) TriggerArmSwing(PlayerActionStyle.PlantSeed, sapling.transform.position);
+                        if (sapling.TryWater())
+                        {
+                            consumedUseFrame = Time.frameCount;
+                            TriggerArmSwing(PlayerActionStyle.PlantSeed, sapling.transform.position);
+                        }
                     }
                     return;
                 }
 
-                // 2. Jika memegang Cangkul atau Sapling, periksa permukaan tanah rumput/lereng valid
-                if ((holdingHoe || holdingSapling) && IsNaturalGroundCollider(hit.collider))
+                // 1C. Apakah membidik Buah Kakao (JungleCocoaPod) atau Batang Pohon Rimba untuk menanam Biji Coklat?
+                var existingCocoa = hit.collider.GetComponentInParent<JungleCocoaPod>();
+                if (existingCocoa != null)
+                {
+                    CurrentFarmLabel = existingCocoa.GetStatusTitle();
+                    CurrentFarmHint  = holdingWater && !existingCocoa.IsRipe
+                        ? "[Klik Kanan dengan Ember Air] Siram agar 2x lebih cepat matang"
+                        : existingCocoa.GetStatusHint();
+                    HidePreview();
+
+                    if (EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem))
+                    {
+                        if (holdingWater && !existingCocoa.IsRipe)
+                        {
+                            if (existingCocoa.TryWater())
+                            {
+                                consumedUseFrame = Time.frameCount;
+                                TriggerArmSwing(PlayerActionStyle.PlantSeed, existingCocoa.transform.position);
+                            }
+                        }
+                        else if (existingCocoa.IsRipe)
+                        {
+                            if (existingCocoa.TryHarvest())
+                            {
+                                consumedUseFrame = Time.frameCount;
+                                TriggerArmSwing(PlayerActionStyle.PlantSeed, existingCocoa.transform.position);
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                if (holdingCocoa && JungleCocoaPod.IsJungleTreeTrunkCollider(hit.collider, out Transform jungleTreeRoot))
+                {
+                    bool verticalSide = Mathf.Abs(hit.normal.y) < 0.55f && hit.point.y >= jungleTreeRoot.position.y + 0.8f;
+                    bool podNearby = HasCocoaPodNear(hit.point, 0.58f);
+                    bool canPlantCocoa = verticalSide && !podNearby;
+                    CurrentFarmLabel = "Batang Pohon Rimba";
+                    CurrentFarmHint  = canPlantCocoa
+                        ? "[Klik Kanan] Tanam Biji Coklat (Kakao)"
+                        : (podNearby ? "Sudah ada Buah Kakao di titik ini" : "Arahkan ke sisi samping batang pohon");
+                    HidePreview();
+
+                    if (canPlantCocoa && EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem))
+                    {
+                        if (Inventory.Instance != null && Inventory.Instance.Remove("cocoa_beans", 1))
+                        {
+                            consumedUseFrame = Time.frameCount;
+                            JungleCocoaPod.PlantOnTree(jungleTreeRoot, hit.point, hit.normal, initialStage: 0, isPlayerPlanted: true);
+                            TriggerArmSwing(PlayerActionStyle.PlantSeed, hit.point);
+                            InventoryUI.ShowToast("<color=#D98B4C>Menanam Biji Coklat!</color> Tunggu hingga coklat matang atau siram Ember Air.");
+                        }
+                    }
+                    return;
+                }
+
+                // 1D. Apakah membidik Tumbuhan Semangka (JungleWatermelonPlant)?
+                var existingMelon = hit.collider.GetComponentInParent<JungleWatermelonPlant>();
+                if (existingMelon != null)
+                {
+                    CurrentFarmLabel = existingMelon.GetStatusTitle();
+                    CurrentFarmHint  = holdingWater && !existingMelon.IsRipe
+                        ? "[Klik Kanan dengan Ember Air] Siram agar 2x lebih cepat berbuah"
+                        : existingMelon.GetActionHint();
+                    HidePreview();
+
+                    if (EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem))
+                    {
+                        if (holdingWater && !existingMelon.IsRipe)
+                        {
+                            if (existingMelon.TryWater())
+                            {
+                                consumedUseFrame = Time.frameCount;
+                                TriggerArmSwing(PlayerActionStyle.PlantSeed, existingMelon.transform.position);
+                            }
+                        }
+                        else if (existingMelon.IsRipe)
+                        {
+                            if (existingMelon.TryHarvestOrUproot(allowUprootPlanted: false))
+                            {
+                                consumedUseFrame = Time.frameCount;
+                                TriggerArmSwing(PlayerActionStyle.PlantSeed, existingMelon.transform.position);
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                // 2. Jika memegang Cangkul, Sapling/Bambu, Benih Gandum, atau Benih Semangka di permukaan tanah
+                if ((holdingHoe || holdingSapling || holdingSeeds || holdingMelonSeeds) && IsNaturalGroundCollider(hit.collider))
                 {
                     Vector3 snapped = hit.point;
                     Collider groundCol = hit.collider;
@@ -188,13 +296,17 @@ public class EldaraFarmingSystem : MonoBehaviour
                     }
 
                     previewPos = snapped;
-                    float minNormalY = holdingSapling ? MaxSaplingSlopeNormalY : MaxHoeSlopeNormalY;
+                    bool usesSlopeWide = holdingSapling || holdingMelonSeeds;
+                    float minNormalY = usesSlopeWide ? MaxSaplingSlopeNormalY : MaxHoeSlopeNormalY;
                     bool slopeOk = previewNormal.y >= minNormalY;
-                    float minClearance = holdingSapling ? 2.4f : 1.12f;
+                    bool onSandGround = IsSandGround(snapped, groundCol);
+                    float minClearance = holdingSapling ? 2.4f : (holdingMelonSeeds ? 1.55f : 1.12f);
                     bool blocked = !slopeOk
+                        || onSandGround
                         || HasPlotNear(snapped, 1.12f)
                         || HasSaplingNear(snapped, minClearance)
-                        || IsBlockedByObstacle(snapped, previewNormal, groundCol, holdingSapling);
+                        || HasMelonNear(snapped, holdingMelonSeeds ? 1.55f : 0.95f)
+                        || IsBlockedByObstacle(snapped, previewNormal, groundCol, usesSlopeWide);
                     canTillAtPreview = !blocked;
 
                     ShowPreview(previewPos, previewNormal, canTillAtPreview);
@@ -202,37 +314,81 @@ public class EldaraFarmingSystem : MonoBehaviour
                     {
                         var sapDef = ItemDatabase.Get(heldId);
                         string sapName = sapDef != null ? sapDef.name : "Bibit Pohon";
-                        if (!slopeOk)
+                        if (onSandGround)
+                        {
+                            CurrentFarmLabel = "Pasir (Tidak Dapat Ditanami)";
+                            CurrentFarmHint  = "Tidak bisa menanam pohon di pasir! Tanam di tanah subur desa atau tepi hijau Oasis.";
+                        }
+                        else if (!slopeOk)
                         {
                             CurrentFarmLabel = "Lereng Terlalu Curam";
                             CurrentFarmHint  = "Cari lereng atau permukaan tanah yang sedikit lebih landai";
                         }
                         else
                         {
-                            CurrentFarmLabel = canTillAtPreview ? "Tanah Rumput & Lereng" : "Area Terlalu Sempit / Terhalang";
+                            CurrentFarmLabel = canTillAtPreview ? "Tanah Subur" : "Area Terlalu Sempit / Terhalang";
                             CurrentFarmHint  = canTillAtPreview ? $"[Klik Kanan] Tanam {sapName}" : "Beri jarak sedikit dari pohon/bangunan lain";
                         }
 
                         if (canTillAtPreview && EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem))
                         {
+                            consumedUseFrame = Time.frameCount;
                             PerformPlantSapling(heldId, previewPos, previewNormal);
                         }
                     }
+                    else if (holdingMelonSeeds)
+                    {
+                        if (onSandGround)
+                        {
+                            CurrentFarmLabel = "Pasir (Tidak Dapat Ditanami)";
+                            CurrentFarmHint  = "Semangka tidak bisa ditanam di pasir! Tanam di tanah subur desa, Jungle, atau mana saja.";
+                        }
+                        else if (!slopeOk)
+                        {
+                            CurrentFarmLabel = "Lereng Terlalu Curam";
+                            CurrentFarmHint  = "Cari permukaan tanah yang sedikit lebih landai";
+                        }
+                        else
+                        {
+                            CurrentFarmLabel = canTillAtPreview ? "Tanah Subur" : "Area Terlalu Sempit / Terhalang";
+                            CurrentFarmHint  = canTillAtPreview ? "[Klik Kanan] Tanam Benih Semangka" : "Beri jarak dari tumbuhan lain atau bangunan";
+                        }
+
+                        if (canTillAtPreview && EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem))
+                        {
+                            consumedUseFrame = Time.frameCount;
+                            PerformPlantMelonSeeds(previewPos, previewNormal);
+                        }
+                    }
+                    else if (holdingSeeds)
+                    {
+                        HidePreview();
+                        CurrentFarmLabel = onSandGround ? "Pasir (Tidak Dapat Ditanami)" : "Tanah Belum Dibajak";
+                        CurrentFarmHint  = onSandGround
+                            ? "Pasir tidak dapat ditanami! Cari tanah subur desa atau tepi hijau Oasis."
+                            : "Bajak tanah ini dengan Cangkul terlebih dahulu sebelum menanam benih";
+                    }
                     else
                     {
-                        if (!slopeOk)
+                        if (onSandGround)
+                        {
+                            CurrentFarmLabel = "Pasir (Tidak Dapat Ditanami)";
+                            CurrentFarmHint  = "Pasir tidak bisa dibajak jadi kebun! Cari tanah subur atau tepi hijau Oasis.";
+                        }
+                        else if (!slopeOk)
                         {
                             CurrentFarmLabel = "Lereng Terlalu Miring untuk Kebun";
                             CurrentFarmHint  = "Cari area tanah yang lebih datar untuk membajak";
                         }
                         else
                         {
-                            CurrentFarmLabel = canTillAtPreview ? "Tanah Rumput" : "Terhalang / Sudah Dibajak";
+                            CurrentFarmLabel = canTillAtPreview ? "Tanah Subur" : "Terhalang / Sudah Dibajak";
                             CurrentFarmHint  = canTillAtPreview ? "[Klik Kanan] Bajak jadi Lahan Kebun" : "Cari area tanah lapang";
                         }
 
                         if (canTillAtPreview && EldaraInputBindings.WasPressedThisFrame(ControlAction.UsePlaceItem))
                         {
+                            consumedUseFrame = Time.frameCount;
                             PerformTill(previewPos, previewNormal);
                         }
                     }
@@ -273,6 +429,20 @@ public class EldaraFarmingSystem : MonoBehaviour
         InventoryUI.ShowToast($"<color=#7CFF88>Menanam {PlantedSapling.GetDisplayName(species)}!</color> Siram Ember Air untuk cepat tumbuh.");
     }
 
+    private void PerformPlantMelonSeeds(Vector3 pos, Vector3 normal)
+    {
+        if (Inventory.Instance == null || !Inventory.Instance.Remove("melon_seeds", 1)) return;
+
+        JungleWatermelonPlant.PlantAt(pos, normal, isWild: false);
+        TriggerArmSwing(PlayerActionStyle.PlantSeed, pos);
+
+        EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.PlantSeed, 0.68f);
+        EldaraGameplayFx.SpawnBurst(pos + Vector3.up * 0.2f,
+            new Color(0.28f, 0.80f, 0.24f), new Color(0.95f, 0.34f, 0.34f), 14, 2.5f, 0.08f, 1.0f);
+
+        InventoryUI.ShowToast("<color=#7CFF88>Menanam Benih Semangka!</color> Siram Ember Air agar lebih cepat berbuah.");
+    }
+
     private void TriggerArmSwing(PlayerActionStyle style, Vector3 lookTarget)
     {
         if (player == null) return;
@@ -301,6 +471,7 @@ public class EldaraFarmingSystem : MonoBehaviour
         if (col.GetComponentInParent<GoblinAI>() != null) return false;
         if (col.GetComponentInParent<FarmPlot>() != null) return false;
         if (col.GetComponentInParent<PlantedSapling>() != null) return false;
+        if (col.GetComponentInParent<JungleWatermelonPlant>() != null) return false;
 
         string n = col.name.ToLowerInvariant();
         string parentN = col.transform.parent != null ? col.transform.parent.name.ToLowerInvariant() : "";
@@ -319,7 +490,36 @@ public class EldaraFarmingSystem : MonoBehaviour
         return n.Contains("ground") || n.Contains("terrain") || n.Contains("grass") ||
                n.Contains("yard") || n.Contains("chunk") || n.Contains("dirt") ||
                n.Contains("tanah") || n.Contains("sand") || n.Contains("meadow") ||
+               n.Contains("moss") || n.Contains("loam") || n.Contains("earth") ||
                parentN.Contains("terrain") || parentN.Contains("ground");
+    }
+
+    private static bool IsDecorativeFoliageCollider(Collider col)
+    {
+        if (col == null) return false;
+        if (col.GetComponentInParent<JungleCocoaPod>() != null) return false;
+        if (col.GetComponentInParent<FarmPlot>() != null) return false;
+        if (col.GetComponentInParent<PlantedSapling>() != null) return false;
+        if (col.GetComponentInParent<JungleWatermelonPlant>() != null) return false;
+        string n = col.name.ToLowerInvariant();
+        string pn = col.transform.parent != null ? col.transform.parent.name.ToLowerInvariant() : "";
+        return n.Contains("bush") || n.Contains("fern") || n.Contains("shrub") || n.Contains("semak") ||
+               n.Contains("grass") || n.Contains("flower") || n.Contains("vine") || n.Contains("kelp") ||
+               n.Contains("lotus") || n.Contains("petal") ||
+               pn.Contains("bush") || pn.Contains("shrub") || pn.Contains("lotus");
+    }
+
+    private static bool HasCocoaPodNear(Vector3 pos, float minDist)
+    {
+        float sq = minDist * minDist;
+        var cols = Physics.OverlapSphere(pos, minDist, ~0, QueryTriggerInteraction.Collide);
+        for (int i = 0; i < cols.Length; i++)
+        {
+            if (cols[i] == null) continue;
+            var pod = cols[i].GetComponentInParent<JungleCocoaPod>();
+            if (pod != null && (pod.transform.position - pos).sqrMagnitude < sq) return true;
+        }
+        return false;
     }
 
     private static Vector3 SnapToFarmGrid(Vector3 pos)
@@ -329,6 +529,70 @@ public class EldaraFarmingSystem : MonoBehaviour
             pos.y,
             Mathf.Round(pos.z / GridStep) * GridStep
         );
+    }
+
+    /// <summary>
+    /// Mengembalikan true bila titik berada di pasir gurun kering (Bioma Desert di luar sabuk rumput hijau Oasis).
+    /// Pasir gurun kering tidak dapat ditanami pohon maupun dibajak menjadi kebun.
+    /// </summary>
+    private static bool IsDryDesertSand(Vector3 pos)
+    {
+        if (SceneManager.GetActiveScene().name != "SampleScene") return false;
+        if (Eldara.SmoothMinecraftWorldGenerator.ClassifyBiome(pos.x, pos.z) != Eldara.SmoothMinecraftWorldGenerator.BiomeKind.Desert)
+            return false;
+
+        // Sabuk rumput hijau tepat di tepi 5 Danau Oasis tetap subur & bisa ditanami Sapling Kurma/pohon!
+        Vector2 p2 = new Vector2(pos.x, pos.z);
+        var lakes = Eldara.SmoothMinecraftWorldGenerator.NaturalLakes;
+        for (int i = 0; i < lakes.Length; i++)
+        {
+            if (!lakes[i].name.Contains("Oasis")) continue;
+            float fertileR = lakes[i].radius + 18.5f;
+            if ((p2 - lakes[i].centerXZ).sqrMagnitude <= fertileR * fertileR)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Mengembalikan true bila titik berada di permukaan pasir (Pasir Gurun kering maupun Pantai pasir),
+    /// sehingga tumbuhan semangka, pohon, atau kebun tidak bisa ditanam di pasir.
+    /// </summary>
+    private static bool IsSandGround(Vector3 pos, Collider groundCol)
+    {
+        if (groundCol != null)
+        {
+            string cn = groundCol.name.ToLowerInvariant();
+            if (cn.Contains("sand") || cn.Contains("pasir")) return true;
+        }
+        if (IsDryDesertSand(pos)) return true;
+
+        if (SceneManager.GetActiveScene().name == "SampleScene")
+        {
+            var biome = Eldara.SmoothMinecraftWorldGenerator.ClassifyBiome(pos.x, pos.z);
+            if (biome == Eldara.SmoothMinecraftWorldGenerator.BiomeKind.Ocean ||
+                Eldara.SmoothMinecraftWorldGenerator.IsInsideNaturalLakeWater(pos.x, pos.z, 2.0f))
+            {
+                Eldara.SmoothMinecraftWorldGenerator.SampleBiomeVertexColor(pos.x, pos.z, pos.y, out float nonGrass, out float matType);
+                if (nonGrass >= 0.50f && matType <= 0.42f) return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasMelonNear(Vector3 pos, float minDist)
+    {
+        float sq = minDist * minDist;
+        for (int i = 0; i < JungleWatermelonPlant.AllMelons.Count; i++)
+        {
+            var m = JungleWatermelonPlant.AllMelons[i];
+            if (m == null) continue;
+            Vector3 d = m.transform.position - pos;
+            d.y = 0f;
+            if (d.sqrMagnitude < sq) return true;
+        }
+        return false;
     }
 
     private static bool HasPlotNear(Vector3 pos, float minDist)
@@ -364,7 +628,7 @@ public class EldaraFarmingSystem : MonoBehaviour
         Vector3 upN = normal.sqrMagnitude > 0.01f ? normal.normalized : Vector3.up;
         // Sejajarkan kotak deteksi mengikuti kemiringan lereng agar sisi menanjak bukit tidak terhitung halangan!
         Vector3 boxCenter = pos + upN * (forSapling ? 0.90f : 0.72f);
-        Vector3 halfExtents = forSapling ? new Vector3(0.45f, 0.55f, 0.45f) : new Vector3(0.52f, 0.45f, 0.52f);
+        Vector3 halfExtents = forSapling ? new Vector3(0.42f, 0.55f, 0.42f) : new Vector3(0.38f, 0.42f, 0.38f);
         Quaternion boxRot = Quaternion.FromToRotation(Vector3.up, upN);
 
         var hits = Physics.OverlapBox(boxCenter, halfExtents, boxRot, ~0, QueryTriggerInteraction.Ignore);
@@ -373,7 +637,7 @@ public class EldaraFarmingSystem : MonoBehaviour
             var c = hits[i];
             if (c == null || c == groundCol) continue;
             if (c.GetComponentInParent<PlayerController>() != null) continue;
-            if (IsNaturalGroundCollider(c)) continue;
+            if (IsNaturalGroundCollider(c) || IsDecorativeFoliageCollider(c)) continue;
             return true;
         }
         return false;

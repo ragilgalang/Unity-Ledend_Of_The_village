@@ -669,13 +669,17 @@ public class PlayerHeldToolVisual : MonoBehaviour
             case "sapling_pine":
             case "sapling_birch":
             case "sapling_autumn":
+            case "sapling_jungle":
+            case "sapling_date_palm":
             {
                 Material stemM = itemId == "sapling_birch" ? saplingBirchBarkMat : woodMat;
                 Material crownM = itemId switch
                 {
-                    "sapling_pine"   => saplingPineMat,
-                    "sapling_autumn" => saplingAutumnMat,
-                    _                => saplingOakMat
+                    "sapling_pine"      => saplingPineMat,
+                    "sapling_autumn"    => saplingAutumnMat,
+                    "sapling_jungle"    => leafMat,
+                    "sapling_date_palm" => saplingOakMat,
+                    _                   => saplingOakMat
                 };
                 Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.14f, 0.03f), Vector3.zero, new Vector3(0.036f, 0.15f, 0.036f), stemM);
                 if (itemId == "sapling_pine")
@@ -692,6 +696,32 @@ public class PlayerHeldToolVisual : MonoBehaviour
                 }
                 break;
             }
+
+            case "cocoa_beans":
+                Part(PrimitiveType.Sphere, root.transform, new Vector3(-0.02f, 0.05f, 0.03f), new Vector3(0f, 15f, 12f), new Vector3(0.075f, 0.055f, 0.095f), leatherMat);
+                Part(PrimitiveType.Sphere, root.transform, new Vector3( 0.03f, 0.06f, 0.05f), new Vector3(0f, -25f, -10f), new Vector3(0.070f, 0.050f, 0.090f), leatherMat);
+                break;
+
+            case "date_fruit":
+                Part(PrimitiveType.Sphere, root.transform, new Vector3(-0.025f, 0.05f, 0.03f), new Vector3(0f, 10f, 16f), new Vector3(0.068f, 0.092f, 0.068f), goldMat);
+                Part(PrimitiveType.Sphere, root.transform, new Vector3( 0.030f, 0.055f, 0.045f), new Vector3(0f, -15f, -14f), new Vector3(0.065f, 0.088f, 0.065f), leatherMat);
+                Part(PrimitiveType.Sphere, root.transform, new Vector3( 0.002f, 0.030f, 0.055f), new Vector3(12f, 0f, 0f), new Vector3(0.066f, 0.090f, 0.066f), leatherMat);
+                break;
+
+            case "melon_slice":
+                Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.03f, 0.04f), new Vector3(10f, 15f, -8f), new Vector3(0.16f, 0.04f, 0.05f), leafMat);
+                Part(PrimitiveType.Cube, root.transform, new Vector3(0f, 0.07f, 0.04f), new Vector3(10f, 15f, -8f), new Vector3(0.13f, 0.06f, 0.04f), appleMat);
+                break;
+
+            case "melon_seeds":
+                Part(PrimitiveType.Sphere, root.transform, new Vector3(-0.02f, 0.05f, 0.04f), new Vector3(0f, 12f, 20f), new Vector3(0.045f, 0.072f, 0.028f), seedMat);
+                Part(PrimitiveType.Sphere, root.transform, new Vector3( 0.02f, 0.055f, 0.045f), new Vector3(0f, -15f, -16f), new Vector3(0.045f, 0.072f, 0.028f), leatherMat);
+                break;
+
+            case "bamboo":
+                Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.22f, 0.04f), new Vector3(8f, 0f, -6f), new Vector3(0.048f, 0.24f, 0.048f), saplingOakMat);
+                Part(PrimitiveType.Cube, root.transform, new Vector3(0.05f, 0.36f, 0.05f), new Vector3(0f, 10f, -32f), new Vector3(0.11f, 0.015f, 0.04f), leafMat);
+                break;
 
             case "water_bucket":
                 Part(PrimitiveType.Cylinder, root.transform, new Vector3(0f, 0.02f, 0.05f), Vector3.zero, new Vector3(0.17f, 0.11f, 0.17f), ironMat);

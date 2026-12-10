@@ -76,6 +76,7 @@ public partial class EldaraLivestockAI
             LivestockSpecies.Cow     => "Mooo~ Sapi Desa mengibas ekornya dengan tenang.",
             LivestockSpecies.Sheep   => isSheared ? "Mbee~ Wol domba sedang tumbuh kembali..." : "Mbee~ Bulu domba terasa hangat dan lembut!",
             LivestockSpecies.Pig     => "Oink! Babi mengendus riang di sekitar kakimu.",
+            LivestockSpecies.Camel   => "Hmph~ Unta Gurun menganggukkan lehernya dengan tenang.",
             _                        => "Petok! Ayam mengepakkan sayapnya dengan ceria."
         };
         InventoryUI.ShowToast(soundTxt);
@@ -108,6 +109,9 @@ public partial class EldaraLivestockAI
             case LivestockSpecies.Chicken:
                 prompt = $"Tekan E untuk mengelus {displayName}";
                 break;
+            case LivestockSpecies.Camel:
+                prompt = $"Tekan E untuk mengelus {displayName}";
+                break;
         }
     }
 
@@ -120,6 +124,7 @@ public partial class EldaraLivestockAI
             LivestockSpecies.Sheep   => itemId == "wheat",
             LivestockSpecies.Pig     => itemId == "apple" || itemId == "wheat",
             LivestockSpecies.Chicken => itemId == "wheat_seeds",
+            LivestockSpecies.Camel   => itemId == "wheat" || itemId == "apple" || itemId == "date_fruit",
             _                        => false
         };
     }
@@ -176,6 +181,7 @@ public partial class EldaraLivestockAI
         float killXp = species switch
         {
             LivestockSpecies.Cow     => 10f,
+            LivestockSpecies.Camel   => 14f,
             LivestockSpecies.Sheep   => 8f,
             LivestockSpecies.Pig     => 8f,
             _                        => 6f
@@ -207,6 +213,10 @@ public partial class EldaraLivestockAI
                 case LivestockSpecies.Chicken:
                     EldaraWorldDrop.Spawn("raw_chicken", 1, dropPos, Random.insideUnitSphere);
                     EldaraWorldDrop.Spawn("feather", Random.Range(1, 3), dropPos, Random.insideUnitSphere);
+                    break;
+                case LivestockSpecies.Camel:
+                    EldaraWorldDrop.Spawn("raw_camel_meat", Random.Range(2, 5), dropPos, Random.insideUnitSphere);
+                    EldaraWorldDrop.Spawn("leather", Random.Range(1, 4), dropPos, Random.insideUnitSphere);
                     break;
             }
         }

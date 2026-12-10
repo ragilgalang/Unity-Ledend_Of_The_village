@@ -39,6 +39,7 @@ public class EldaraCommandConsoleUI : MonoBehaviour
     private GameObject topBarGo;
     private CanvasGroup topBarGroup;
     private Button commandTopBtn;
+    private Button mapTopBtn;
     private Button pauseTopBtn;
     private Image cheatDotImg;
 
@@ -68,6 +69,7 @@ public class EldaraCommandConsoleUI : MonoBehaviour
 
     // Sprite tombol HUD HD anti-aliased (di-cache)
     private static Sprite cachedCmdBtnSprite;
+    private static Sprite cachedMapBtnSprite;
     private static Sprite cachedPauseBtnSprite;
 
     private GameObject dimmerGo;
@@ -168,8 +170,13 @@ public class EldaraCommandConsoleUI : MonoBehaviour
             SetOpen(false);
         }
 
-        // Atur visibilitas 2 tombol HUD atas tengah ([...] & [≡])
-        bool hideTopBar = blockedByOtherOverlay || EldaraVideoSettings.HideHud;
+        // Atur visibilitas 3 tombol HUD atas tengah ([...], [M], & [≡]) — sembunyikan saat Peta/Tas/Kerajinan/Pause/Dialog terbuka
+        bool hideTopBar =
+            blockedByOtherOverlay ||
+            EldaraVideoSettings.HideHud ||
+            EldaraWorldMapUI.IsFullMapOpen ||
+            (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
+            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen);
         if (topBarGroup != null)
         {
             float targetA = hideTopBar ? 0f : EldaraVideoSettings.EffectiveHudAlpha;
@@ -247,12 +254,13 @@ public class EldaraCommandConsoleUI : MonoBehaviour
             return;
         }
 
-        // 2. Konsol sedang TERTUTUP — jangan buka jika Pause / Dialog / Tas / Kerajinan / Rebind sedang aktif
+        // 2. Konsol sedang TERTUTUP — jangan buka jika Pause / Dialog / Tas / Kerajinan / Peta / Rebind sedang aktif
         bool blockedForHotkeys =
             blockedByOtherOverlay ||
             EldaraSettingsPanelUI.IsRebindingKey ||
             (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
-            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen);
+            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen) ||
+            EldaraWorldMapUI.IsFullMapOpen;
 
         if (blockedForHotkeys)
         {
@@ -325,6 +333,8 @@ public class EldaraCommandConsoleUI : MonoBehaviour
                 InventoryUI.Instance.Close();
             if (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen)
                 EldaraCraftingUI.Instance.Close();
+            if (EldaraWorldMapUI.IsFullMapOpen)
+                EldaraWorldMapUI.CloseFullMapStatic();
         }
 
         if (dimmerGo != null)
@@ -346,7 +356,8 @@ public class EldaraCommandConsoleUI : MonoBehaviour
             (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) ||
             (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
             (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen) ||
-            (DialogueManager.Instance != null && DialogueManager.Instance.IsActive);
+            (DialogueManager.Instance != null && DialogueManager.Instance.IsActive) ||
+            EldaraWorldMapUI.IsFullMapOpen;
 
         if (open)
         {
@@ -376,9 +387,17 @@ public class EldaraCommandConsoleUI : MonoBehaviour
         ToggleConsole();
     }
 
+    private void OnClickTopMapButton()
+    {
+        if (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) return;
+        if (isOpen) SetOpen(false);
+        EldaraWorldMapUI.ToggleFullMapStatic();
+    }
+
     private void OnClickTopPauseButton()
     {
         if (isOpen) SetOpen(false);
+        if (EldaraWorldMapUI.IsFullMapOpen) EldaraWorldMapUI.CloseFullMapStatic();
         var pm = PauseMenuUI.EnsureExists();
         if (pm != null) pm.TogglePause();
     }
@@ -633,14 +652,14 @@ public class EldaraCommandConsoleUI : MonoBehaviour
         barRt.anchorMax = new Vector2(0.5f, 1f);
         barRt.pivot = new Vector2(0.5f, 1f);
         barRt.anchoredPosition = new Vector2(0f, -12f);
-        barRt.sizeDelta = new Vector2(148f, 84f);
+        barRt.sizeDelta = new Vector2(224f, 84f);
         topBarGroup = topBarGo.GetComponent<CanvasGroup>();
 
         // 1. Tombol Kiri: CHAT & COMMAND [...]
         commandTopBtn = CreateHdTopButton(
             topBarGo.transform,
             "Btn_HudCommand",
-            new Vector2(-36f, -31f),
+            new Vector2(-72f, -31f),
             GetCommandIconSprite(),
             "T / /",
             OnClickTopCommandButton);
@@ -661,11 +680,20 @@ public class EldaraCommandConsoleUI : MonoBehaviour
         dOut.effectColor = new Color(0f, 0f, 0f, 0.9f);
         dOut.effectDistance = new Vector2(1.2f, -1.2f);
 
-        // 2. Tombol Kanan: PAUSE [≡]
+        // 2. Tombol Tengah: PETA DUNIA [M]
+        mapTopBtn = CreateHdTopButton(
+            topBarGo.transform,
+            "Btn_HudMap",
+            new Vector2(0f, -31f),
+            GetMapIconSprite(),
+            "M",
+            OnClickTopMapButton);
+
+        // 3. Tombol Kanan: PAUSE [≡]
         pauseTopBtn = CreateHdTopButton(
             topBarGo.transform,
             "Btn_HudPause",
-            new Vector2(36f, -31f),
+            new Vector2(72f, -31f),
             GetPauseIconSprite(),
             "ESC",
             OnClickTopPauseButton);
@@ -1106,18 +1134,25 @@ public class EldaraCommandConsoleUI : MonoBehaviour
     private static Sprite GetCommandIconSprite()
     {
         if (cachedCmdBtnSprite != null) return cachedCmdBtnSprite;
-        cachedCmdBtnSprite = BuildHdTopButtonSprite(drawCommandGlyph: true);
+        cachedCmdBtnSprite = BuildHdTopButtonSprite(glyphKind: 0);
         return cachedCmdBtnSprite;
     }
 
     private static Sprite GetPauseIconSprite()
     {
         if (cachedPauseBtnSprite != null) return cachedPauseBtnSprite;
-        cachedPauseBtnSprite = BuildHdTopButtonSprite(drawCommandGlyph: false);
+        cachedPauseBtnSprite = BuildHdTopButtonSprite(glyphKind: 1);
         return cachedPauseBtnSprite;
     }
 
-    private static Sprite BuildHdTopButtonSprite(bool drawCommandGlyph)
+    private static Sprite GetMapIconSprite()
+    {
+        if (cachedMapBtnSprite != null) return cachedMapBtnSprite;
+        cachedMapBtnSprite = BuildHdTopButtonSprite(glyphKind: 2);
+        return cachedMapBtnSprite;
+    }
+
+    private static Sprite BuildHdTopButtonSprite(int glyphKind)
     {
         const int S = 128;
         var tex = new Texture2D(S, S, TextureFormat.RGBA32, false)
@@ -1191,7 +1226,7 @@ public class EldaraCommandConsoleUI : MonoBehaviour
                 float borderT = Mathf.Clamp01(1f - Mathf.Abs(dBox + 2.2f) / 2.2f);
                 col = Color.Lerp(col, borderCol, borderT * borderCol.a);
 
-                if (drawCommandGlyph)
+                if (glyphKind == 0)
                 {
                     // Ikon Gelembung Chat [...] HD halus
                     float dBubble = SdRoundedBox(p - new Vector2(0f, 3f), new Vector2(34f, 24f), 9f);
@@ -1207,6 +1242,28 @@ public class EldaraCommandConsoleUI : MonoBehaviour
 
                     col = Color.Lerp(col, glyphLight, ringCov);
                     col = Color.Lerp(col, glyphGold, dotsCov);
+                }
+                else if (glyphKind == 2)
+                {
+                    // Ikon Peta Lipat 3 Panel + Pin Lokasi Emas HD
+                    float pLeft  = SdRoundedBox(p - new Vector2(-20f,  2f), new Vector2(10.5f, 22f), 3.5f);
+                    float pMid   = SdRoundedBox(p - new Vector2(  0f, -2f), new Vector2(10.5f, 22f), 3.5f);
+                    float pRight = SdRoundedBox(p - new Vector2( 20f,  2f), new Vector2(10.5f, 22f), 3.5f);
+                    float dPanels = Mathf.Min(pLeft, Mathf.Min(pMid, pRight));
+                    float dOutl   = Mathf.Abs(dPanels) - 2.8f;
+                    float fillCov = Mathf.Clamp01(0.75f - dPanels);
+                    float outlCov = Mathf.Clamp01(0.75f - dOutl);
+
+                    col = Color.Lerp(col, new Color(0.28f, 0.50f, 0.36f, 1f), fillCov * 0.55f);
+                    col = Color.Lerp(col, glyphLight, outlCov);
+
+                    // Pin lokasi emas di tengah peta
+                    float pinHead = (p - new Vector2(0f, 10f)).magnitude - 9.0f;
+                    float pinTip  = SdTriangle(p, new Vector2(-7.5f, 6f), new Vector2(7.5f, 6f), new Vector2(0f, -10f));
+                    float pinCov  = Mathf.Clamp01(0.75f - Mathf.Min(pinHead, pinTip));
+                    float pinDot  = Mathf.Clamp01(0.75f - ((p - new Vector2(0f, 10f)).magnitude - 3.4f));
+                    col = Color.Lerp(col, glyphGold, pinCov);
+                    col = Color.Lerp(col, new Color(0.10f, 0.13f, 0.20f, 1f), pinDot);
                 }
                 else
                 {

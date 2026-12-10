@@ -21,7 +21,7 @@ public class PoisonGasZone : MonoBehaviour
     {
         var d = other.GetComponentInParent<IDamageable>();
         if (d == null) return;
-        if (!affectGoblins && other.GetComponentInParent<GoblinAI>() != null) return;
+        if (!affectGoblins && (other.GetComponentInParent<GoblinAI>() != null || other.GetComponentInParent<GoblinWildAI>() != null)) return;
         inside.Add(d);
     }
 
@@ -41,6 +41,14 @@ public class PoisonGasZone : MonoBehaviour
         float dmg = damagePerSecond * tickInterval;
         // Salin list agar aman jika objek mati/hancur saat iterasi
         foreach (var d in new List<IDamageable>(inside))
+        {
+            if (d is UnityEngine.Object uObj && uObj == null)
+            {
+                inside.Remove(d);
+                continue;
+            }
+            if (d is Component comp && EldaraWorldStore.IsPlayerProtectedFromMobs(comp)) continue;
             if (d != null) d.TakeDamage(dmg);
+        }
     }
 }

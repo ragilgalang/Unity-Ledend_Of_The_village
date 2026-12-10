@@ -33,6 +33,7 @@ public enum ControlAction
     // Menu & Perspektif
     Inventory,
     Crafting,
+    WorldMap,
     TogglePerspective,
     ToggleCoordinates,
 
@@ -148,6 +149,7 @@ public static class EldaraInputBindings
         // 3. Menu & Kamera
         new ActionMeta { action = ControlAction.Inventory,         label = "Persediaan (Tas)",            defaultBinding = InputBinding.FromKey(Key.I) },
         new ActionMeta { action = ControlAction.Crafting,          label = "Meja Kerajinan",              defaultBinding = InputBinding.FromKey(Key.C) },
+        new ActionMeta { action = ControlAction.WorldMap,          label = "Buka Peta Dunia",             defaultBinding = InputBinding.FromKey(Key.M) },
         new ActionMeta { action = ControlAction.TogglePerspective, label = "Alihkan Perspektif",          defaultBinding = InputBinding.FromKey(Key.V) },
         new ActionMeta { action = ControlAction.ToggleCoordinates, label = "Tampilkan Koordinat",         defaultBinding = InputBinding.FromKey(Key.F3) },
 
@@ -197,6 +199,46 @@ public static class EldaraInputBindings
             string saved = PlayerPrefs.GetString(PrefPrefix + meta.action, string.Empty);
             activeBindings[meta.action] = InputBinding.Deserialize(saved, meta.defaultBinding);
         }
+
+        // Lindungi aksi utama: Jangan pernah biarkan DropItem bentrok dengan Klik Kanan (UsePlaceItem) / Klik Kiri (AttackDestroy)!
+        SanitizeConflictingPrimaryMouseBindings();
+    }
+
+    private static bool BindingsEqual(InputBinding a, InputBinding b)
+    {
+        if (a.kind != b.kind) return false;
+        if (a.kind == InputBindingKind.Key) return a.key == b.key;
+        if (a.kind == InputBindingKind.MouseButton) return a.mouseButton == b.mouseButton;
+        return true;
+    }
+
+    private static void SanitizeConflictingPrimaryMouseBindings()
+    {
+        bool changed = false;
+
+        if (!activeBindings.TryGetValue(ControlAction.UsePlaceItem, out var useBind) || useBind.IsNone)
+        {
+            useBind = InputBinding.FromMouse(1);
+            activeBindings[ControlAction.UsePlaceItem] = useBind;
+            PlayerPrefs.SetString(PrefPrefix + ControlAction.UsePlaceItem, useBind.Serialize());
+            changed = true;
+        }
+
+        if (activeBindings.TryGetValue(ControlAction.DropItem, out var dropBind))
+        {
+            bool dropIsRightClick = dropBind.kind == InputBindingKind.MouseButton && dropBind.mouseButton == 1;
+            bool dropIsLeftClick  = dropBind.kind == InputBindingKind.MouseButton && dropBind.mouseButton == 0;
+            bool collidesWithUse  = !dropBind.IsNone && BindingsEqual(dropBind, useBind);
+            if (dropIsRightClick || dropIsLeftClick || collidesWithUse)
+            {
+                var safeDrop = InputBinding.FromKey(Key.Q);
+                activeBindings[ControlAction.DropItem] = safeDrop;
+                PlayerPrefs.SetString(PrefPrefix + ControlAction.DropItem, safeDrop.Serialize());
+                changed = true;
+            }
+        }
+
+        if (changed) PlayerPrefs.Save();
     }
 
     public static InputBinding GetBinding(ControlAction action)
@@ -214,6 +256,11 @@ public static class EldaraInputBindings
     public static void SetBinding(ControlAction action, InputBinding binding, bool savePrefs = true)
     {
         EnsureLoaded();
+        // Cegah Jatuhkan Item (DropItem) menimpa Klik Kiri / Klik Kanan agar menanam/menyerang tidak pernah salah buang item!
+        if (action == ControlAction.DropItem && binding.kind == InputBindingKind.MouseButton && (binding.mouseButton == 0 || binding.mouseButton == 1))
+        {
+            binding = InputBinding.FromKey(Key.Q);
+        }
         activeBindings[action] = binding;
         PlayerPrefs.SetString(PrefPrefix + action, binding.Serialize());
         if (savePrefs) PlayerPrefs.Save();

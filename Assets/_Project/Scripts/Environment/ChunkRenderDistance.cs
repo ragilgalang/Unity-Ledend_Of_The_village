@@ -181,6 +181,12 @@ public class ChunkRenderDistance : MonoBehaviour
             for (int i = 0; i < lakesRoot.transform.childCount; i++)
             {
                 var ch = lakesRoot.transform.GetChild(i);
+                // Samudra terbuka & cakrawala laut (Ocean_*) selalu aktif agar tidak pernah hilang/terpotong!
+                if (ch.name.StartsWith("Ocean_"))
+                {
+                    if (!ch.gameObject.activeSelf) ch.gameObject.SetActive(true);
+                    continue;
+                }
                 var mr = ch.GetComponent<MeshRenderer>();
                 float rad = mr != null ? Mathf.Max(mr.bounds.extents.x, mr.bounds.extents.z) : 35f;
                 Vector3 p = ch.position;
@@ -267,7 +273,15 @@ public class ChunkRenderDistance : MonoBehaviour
                 }
                 continue;
             }
-            if (ch.name == "--- 3D WILDFLOWERS ---" || ch.name.Contains("BOUNDARY") || ch.name.Contains("Portal"))
+            if (ch.name == "--- 3D WILDFLOWERS ---"
+                || ch.name.Contains("BOUNDARY")
+                || ch.name.Contains("Portal")
+                || ch.name.StartsWith("Jungle_")
+                || ch.name.StartsWith("JungleHerb")
+                || ch.name.StartsWith("JungleLotus")
+                || ch.name.StartsWith("AncientRelic")
+                || ch.name.StartsWith("NPC_")
+                || ch.name.StartsWith("Elite_"))
                 continue;
 
             looseItems.Add(ch);
@@ -502,8 +516,18 @@ public class ChunkRenderDistance : MonoBehaviour
 
         foreach (var child in children)
         {
-            // Jangan masukkan chunk lain atau sub-container (seperti --- 3D WILDFLOWERS ---) ke dalam chunk!
-            if (child.name.StartsWith("Chunk_") || child.name.StartsWith("---")) continue;
+            // Jangan masukkan chunk lain, sub-container, atau landmark Jungle (Kuil, Jalan, Kolam, NPC, Guardian, Resource) ke dalam chunk 25m!
+            if (child.name.StartsWith("Chunk_")
+                || child.name.StartsWith("---")
+                || child.name.Contains("BOUNDARY")
+                || child.name.Contains("Portal")
+                || child.name.StartsWith("Jungle_")
+                || child.name.StartsWith("JungleHerb")
+                || child.name.StartsWith("JungleLotus")
+                || child.name.StartsWith("AncientRelic")
+                || child.name.StartsWith("NPC_")
+                || child.name.StartsWith("Elite_"))
+                continue;
 
             Vector3 pos = child.position;
             int cx = Mathf.FloorToInt(pos.x / chunkSize);

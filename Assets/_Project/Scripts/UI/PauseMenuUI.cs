@@ -179,8 +179,9 @@ public class PauseMenuUI : MonoBehaviour
 
         if (EldaraSettingsPanelUI.ShouldBlockEscapeClose) return;
 
-        // Jika Konsol Command sedang terbuka (atau baru saja ditutup dengan ESC di frame ini), jangan buka Pause
-        if (!isPaused && (EldaraCommandConsoleUI.IsAnyOpen || EldaraCommandConsoleUI.ConsumedEscapeThisFrame))
+        // Jika Konsol Command atau Peta Dunia sedang terbuka (atau baru saja ditutup dengan ESC di frame ini), jangan buka Pause
+        if (!isPaused && (EldaraCommandConsoleUI.IsAnyOpen || EldaraCommandConsoleUI.ConsumedEscapeThisFrame ||
+                          EldaraWorldMapUI.IsFullMapOpen || EldaraWorldMapUI.ConsumedEscapeThisFrame))
             return;
 
         bool toggle = false;

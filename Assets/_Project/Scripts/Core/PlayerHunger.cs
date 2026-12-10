@@ -152,7 +152,16 @@ public class PlayerHunger : MonoBehaviour
             return;
         }
 
-        // Hitung laju pengurangan lapar berdasarkan tingkat aktivitas nyata pemain
+        int diff = EldaraWorldStore.ActiveWorld != null ? EldaraWorldStore.ActiveWorld.difficulty : 2;
+        float diffMult = diff switch
+        {
+            1 => 0.72f, // Mudah: berkurang perlahan
+            3 => 1.35f, // Sulit: lebih cepat lapar
+            _ => 1.00f  // Normal
+        };
+
+        // Hitung laju pengurangan lapar berdasarkan tingkat aktivitas nyata pemain:
+        // Diam = 0, Berjalan santai = sangat lambat, Lari Cepat (Sprint) = cepat habis (ala Minecraft)
         float horizontalSpeed = 0f;
         if (hasLastPos)
         {
@@ -163,23 +172,25 @@ public class PlayerHunger : MonoBehaviour
         lastWorldPos = transform.position;
         hasLastPos = true;
 
-        float drainPerSec = 0.045f; // metabolisme dasar (sangat lembut saat diam)
+        bool isSprinting = playerController != null && playerController.IsSprinting;
+        float drainPerSec = 0f;
         if (playerController != null && playerController.IsClimbingLadder)
         {
-            drainPerSec += 0.22f;
+            drainPerSec = isSprinting ? 0.26f : 0.09f;
         }
         else if (playerController != null && playerController.isSwimming)
         {
-            drainPerSec += 0.24f;
+            drainPerSec = isSprinting ? 0.28f : 0.09f;
         }
-        else if (playerController != null && playerController.IsSprinting && horizontalSpeed > 1.2f)
+        else if (isSprinting && horizontalSpeed > 1.2f)
         {
-            drainPerSec += 0.30f;
+            drainPerSec = 0.36f; // Berlari cepat menguras stamina/lapar jauh lebih cepat
         }
         else if (horizontalSpeed > 0.45f)
         {
-            drainPerSec += 0.09f;
+            drainPerSec = 0.025f; // Berjalan santai di mode Normal sangat hemat lapar
         }
+        drainPerSec *= diffMult;
 
         if (Current > 0f)
         {
@@ -214,14 +225,15 @@ public class PlayerHunger : MonoBehaviour
                 regenTimer = 0f;
             }
 
-            // 2. Kelaparan ekstrem (0%): kurangi HP perlahan hingga batas aman 10 HP
-            if (IsStarving && playerHealth.Current > 10f)
+            // 2. Kelaparan ekstrem (0%): kurangi HP perlahan sesuai tingkat kesulitan
+            float starveFloor = diff == 1 ? 50f : (diff >= 3 ? 2f : 5f);
+            if (IsStarving && playerHealth.Current > starveFloor)
             {
                 starveTimer += dt;
                 if (starveTimer >= 4.5f)
                 {
                     starveTimer = 0f;
-                    float dmg = Mathf.Min(3f, playerHealth.Current - 10f);
+                    float dmg = Mathf.Min(3f, playerHealth.Current - starveFloor);
                     if (dmg > 0f) playerHealth.Damage(dmg);
                     if (Time.time - lastLowWarningTime > 30f)
                     {
@@ -248,9 +260,11 @@ public class PlayerHunger : MonoBehaviour
 
     public void Consume(float amount)
     {
-        if (amount <= 0f) return;
+        if (amount <= 0f || EldaraWorldStore.IsCreativeMode || EldaraWorldStore.IsPeacefulMode) return;
+        int diff = EldaraWorldStore.ActiveWorld != null ? EldaraWorldStore.ActiveWorld.difficulty : 2;
+        float mult = diff == 1 ? 0.65f : (diff >= 3 ? 1.15f : 0.80f);
         float prev = Current;
-        Current = Mathf.Max(0f, Current - amount);
+        Current = Mathf.Max(0f, Current - amount * mult);
         if (!Mathf.Approximately(prev, Current))
             OnChanged?.Invoke(Current, max);
     }

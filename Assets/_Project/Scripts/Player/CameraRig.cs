@@ -45,6 +45,10 @@ public class CameraRig : MonoBehaviour
     float curHeight, curDistance, curFov, yawOffset;
     float aimZoomOffset;
     bool lastHideRenderers = false;
+    bool cutsceneOverrideActive = false;
+    Vector3 cutsceneCamPos;
+    Quaternion cutsceneCamRot;
+    float cutsceneFov = 54f;
     Vector2 pendingMouseDelta;
     readonly RaycastHit[] collisionHits = new RaycastHit[16];
 
@@ -86,7 +90,7 @@ public class CameraRig : MonoBehaviour
 
     void Update()
     {
-        if (!EldaraSettingsPanelUI.IsRebindingKey && !EldaraCommandConsoleUI.IsAnyOpen && Time.timeScale > 0.001f &&
+        if (!EldaraSettingsPanelUI.IsRebindingKey && !EldaraCommandConsoleUI.IsAnyOpen && !EldaraWorldMapUI.IsFullMapOpen && Time.timeScale > 0.001f &&
             EldaraInputBindings.WasPressedThisFrame(ControlAction.TogglePerspective))
         {
             CycleMode();
@@ -100,7 +104,8 @@ public class CameraRig : MonoBehaviour
                 (DialogueManager.Instance == null || !DialogueManager.Instance.IsActive) &&
                 (InventoryUI.Instance == null || !InventoryUI.Instance.IsOpen) &&
                 (EldaraCraftingUI.Instance == null || !EldaraCraftingUI.Instance.IsOpen) &&
-                !EldaraCommandConsoleUI.IsAnyOpen)
+                !EldaraCommandConsoleUI.IsAnyOpen &&
+                !EldaraWorldMapUI.IsFullMapOpen)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -113,16 +118,43 @@ public class CameraRig : MonoBehaviour
         }
     }
 
-    public void SetYaw(float newYaw)
+    public void SetYaw(float newYaw, bool snapImmediate = false)
     {
         yaw = newYaw;
         targetYaw = newYaw;
         pendingMouseDelta = Vector2.zero;
+        if (snapImmediate && !cutsceneOverrideActive && target != null)
+        {
+            Quaternion rot = Quaternion.Euler(pitch, yaw + yawOffset, 0f);
+            Vector3 pivot = target.position + Vector3.up * curHeight;
+            transform.position = pivot - rot * Vector3.forward * curDistance;
+            transform.rotation = rot;
+        }
     }
 
     void LateUpdate()
     {
-        if (!target || Time.timeScale <= 0.001f)
+        if (Time.timeScale <= 0.001f)
+        {
+            pendingMouseDelta = Vector2.zero;
+            return;
+        }
+
+        if (cutsceneOverrideActive)
+        {
+            pendingMouseDelta = Vector2.zero;
+            float dtCut = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            float tCut = 1f - Mathf.Exp(-9.5f * dtCut);
+            transform.position = Vector3.Lerp(transform.position, cutsceneCamPos, tCut);
+            transform.rotation = Quaternion.Slerp(transform.rotation, cutsceneCamRot, tCut);
+            curFov = Mathf.Lerp(curFov, cutsceneFov, tCut);
+            if (cam != null) cam.fieldOfView = curFov;
+            curDistance = target != null ? Vector3.Distance(transform.position, target.position + Vector3.up * curHeight) : 5f;
+            UpdateRendererVisibility();
+            return;
+        }
+
+        if (!target)
         {
             pendingMouseDelta = Vector2.zero;
             return;
@@ -210,6 +242,31 @@ public class CameraRig : MonoBehaviour
     public void SetAimZoomOffset(float fovDelta)
     {
         aimZoomOffset = Mathf.Clamp(fovDelta, -22f, 15f);
+    }
+
+    public void SetCutsceneCamera(Vector3 worldPos, Vector3 lookAtWorldPos, bool snapImmediate = false)
+    {
+        cutsceneOverrideActive = true;
+        Vector3 toTarget = lookAtWorldPos - worldPos;
+        if (toTarget.sqrMagnitude < 0.001f) toTarget = Vector3.forward;
+        cutsceneCamPos = worldPos;
+        cutsceneCamRot = Quaternion.LookRotation(toTarget.normalized, Vector3.up);
+        cutsceneFov = 54f;
+
+        if (snapImmediate)
+        {
+            transform.position = cutsceneCamPos;
+            transform.rotation = cutsceneCamRot;
+            curFov = cutsceneFov;
+            if (cam != null) cam.fieldOfView = cutsceneFov;
+            curDistance = target != null ? Vector3.Distance(transform.position, target.position + Vector3.up * curHeight) : 5f;
+            UpdateRendererVisibility(true);
+        }
+    }
+
+    public void ClearCutsceneCamera()
+    {
+        cutsceneOverrideActive = false;
     }
 
     float TargetHeight()    => IsFirstPerson ? fpHeight : tpHeight;

@@ -41,6 +41,8 @@ public class SaveData
     public string questId;
     public List<int> questProgress = new();
     public bool bossDefeated;
+    public bool day5GuardReported;
+    public bool day8InvasionResolved;
 }
 
 /// <summary>
@@ -287,7 +289,9 @@ public class SaveSystem : MonoBehaviour
             playerLevel = HotbarHUD.PlayerLevel,
             playerXp = HotbarHUD.PlayerXp,
             selectedHotbarSlot = HotbarHUD.Instance != null ? HotbarHUD.Instance.SelectedSlotIndex : 0,
-            bossDefeated = GameManager.Instance != null && GameManager.Instance.BossDefeated
+            bossDefeated = GameManager.Instance != null && GameManager.Instance.BossDefeated,
+            day5GuardReported = EldaraGoblinRaidDirector.Instance != null && EldaraGoblinRaidDirector.Instance.Day5GuardReported,
+            day8InvasionResolved = EldaraGoblinRaidDirector.Instance != null && EldaraGoblinRaidDirector.Instance.Day8InvasionResolved
         };
 
         if (Inventory.Instance != null)
@@ -417,6 +421,10 @@ public class SaveSystem : MonoBehaviour
 
         if (GameManager.Instance != null)
             GameManager.Instance.BossDefeated = d.bossDefeated;
+
+        var raidDir = EldaraGoblinRaidDirector.EnsureExists();
+        if (raidDir != null)
+            raidDir.ApplyLoadedStoryState(d.day5GuardReported, d.day8InvasionResolved);
 
         // Level, XP, & Slot Hotbar
         HotbarHUD.SetExperience(d.playerLevel, d.playerXp);

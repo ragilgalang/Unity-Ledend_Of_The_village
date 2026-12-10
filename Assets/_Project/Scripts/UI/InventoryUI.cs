@@ -263,6 +263,8 @@ public class InventoryUI : MonoBehaviour
     {
         if (open && EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen)
             EldaraCraftingUI.Instance.SetOpen(false);
+        if (open && EldaraWorldMapUI.IsFullMapOpen)
+            EldaraWorldMapUI.CloseFullMapStatic();
 
         isOpen = open;
         if (canvasGo != null)

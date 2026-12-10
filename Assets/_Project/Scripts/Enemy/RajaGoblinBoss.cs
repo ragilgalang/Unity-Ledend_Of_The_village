@@ -2,10 +2,11 @@ using UnityEngine;
 using UnityEngine.AI;
 
 [RequireComponent(typeof(NavMeshAgent), typeof(Health))]
-public class RajaGoblinBoss : MonoBehaviour
+public class RajaGoblinBoss : HostileMobBase
 {
     [Header("Serangan")]
     [SerializeField] float meleeRange = 3f, meleeDamage = 20f, meleeCooldown = 1.6f;
+    [SerializeField] float detectRange = 24f, maxChaseDistance = 36f, leashRadius = 45f;
 
     [Header("Panggil Anak Buah")]
     [SerializeField] GameObject minionPrefab;
@@ -19,7 +20,21 @@ public class RajaGoblinBoss : MonoBehaviour
     Transform player;
     int phase = 1;
     float nextAttack, nextSummon;
-    bool dead;
+    bool dead, engaged;
+    Vector3 homePos;
+
+    public override bool IsMobDead => dead;
+
+    public override void OnRestoredFromPeaceful()
+    {
+        if (dead) return;
+        engaged = false;
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        {
+            agent.isStopped = false;
+            agent.SetDestination(homePos);
+        }
+    }
 
     void Awake()
     {
@@ -29,6 +44,7 @@ public class RajaGoblinBoss : MonoBehaviour
 
     void Start()
     {
+        homePos = transform.position;
         var p = GameObject.FindWithTag("Player") ?? GameObject.Find("Player");
         if (p) player = p.transform;
         agent.stoppingDistance = meleeRange - 0.5f;
@@ -44,7 +60,7 @@ public class RajaGoblinBoss : MonoBehaviour
         phase = p;
         if (anim) anim.SetTrigger("Roar");
 
-        if (phase == 2) Summon();
+        if (phase == 2 && !ShouldIgnorePlayer) Summon();
         if (phase == 3)
         {
             agent.speed *= 1.5f;
@@ -57,7 +73,35 @@ public class RajaGoblinBoss : MonoBehaviour
         if (dead || !player) return;
         if (anim) anim.SetFloat("Speed", agent.velocity.magnitude);
 
+        if (ShouldIgnorePlayer)
+        {
+            engaged = false;
+            if (agent != null && agent.isOnNavMesh)
+            {
+                agent.isStopped = false;
+                agent.SetDestination(homePos);
+            }
+            return;
+        }
+
         float dist = Vector3.Distance(transform.position, player.position);
+        float distHome = Vector3.Distance(transform.position, homePos);
+        if (!engaged)
+        {
+            if (dist <= detectRange) engaged = true;
+            else return;
+        }
+        if (dist > maxChaseDistance || distHome > leashRadius)
+        {
+            engaged = false;
+            if (agent != null && agent.isOnNavMesh)
+            {
+                agent.isStopped = false;
+                agent.SetDestination(homePos);
+            }
+            return;
+        }
+
         if (dist > meleeRange)
         {
             agent.isStopped = false;

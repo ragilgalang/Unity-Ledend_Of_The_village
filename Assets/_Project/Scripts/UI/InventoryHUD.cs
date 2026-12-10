@@ -17,6 +17,19 @@ public class InventoryHUD : MonoBehaviour, IPointerClickHandler
         Refresh();
     }
 
+    void Update()
+    {
+        if (!text) return;
+        bool hide =
+            EldaraVideoSettings.HideHud ||
+            EldaraWorldMapUI.IsFullMapOpen ||
+            (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) ||
+            (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
+            (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen) ||
+            (DialogueManager.Instance != null && DialogueManager.Instance.IsActive);
+        if (text.enabled == hide) text.enabled = !hide;
+    }
+
     void OnDestroy()
     {
         if (Inventory.Instance) Inventory.Instance.OnChanged -= Refresh;

@@ -5,20 +5,27 @@ using UnityEngine.InputSystem;
 public class PlayerController : MonoBehaviour
 {
     [SerializeField] float walkSpeed = 4f, runSpeed = 7f, turnSpeed = 12f, gravity = -20f;
+    [SerializeField] float flySpeed = 10.5f, flySprintSpeed = 19.5f, flyVerticalSpeed = 7.5f;
     [SerializeField] Animator anim;
 
     public bool inputLocked;
     public bool IsSprinting { get; private set; }
     public bool isSwimming { get; set; }
+    public bool IsFlying { get; private set; }
     public bool IsClimbingLadder => activeLadder != null;
     public ClimbableLadder ActiveLadder => activeLadder;
     public float LadderClimbInput { get; private set; }
 
     CharacterController cc;
     float vy;
+    Vector3 flyHorizVel;
     float lastWTapTime = -10f;
+    float lastJumpTapTime = -10f;
+    float flyStartGraceTimer;
     bool doubleTapSprinting;
+    bool shownFlightControlHint;
     const float DoubleTapWindow = 0.28f;
+    const float DoubleTapFlyWindow = 0.32f;
 
     // Status memanjat tangga
     ClimbableLadder activeLadder;
@@ -254,9 +261,21 @@ public class PlayerController : MonoBehaviour
     {
         var kb = Keyboard.current;
 
+        bool canFly = EldaraWorldStore.IsCreativeMode;
+        if (!canFly && IsFlying)
+        {
+            IsFlying = false;
+            flyHorizVel = Vector3.zero;
+        }
+
         // Jika sedang memanjat tangga, jalankan mode panjat tangga khusus
         if (activeLadder != null)
         {
+            if (IsFlying)
+            {
+                IsFlying = false;
+                flyHorizVel = Vector3.zero;
+            }
             UpdateLadderClimbing(kb);
             return;
         }
@@ -266,6 +285,8 @@ public class PlayerController : MonoBehaviour
         bool run = false;
 
         bool jump = false;
+        bool jumpHeld = false;
+        bool sneakHeld = false;
         if (!inputLocked)
         {
             bool fwdPressed = EldaraInputBindings.IsPressed(ControlAction.MoveForward);
@@ -282,13 +303,46 @@ public class PlayerController : MonoBehaviour
             if (EldaraInputBindings.IsPressed(ControlAction.MoveBack))  move.y -= 1;
             if (EldaraInputBindings.IsPressed(ControlAction.MoveRight)) move.x += 1;
             if (EldaraInputBindings.IsPressed(ControlAction.MoveLeft))  move.x -= 1;
-            run  = EldaraInputBindings.IsPressed(ControlAction.Sprint) || (doubleTapSprinting && fwdPressed);
-            jump = EldaraInputBindings.WasPressedThisFrame(ControlAction.Jump);
+            run       = EldaraInputBindings.IsPressed(ControlAction.Sprint) || (doubleTapSprinting && fwdPressed);
+            jump      = EldaraInputBindings.WasPressedThisFrame(ControlAction.Jump);
+            jumpHeld  = EldaraInputBindings.IsPressed(ControlAction.Jump);
+            sneakHeld = EldaraInputBindings.IsPressed(ControlAction.Sneak);
+
+            // Deteksi 2x tekan Spasi (Jump) di Mode Kreatif untuk aktif/nonaktif Terbang seperti Minecraft!
+            if (canFly && jump)
+            {
+                if (Time.unscaledTime - lastJumpTapTime <= DoubleTapFlyWindow)
+                {
+                    IsFlying = !IsFlying;
+                    lastJumpTapTime = -10f;
+                    if (IsFlying)
+                    {
+                        isSwimming = false;
+                        vy = Mathf.Max(vy, 3.0f);
+                        flyStartGraceTimer = 0.18f;
+                        if (!shownFlightControlHint)
+                        {
+                            shownFlightControlHint = true;
+                            InventoryUI.ShowToast("<color=#9AE6FF>Mode Terbang Aktif</color> • Spasi: Naik | LeftCtrl: Turun | 2x Spasi: Mendarat");
+                        }
+                    }
+                    else
+                    {
+                        flyHorizVel = Vector3.zero;
+                        vy = Mathf.Min(vy, 0f);
+                    }
+                }
+                else
+                {
+                    lastJumpTapTime = Time.unscaledTime;
+                }
+            }
         }
         else
         {
             doubleTapSprinting = false;
         }
+        if (flyStartGraceTimer > 0f) flyStartGraceTimer = Mathf.Max(0f, flyStartGraceTimer - Time.unscaledDeltaTime);
         IsSprinting = run && move.sqrMagnitude > 0.01f;
 
         // Arah gerak berdasarkan yaw pandangan, bukan transform kamera
@@ -314,33 +368,60 @@ public class PlayerController : MonoBehaviour
 
         if (cc != null && cc.enabled)
         {
-            if (isSwimming)
+            if (IsFlying)
             {
-                // Saat berenang di air, gravitasi darat dimatikan (diatur oleh OceanWorldWaterSwim)
-                vy = 0f;
-            }
-            else if (cc.isGrounded)
-            {
-                if (jump)
+                isSwimming = false;
+                float vertInput = (jumpHeld ? 1f : 0f) - (sneakHeld ? 1f : 0f);
+                float vertSpeed = flyVerticalSpeed * (run ? 1.35f : 1f);
+                float targetVy = vertInput * vertSpeed;
+                vy = Mathf.MoveTowards(vy, targetVy, 34f * Time.deltaTime);
+
+                float targetFlySpd = run ? flySprintSpeed : flySpeed;
+                Vector3 targetHoriz = dir * targetFlySpd;
+                flyHorizVel = Vector3.Lerp(flyHorizVel, targetHoriz, 11f * Time.deltaTime);
+
+                Vector3 vel = flyHorizVel;
+                vel.y = vy;
+                cc.Move(vel * Time.deltaTime);
+
+                // Jika menyentuh tanah saat tidak sedang menahan naik & lewat masa jeda awal terbang -> otomatis mendarat seperti Minecraft
+                if (cc.isGrounded && flyStartGraceTimer <= 0f && !jumpHeld && vertInput <= 0f)
                 {
-                    vy = 6.2f; // Lompat untuk melompati rintangan kecil / tangga
-                }
-                else
-                {
-                    vy = -1.5f; // Rekat lembut ke tanah tanpa menekan berlebihan
+                    IsFlying = false;
+                    flyHorizVel = Vector3.zero;
+                    vy = -1.5f;
                 }
             }
             else
             {
-                vy = Mathf.Max(vy + gravity * Time.deltaTime, -14f); // Cegah gravitasi ekstrem yang mengunci pergerakan
-            }
+                if (isSwimming)
+                {
+                    // Saat berenang di air, gravitasi darat dimatikan (diatur oleh OceanWorldWaterSwim / EldaraLakeWaterSwim)
+                    vy = 0f;
+                }
+                else if (cc.isGrounded)
+                {
+                    if (jump)
+                    {
+                        vy = 6.2f; // Lompat untuk melompati rintangan kecil / tangga
+                    }
+                    else
+                    {
+                        vy = -1.5f; // Rekat lembut ke tanah tanpa menekan berlebihan
+                    }
+                }
+                else
+                {
+                    vy = Mathf.Max(vy + gravity * Time.deltaTime, -14f); // Cegah gravitasi ekstrem yang mengunci pergerakan
+                }
 
-            float moveSpeed = run ? (isSwimming ? runSpeed * 1.18f : runSpeed) : walkSpeed;
-            Vector3 vel = dir * moveSpeed;
-            vel.y = vy;
-            cc.Move(vel * Time.deltaTime);
+                float moveSpeed = run ? (isSwimming ? runSpeed * 1.18f : runSpeed) : walkSpeed;
+                Vector3 vel = dir * moveSpeed;
+                vel.y = vy;
+                cc.Move(vel * Time.deltaTime);
+            }
         }
 
-        if (anim) anim.SetFloat("Speed", dir.magnitude * (run ? 1f : 0.5f));
+        if (anim) anim.SetFloat("Speed", IsFlying ? 0f : dir.magnitude * (run ? 1f : 0.5f));
     }
 }

@@ -28,6 +28,20 @@ namespace Eldara
         public const float VillageLakeRadiusX  = 14.5f;
         public const float VillageLakeRadiusZ  = 34.0f;
         public const float VillageLakeMaxDepth = 9.50f;
+        public const float OceanSeaLevel       = -0.55f;
+
+        private struct OffshoreIsletSpec
+        {
+            public Vector2 centerXZ;
+            public float radius;
+            public float peakHeight;
+        }
+
+        private static readonly OffshoreIsletSpec[] OffshoreIslets = new OffshoreIsletSpec[]
+        {
+            new OffshoreIsletSpec { centerXZ = new Vector2(-495f,  -75f), radius = 44f, peakHeight = 4.2f },
+            new OffshoreIsletSpec { centerXZ = new Vector2(-665f,  135f), radius = 52f, peakHeight = 5.6f },
+        };
 
         public struct CaveEntranceSpec
         {
@@ -76,12 +90,17 @@ namespace Eldara
 
         public static readonly NaturalLakeSpec[] NaturalLakes = new NaturalLakeSpec[]
         {
-            new NaturalLakeSpec { name = "Lake_CherryGrove_Inner", centerXZ = new Vector2(-175f,  210f), radius = 24f,  waterY = -0.55f, bedDepth = 8.5f },
-            new NaturalLakeSpec { name = "Lake_CherryGrove_High",  centerXZ = new Vector2(-390f,  460f), radius = 28f,  waterY = 12.2f,  bedDepth = 7.5f },
-            new NaturalLakeSpec { name = "Oasis_Desert_Inner",     centerXZ = new Vector2( 220f, -210f), radius = 22f,  waterY = -0.50f, bedDepth = 8.2f },
-            new NaturalLakeSpec { name = "Oasis_Desert_Deep",      centerXZ = new Vector2( 560f, -490f), radius = 32f,  waterY = -0.50f, bedDepth = 8.5f },
-            new NaturalLakeSpec { name = "Lagoon_Jungle_NE",       centerXZ = new Vector2( 460f,  460f), radius = 28f,  waterY = -0.55f, bedDepth = 8.8f },
-            new NaturalLakeSpec { name = "Ocean_WesternSea",       centerXZ = new Vector2(-690f,   40f), radius = 260f, waterY = -0.60f, bedDepth = 10.5f },
+            new NaturalLakeSpec { name = "Lake_CherryGrove_Inner", centerXZ = new Vector2(-175f,  210f), radius = 24f,  waterY = -0.55f, bedDepth = 6.5f },
+            new NaturalLakeSpec { name = "Lake_CherryGrove_High",  centerXZ = new Vector2(-390f,  460f), radius = 28f,  waterY = 12.2f,  bedDepth = 5.8f },
+            new NaturalLakeSpec { name = "Oasis_Desert_Inner",     centerXZ = new Vector2( 220f, -210f), radius = 30f,  waterY = 11.0f,  bedDepth = 4.6f },
+            new NaturalLakeSpec { name = "Oasis_Desert_West",      centerXZ = new Vector2( 130f, -370f), radius = 28f,  waterY = 10.0f,  bedDepth = 4.4f },
+            new NaturalLakeSpec { name = "Oasis_Desert_East",      centerXZ = new Vector2( 630f, -215f), radius = 31f,  waterY = 12.0f,  bedDepth = 4.8f },
+            new NaturalLakeSpec { name = "Oasis_Desert_Deep",      centerXZ = new Vector2( 560f, -490f), radius = 36f,  waterY = 12.5f,  bedDepth = 5.2f },
+            new NaturalLakeSpec { name = "Oasis_Desert_South",     centerXZ = new Vector2( 310f, -645f), radius = 32f,  waterY = 11.5f,  bedDepth = 4.8f },
+            new NaturalLakeSpec { name = "Lagoon_Jungle_NE",       centerXZ = new Vector2( 460f,  460f), radius = 28f,  waterY = -0.55f, bedDepth = 6.8f },
+            new NaturalLakeSpec { name = "Swamp_Goblin_Moat",      centerXZ = new Vector2(-360f, -578f), radius = 20f,  waterY =  4.2f,  bedDepth = 3.2f },
+            new NaturalLakeSpec { name = "Swamp_Goblin_West",      centerXZ = new Vector2(-470f, -630f), radius = 24f,  waterY =  3.8f,  bedDepth = 3.6f },
+            new NaturalLakeSpec { name = "Swamp_Goblin_East",      centerXZ = new Vector2(-245f, -700f), radius = 25f,  waterY =  4.0f,  bedDepth = 3.6f },
         };
 
         private struct LandmarkPeak
@@ -107,7 +126,7 @@ namespace Eldara
             new LandmarkPeak { center = new Vector2( 310f,  660f), radius = 135f, height = 38f },
 
             // Gumuk & Puncak Pasir Gurun (Desert — Timur & Tenggara)
-            new LandmarkPeak { center = new Vector2( 210f,  -45f), radius = 72f,  height = 22f },
+            new LandmarkPeak { center = new Vector2( 245f, -155f), radius = 76f,  height = 24f },
             new LandmarkPeak { center = new Vector2( 510f, -170f), radius = 135f, height = 30f },
             new LandmarkPeak { center = new Vector2( 670f, -340f), radius = 145f, height = 34f },
             new LandmarkPeak { center = new Vector2( 640f, -640f), radius = 155f, height = 38f },
@@ -134,7 +153,8 @@ namespace Eldara
             Desert,      // Timur & Tenggara
             Ocean,       // Pantai & Laut Barat
             Jungle,      // Timur Laut
-            CherryGrove  // Utara & Barat Laut
+            CherryGrove, // Utara & Barat Laut
+            GoblinBiome  // Rawa & Benteng Goblin (Selatan Jauh / Barat Daya Jauh)
         }
 
         public static string GetBiomeDisplayName(BiomeKind biome) => biome switch
@@ -145,6 +165,7 @@ namespace Eldara
             BiomeKind.Ocean       => "Samudra & Pantai Karang (Ocean)",
             BiomeKind.Jungle      => "Hutan Rimba & Bambu (Jungle)",
             BiomeKind.CherryGrove => "Hutan Sakura (Cherry Grove)",
+            BiomeKind.GoblinBiome => "Rawa & Benteng Goblin (Goblin Biome)",
             _                     => "Alam Eldara"
         };
 
@@ -201,9 +222,41 @@ namespace Eldara
             return Mathf.Clamp(y, -VillageLakeMaxDepth - 0.20f, -0.008f);
         }
 
+        /// <summary>
+        /// Garis pantai organik Samudra Barat (teluk &amp; tanjung alami membentang luas di sisi barat Desa Eldara).
+        /// Di sebelah barat nilai X ini permukaan menurun mulus menjadi perairan dangkal karang &amp; samudra luas terbuka.
+        /// </summary>
+        public static float GetOceanCoastlineX(float z)
+        {
+            float bayCurve = Mathf.Sin(z * 0.0095f + 0.4f) * 28f
+                           + Mathf.Cos(z * 0.022f - 0.7f) * 14f
+                           + (Mathf.PerlinNoise(8200f + z * 0.0075f, 9300f) - 0.5f) * 34f;
+            float zSpread = 0f;
+            if (z > 240f)  zSpread = Smooth01((z - 240f) / 250f) * 185f;
+            if (z < -220f) zSpread = Smooth01((-220f - z) / 250f) * 195f;
+            return Mathf.Min(-225f, -262f + bayCurve - zSpread);
+        }
+
+        public static float GetOceanZWindow(float z)
+        {
+            return Smooth01((z + 490f) / 145f) * (1f - Smooth01((z - 455f) / 145f));
+        }
+
+        public static bool IsInsideOceanWater(float x, float z, float extraMargin = 0f)
+        {
+            float zWin = GetOceanZWindow(z);
+            if (zWin < 0.12f) return false;
+            float coastX = GetOceanCoastlineX(z);
+            if (x > coastX + extraMargin) return false;
+            return SampleHeight(x, z) < OceanSeaLevel + 0.12f + extraMargin * 0.08f;
+        }
+
         public static bool IsInsideNaturalLakeWater(float x, float z, float extraMargin = 1.5f)
         {
             if (SampleVillageLakeNormDist(x, z) <= 1.0f + extraMargin / 14.5f)
+                return true;
+
+            if (IsInsideOceanWater(x, z, extraMargin))
                 return true;
 
             Vector2 p = new Vector2(x, z);
@@ -227,7 +280,9 @@ namespace Eldara
                 roadDist = Mathf.Min(roadDist, DistPointToSegment(new Vector2(x, z), NorthBendSegments[i][0], NorthBendSegments[i][1]));
             }
             float innerRoadCap = 1f - Smooth01((Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) - 430f) / 60f);
-            float roadMask = Mathf.Lerp(1f, Smooth01((roadDist - 8.5f) / 26f), innerRoadCap);
+            // Hentikan jalan poros barat tepat sebelum bibir pantai Samudra Barat agar tidak membentuk jembatan tanah di tengah laut!
+            float westBeachRoadStop = 1f - Smooth01((GetOceanCoastlineX(z) + 28f - x) / 36f) * GetOceanZWindow(z);
+            float roadMask = Mathf.Lerp(1f, Smooth01((roadDist - 8.5f) / 26f), innerRoadCap * westBeachRoadStop);
             float altarMask = CircleFlatMask(x, z, 0f, 75f, 9.5f, 15f);
 
             float midHubMask = 1f;
@@ -239,9 +294,9 @@ namespace Eldara
             float megaHubMask = 1f;
             megaHubMask = Mathf.Min(megaHubMask, CircleFlatMask(x, z, 0f, 380f, 42f, 26f));
             megaHubMask = Mathf.Min(megaHubMask, CircleFlatMask(x, z, 0f, -380f, 36f, 24f));
-            megaHubMask = Mathf.Min(megaHubMask, CircleFlatMask(x, z, -380f, 0f, 56f, 24f));
+            // Catatan: bekas hub barat (-380, 0) dihapus agar Samudra Barat 100% terbuka luas tanpa daratan datar palsu
             megaHubMask = Mathf.Min(megaHubMask, CircleFlatMask(x, z, 380f, 0f, 42f, 24f));
-            megaHubMask = Mathf.Min(megaHubMask, RectFlatMask(x, z, 215f, 485f, 215f, 485f, 26f));
+            megaHubMask = Mathf.Min(megaHubMask, RectFlatMask(x, z, 198f, 502f, 198f, 502f, 28f));
 
             return villageMask * roadMask * altarMask * midHubMask * megaHubMask;
         }
@@ -276,8 +331,9 @@ namespace Eldara
             // 2. Pegunungan Rimba (Timur Laut) & Teras Sakura (Utara & Barat Laut)
             float northHills = (softRidge * 20f + Mathf.Max(0f, fbm) * 12f) * northWeight;
 
-            // 3. Gumuk Pasir Gurun Barchan Berpunggung Alami (domain-warped crescent dune ridges — bukan garis sinus kaku!)
-            float desertMask = eastWeight * Smooth01((85f - z) / 160f);
+            // 3. Gumuk Pasir Gurun Barchan Berpunggung Alami (padang pasir diperluas ke barat & selatan, dimulai di selatan batas baru Jungle!)
+            float desertEastWeight = Smooth01((x - 10f) / 96f);
+            float desertMask = desertEastWeight * Smooth01((-85f - z) / 135f);
             float warpDune = Mathf.PerlinNoise(6100f + x * 0.008f, 7200f + z * 0.008f) * 3.8f;
             float ridgeA   = 1f - Mathf.Abs(Mathf.Sin(x * 0.022f + z * 0.015f + warpDune));
             float ridgeB   = 1f - Mathf.Abs(Mathf.Sin(x * 0.013f - z * 0.026f + n1 * 2.6f));
@@ -288,24 +344,38 @@ namespace Eldara
             float paleMask = southWeight * (1f - 0.85f * eastWeight);
             float paleHills = (softRidge * 16f + (fbm * 0.5f + 0.5f) * 10f) * paleMask;
 
-            // 5. Garis Pantai Teluk Berlekuk Organik menuju Ocean Barat (aman di luar -435m)
-            float coastCoveWarp = (Mathf.PerlinNoise(8200f + x * 0.009f, 9300f + z * 0.009f) - 0.5f) * 75f;
-            float oceanMask = Smooth01((-x + coastCoveWarp - 435f) / 140f) * Smooth01((z + 240f) / 160f) * (1f - Smooth01((z - 340f) / 150f));
+            // 5. Kumpulkan seluruh kontur daratan (bukit, Cherry Terrace, puncak ikonik, & bingkai tepi) DAHULU
+            //    SEBELUM melandaikan & memahat palung Samudra Barat agar dasar laut benar-benar di bawah muka air (-0.55m s.d. -13.5m)!
+            float oceanZWin     = GetOceanZWindow(z);
+            float coastX        = GetOceanCoastlineX(z);
+            float coastDist     = coastX - x; // < 0 di daratan pantai, 0 di bibir air, > 0 ke arah samudra luas!
+            float beachFlatten  = Smooth01((coastDist + 72f) / 88f) * oceanZWin;
+            float openSeaMask   = Smooth01((coastDist + 2f) / 42f) * oceanZWin;
+            float deepSeaT      = Smooth01(Mathf.Max(0f, coastDist) / 185f) * oceanZWin;
 
-            float rawH = rollingHills * (1f - 0.40f * desertMask - 0.65f * oceanMask)
-                       + northHills * (1f - oceanMask * 0.8f)
-                       + desertDunes
-                       + paleHills
-                       - oceanMask * 9.5f;
+            float landH = rollingHills * (1f - 0.40f * desertMask)
+                        + northHills
+                        + desertDunes
+                        + paleHills;
+
+            Vector2 pos2 = new Vector2(x, z);
 
             // Dataran Tinggi Cherry Grove Terrace di (-390, 460)
-            Vector2 pos2 = new Vector2(x, z);
             float cherryD = Vector2.Distance(pos2, new Vector2(-390f, 460f));
             if (cherryD < 180f)
             {
                 float cBlend = 1f - Smooth01((cherryD - 65f) / 115f);
                 float cPlateau = 13.0f + fbm * 3.8f;
-                rawH = Mathf.Lerp(rawH, cPlateau, cBlend * 0.72f);
+                landH = Mathf.Lerp(landH, cPlateau, cBlend * 0.72f);
+            }
+
+            // Lembah Benteng & Kampung Rawa Goblin di (-360, -660): dataran rawa rata terapit tebing curam alami!
+            float goblinD = Vector2.Distance(pos2, new Vector2(-360f, -660f));
+            if (goblinD < 125f)
+            {
+                float gBlend = 1f - Smooth01((goblinD - 58f) / 67f);
+                float gFloor = 4.65f + fbm * 0.45f;
+                landH = Mathf.Lerp(landH, gFloor, gBlend);
             }
 
             // Puncak Bukit Ikonik
@@ -321,28 +391,77 @@ namespace Eldara
                     peakContribution = Mathf.Max(peakContribution, pk.height * falloff * detailMod);
                 }
             }
-            rawH = Mathf.Max(rawH, peakContribution + rollingHills * 0.22f);
+            landH = Mathf.Max(landH, peakContribution + rollingHills * 0.22f);
 
-            // Bingkai pegunungan cakrawala di tepi dunia (lewati sisi barat laut agar menghadap Ocean terbuka)
+            // Bingkai pegunungan cakrawala di tepi dunia — 100% DIHAPUS di sisi Samudra Barat agar laut terbuka tak berujung!
             float edgeDist = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z));
-            float rimFactor = Smooth01((edgeDist - (WorldHalfSize - 85f)) / 75f) * (1f - oceanMask * 0.65f);
-            rawH += rimFactor * (22f + softRidge * 24f);
+            float westOpenHorizon = Smooth01((-x - 420f) / 160f) * oceanZWin;
+            float rimFactor = Smooth01((edgeDist - (WorldHalfSize - 85f)) / 75f) * (1f - westOpenHorizon);
+            landH += rimFactor * (22f + softRidge * 24f);
+
+            // 6. Pahat Pantai Pasir Landai -> Terumbu Karang Dangkal -> Palung Samudra Dalam (-13.5m)
+            float beachBerm   = Mathf.Lerp(2.35f, OceanSeaLevel + 0.12f, Smooth01((coastDist + 56f) / 56f))
+                              + (fbm * 0.5f + 0.5f) * 0.70f * (1f - openSeaMask);
+            float seabedRip   = (fbm * 0.95f + (softRidge - 0.5f) * 1.1f) * (0.35f + 0.65f * deepSeaT);
+            float oceanFloorY = Mathf.Lerp(OceanSeaLevel - 0.35f, -13.5f, Mathf.Pow(deepSeaT, 0.78f)) + seabedRip;
+            float coastalTarget = Mathf.Lerp(beachBerm, oceanFloorY, Smooth01((coastDist + 6f) / 22f));
+
+            float rawH = Mathf.Lerp(landH, coastalTarget, beachFlatten);
+
+            // Pulau karang tropis kecil di tengah Samudra Barat agar cakrawala laut makin hidup
+            if (openSeaMask > 0.25f)
+            {
+                for (int k = 0; k < OffshoreIslets.Length; k++)
+                {
+                    var isl = OffshoreIslets[k];
+                    float id = Vector2.Distance(pos2, isl.centerXZ);
+                    if (id < isl.radius * 1.65f)
+                    {
+                        float it = 1f - Smooth01(id / (isl.radius * 1.65f));
+                        float dome = Mathf.Pow(it, 1.35f) * (isl.peakHeight + 7.5f) + (fbm * 0.6f) * it;
+                        rawH = Mathf.Max(rawH, -7.2f + dome);
+                    }
+                }
+            }
 
             float h = Mathf.Lerp(-0.008f, rawH, mask);
 
-            // Cekungan Danau, Oasis, & Cekungan Ocean
+            // Cekungan Danau & Oasis Alami — bertepi pantai landai + lembah transisi lebar (100% bebas lubang kawah curam!)
             for (int i = 0; i < NaturalLakes.Length; i++)
             {
                 var lk = NaturalLakes[i];
+                bool isOasis = lk.name.Contains("Oasis");
+                float shoreApron = isOasis ? 17f : 9f;   // tepi pantai/teras datar hijau tepat di pinggir air
+                float outerBlend = isOasis ? 44f : 26f;  // lereng lembah pasir halus menuju gumuk sekitar
+                float totalR = lk.radius + shoreApron + outerBlend;
+
                 float d = Vector2.Distance(pos2, lk.centerXZ);
-                if (d < lk.radius * 1.38f)
+                if (d >= totalR) continue;
+
+                float shoreEdgeY = lk.waterY + 0.14f;
+                float terraceY   = lk.waterY + (isOasis ? 1.35f : 1.05f);
+
+                if (d <= lk.radius)
                 {
-                    float lakeBlend = 1f - Smooth01(d / (lk.radius * 1.32f));
+                    // Dasar danau landai bertahap dari bibir air ke tengah (enak untuk jalan masuk & berenang!)
                     float rn = Mathf.Clamp01(d / lk.radius);
-                    float surfaceRim = lk.waterY + 0.55f;
-                    float bowl = surfaceRim - lk.bedDepth * Mathf.Pow(Mathf.Max(0f, 1f - Mathf.Pow(rn, 2.2f)), 0.58f);
-                    if (d > lk.radius) bowl = Mathf.Lerp(surfaceRim, h, Smooth01((d - lk.radius) / (lk.radius * 0.38f)));
-                    h = Mathf.Lerp(h, bowl, lakeBlend);
+                    float depthShape = Mathf.Pow(Mathf.Max(0f, 1f - rn * rn), 0.90f);
+                    float organicBed = Mathf.Sin(x * 0.18f + z * 0.14f) * 0.18f * (1f - rn);
+                    h = shoreEdgeY - lk.bedDepth * depthShape + organicBed;
+                }
+                else if (d <= lk.radius + shoreApron)
+                {
+                    // Pantai landai & sabuk hijau Oasis untuk tempat berdiri Pohon Kurma & Unta minum
+                    float st = Smooth01((d - lk.radius) / shoreApron);
+                    float gentleRip = (fbm * 0.30f) * st;
+                    h = Mathf.Lerp(shoreEdgeY, terraceY, st) + gentleRip;
+                }
+                else
+                {
+                    // Transisi lembah sangat lembut menuju gumuk pasir / bukit sekitar
+                    float ot = Smooth01((d - (lk.radius + shoreApron)) / outerBlend);
+                    float startY = terraceY + fbm * 0.30f;
+                    h = Mathf.Lerp(startY, h, ot);
                 }
             }
 
@@ -358,19 +477,25 @@ namespace Eldara
             float wz = z - warp * 0.7f;
 
             // Zona 5 Bioma Eksklusif mengelilingi Desa Eldara:
-            // 1. Ocean (Barat: dari pantai barat sampai samudra terbuka)
-            if (wx < -220f && wz >= -230f && wz <= 360f)
+            // 1. Ocean (Pantai Pasir & Samudra Luas Barat — mengikuti garis pantai organik!)
+            float coastX = GetOceanCoastlineX(z);
+            if (x < coastX + 46f && GetOceanZWindow(z) > 0.28f)
                 return BiomeKind.Ocean;
 
-            // 2. Jungle (Timur Laut)
-            if (wx > 88f && wz > 75f)
+            // 2. Jungle (Diperluas: Timur Laut, Utara-Tengah, & Timur Tengah-Selatan!)
+            float jungleWestEdge = Mathf.Lerp(16f, -135f, Smooth01((wz - 95f) / 150f));
+            if (wx > jungleWestEdge && wz > -95f)
                 return BiomeKind.Jungle;
 
-            // 3. Desert (Timur & Tenggara)
-            if (wx > 88f && wz <= 75f)
+            // 3. Desert (Tenggara, Timur Selatan & Tengah Selatan — padang pasir luas!)
+            if (wx > 16f && wz <= -95f)
                 return BiomeKind.Desert;
 
-            // 4. Pale Garden (Barat Daya & Selatan)
+            // 4. Goblin Biome (Rawa & Benteng Goblin — Selatan Jauh & Barat Daya Jauh!)
+            if (wz <= -470f && wx <= 22f)
+                return BiomeKind.GoblinBiome;
+
+            // 5. Pale Garden (Barat Daya & Selatan Tengah)
             if (wz < -78f)
                 return BiomeKind.PaleGarden;
 
@@ -392,8 +517,9 @@ namespace Eldara
 
             Color villageGrassTint = Color.Lerp(new Color(0.73f, 0.89f, 0.59f), new Color(0.79f, 0.93f, 0.65f), patch);
             Color cherryGrassTint  = Color.Lerp(new Color(0.68f, 0.88f, 0.58f), new Color(0.95f, 0.70f, 0.82f), Mathf.SmoothStep(0.32f, 0.84f, patch));
-            Color jungleGrassTint  = Color.Lerp(new Color(0.42f, 0.82f, 0.36f), new Color(0.54f, 0.90f, 0.44f), patch);
+            Color jungleGrassTint  = Color.Lerp(new Color(0.36f, 0.78f, 0.30f), new Color(0.50f, 0.88f, 0.40f), patch);
             Color paleGardenTint   = Color.Lerp(new Color(0.50f, 0.54f, 0.52f), new Color(0.64f, 0.66f, 0.63f), patch);
+            Color goblinBogTint    = Color.Lerp(new Color(0.18f, 0.28f, 0.17f), new Color(0.28f, 0.38f, 0.22f), patch);
             Color desertSand       = Color.Lerp(new Color(0.86f, 0.75f, 0.48f), new Color(0.94f, 0.84f, 0.56f), patch);
             Color coastSand        = Color.Lerp(new Color(0.84f, 0.78f, 0.56f), new Color(0.90f, 0.84f, 0.64f), patch);
             Color oceanBed         = new Color(0.16f, 0.30f, 0.32f);
@@ -404,11 +530,14 @@ namespace Eldara
             float wz = z - warp * 0.7f;
 
             // Bobot halus tiap bioma (100% menyatu organik, tanpa garis patah)
-            float wJungle = Smooth01((wx - 60f) / 95f) * Smooth01((wz - 50f) / 95f);
-            float wDesert = Smooth01((wx - 60f) / 95f) * (1f - Smooth01((wz - 45f) / 95f));
-            float wPale   = Smooth01((-wz - 55f) / 95f) * (1f - wDesert);
-            float wOcean  = Smooth01((-wx - 190f) / 115f) * Smooth01((wz + 260f) / 120f) * (1f - Smooth01((wz - 320f) / 120f));
-            float wCherry = Mathf.Max(Smooth01((wz - 55f) / 95f), Smooth01((-wx - 85f) / 95f)) * (1f - wJungle) * (1f - wOcean * 0.85f);
+            float jWestCol = Mathf.Lerp(2f, -142f, Smooth01((wz - 95f) / 150f));
+            float wJungle = Smooth01((wx - jWestCol) / 88f) * Smooth01((wz + 108f) / 92f);
+            float wDesert = Smooth01((wx - 8f) / 90f) * (1f - Smooth01((wz + 98f) / 90f));
+            float wGoblin = Smooth01((-wz - 435f) / 76f) * (1f - wDesert);
+            float wPale   = Smooth01((-wz - 55f) / 95f) * (1f - wDesert) * (1f - wGoblin) * (1f - wJungle);
+            float coastXForCol = GetOceanCoastlineX(z);
+            float wOcean  = Smooth01((coastXForCol + 58f - x) / 68f) * GetOceanZWindow(z);
+            float wCherry = Mathf.Max(Smooth01((wz - 55f) / 95f), Smooth01((-wx - 85f) / 95f)) * (1f - wJungle) * (1f - wOcean * 0.92f);
 
             Color col = villageGrassTint;
             nonGrassFactor = 0f;
@@ -428,6 +557,15 @@ namespace Eldara
                 nonGrassFactor = Mathf.Max(nonGrassFactor, wPale * 0.62f);
                 surfaceMatType = Mathf.Lerp(surfaceMatType, 1.0f, wPale * 0.8f);
             }
+            if (wGoblin > 0.001f)
+            {
+                // Tanah rawa gambut gelap, lumut zamrud keruh & bebatuan kelam khas markas Goblin
+                float mudPatch = Mathf.PerlinNoise(6400f + x * 0.025f, 7100f + z * 0.025f);
+                Color bogColor = Color.Lerp(goblinBogTint, new Color(0.14f, 0.17f, 0.14f), Smooth01((mudPatch - 0.52f) / 0.35f));
+                col = Color.Lerp(col, bogColor, wGoblin);
+                nonGrassFactor = Mathf.Max(nonGrassFactor, wGoblin * 0.72f);
+                surfaceMatType = Mathf.Lerp(surfaceMatType, 0.65f, wGoblin * 0.75f);
+            }
             if (wDesert > 0.001f)
             {
                 col = Color.Lerp(col, desertSand, wDesert);
@@ -436,23 +574,45 @@ namespace Eldara
             }
             if (wOcean > 0.001f)
             {
-                float deepT = Smooth01((-y - 1.5f) / 6.5f);
-                Color sandOrBed = Color.Lerp(coastSand, oceanBed, deepT);
+                Color dryBeachSand = Color.Lerp(new Color(0.93f, 0.86f, 0.66f), new Color(0.87f, 0.79f, 0.58f), patch);
+                Color wetShoreSand = new Color(0.74f, 0.66f, 0.46f);
+                Color reefTurqBed  = new Color(0.28f, 0.58f, 0.56f);
+                float wetT  = Smooth01((OceanSeaLevel + 0.55f - y) / 1.15f);
+                float reefT = Smooth01((OceanSeaLevel - 0.85f - y) / 3.4f);
+                float deepT = Smooth01((OceanSeaLevel - 4.2f - y) / 6.5f);
+                Color sandOrBed = Color.Lerp(dryBeachSand, wetShoreSand, wetT);
+                sandOrBed = Color.Lerp(sandOrBed, reefTurqBed, reefT * 0.65f);
+                sandOrBed = Color.Lerp(sandOrBed, oceanBed, deepT);
                 col = Color.Lerp(col, sandOrBed, wOcean);
-                nonGrassFactor = Mathf.Max(nonGrassFactor, wOcean * 0.95f);
+                nonGrassFactor = Mathf.Max(nonGrassFactor, wOcean * 0.97f);
                 surfaceMatType = Mathf.Lerp(surfaceMatType, 0.25f, wOcean);
             }
 
-            // Danau Alami
+            // Danau Alami & Sabuk Hijau Oasis Gurun
             for (int i = 0; i < NaturalLakes.Length; i++)
             {
                 float d = Vector2.Distance(new Vector2(x, z), NaturalLakes[i].centerXZ);
-                float shore = 1f - Smooth01((d - NaturalLakes[i].radius * 0.85f) / 9.0f);
+                bool isOasis = NaturalLakes[i].name.Contains("Oasis");
+                if (isOasis)
+                {
+                    // Sabuk rumput hijau segar mengelilingi pantai landai Oasis Gurun (radius + 1.5m s.d. radius + 20m)
+                    float outerRing = 1f - Smooth01((d - (NaturalLakes[i].radius + 4.0f)) / 18.0f);
+                    float innerCut  = Smooth01((d - (NaturalLakes[i].radius + 0.6f)) / 3.8f);
+                    float oasisGrass = outerRing * innerCut;
+                    if (oasisGrass > 0.001f)
+                    {
+                        Color oasisTint = Color.Lerp(new Color(0.36f, 0.72f, 0.29f), new Color(0.54f, 0.82f, 0.38f), patch);
+                        col = Color.Lerp(col, oasisTint, oasisGrass * 0.90f);
+                        nonGrassFactor = Mathf.Lerp(nonGrassFactor, 0.08f, oasisGrass * 0.85f);
+                        surfaceMatType = Mathf.Lerp(surfaceMatType, 0.0f, oasisGrass * 0.85f);
+                    }
+                }
+                float shore = 1f - Smooth01((d - (NaturalLakes[i].radius + 0.5f)) / 5.5f);
                 if (shore > 0.001f)
                 {
-                    float deepT = 1f - Smooth01((d - NaturalLakes[i].radius * 0.25f) / (NaturalLakes[i].radius * 0.55f));
-                    Color deepNatCol = new Color(0.14f, 0.24f, 0.24f);
-                    Color natBedCol = Color.Lerp(lakeSand, deepNatCol, deepT * 0.85f);
+                    float deepT = 1f - Smooth01((d - NaturalLakes[i].radius * 0.20f) / (NaturalLakes[i].radius * 0.72f));
+                    Color deepNatCol = isOasis ? new Color(0.16f, 0.44f, 0.44f) : new Color(0.14f, 0.24f, 0.24f);
+                    Color natBedCol = Color.Lerp(lakeSand, deepNatCol, deepT * 0.82f);
                     col = Color.Lerp(col, natBedCol, shore * 0.92f);
                     nonGrassFactor = Mathf.Max(nonGrassFactor, shore * 0.92f);
                     surfaceMatType = Mathf.Lerp(surfaceMatType, 0.25f, shore * 0.7f);
@@ -563,7 +723,7 @@ namespace Eldara
             return Mathf.Max(0f, centerY - minY);
         }
 
-        public static GameObject BuildSmoothWorldTerrain(Material terrainMat, Material waterMat)
+        public static GameObject BuildSmoothWorldTerrain(Material terrainMat, Material waterMat, Material oceanWaterMat = null)
         {
             var oldRoot = GameObject.Find(TerrainRootName);
             while (oldRoot != null)
@@ -607,8 +767,66 @@ namespace Eldara
                 }
             }
 
-            BuildNaturalLakesVisuals(waterMat);
+            BuildNaturalLakesVisuals(waterMat, oceanWaterMat);
             return root;
+        }
+
+        /// <summary>
+        /// Membangun ulang sebagian chunk terrain (mis. sisi Samudra Barat cx=0..4) tanpa menyentuh Desa maupun 4 bioma lainnya.
+        /// Mengembalikan pasangan (nama mesh, Mesh baru) agar dapat disalin ke Mesh_MinecraftSmoothChunks.asset secara instan.
+        /// </summary>
+        public static List<(string meshName, Mesh mesh, GameObject chunkGo)> RebuildTerrainChunksRange(
+            GameObject terrainRoot, Material terrainMat, int minCx, int maxCx, int minCz = 0, int maxCz = ChunksPerAxis - 1)
+        {
+            var rebuilt = new List<(string, Mesh, GameObject)>();
+            if (terrainRoot == null) return rebuilt;
+
+            float totalSize = WorldHalfSize * 2f;
+            float chunkSpan = totalSize / ChunksPerAxis;
+            float step = chunkSpan / QuadsPerChunk;
+
+            minCx = Mathf.Clamp(minCx, 0, ChunksPerAxis - 1);
+            maxCx = Mathf.Clamp(maxCx, minCx, ChunksPerAxis - 1);
+            minCz = Mathf.Clamp(minCz, 0, ChunksPerAxis - 1);
+            maxCz = Mathf.Clamp(maxCz, minCz, ChunksPerAxis - 1);
+
+            for (int cz = minCz; cz <= maxCz; cz++)
+            {
+                for (int cx = minCx; cx <= maxCx; cx++)
+                {
+                    float startX = -WorldHalfSize + cx * chunkSpan;
+                    float startZ = -WorldHalfSize + cz * chunkSpan;
+                    Mesh newMesh = BuildSingleTerrainChunkMesh(cx, cz, startX, startZ, step, QuadsPerChunk);
+
+                    string goName = $"TerrainChunk_{cx}_{cz}";
+                    Transform existing = terrainRoot.transform.Find(goName);
+                    GameObject chunkGo;
+                    if (existing != null)
+                    {
+                        chunkGo = existing.gameObject;
+                    }
+                    else
+                    {
+                        chunkGo = new GameObject(goName);
+                        chunkGo.transform.SetParent(terrainRoot.transform, false);
+                        chunkGo.isStatic = true;
+                    }
+
+                    var mf = chunkGo.GetComponent<MeshFilter>() ?? chunkGo.AddComponent<MeshFilter>();
+                    mf.sharedMesh = newMesh;
+
+                    var mr = chunkGo.GetComponent<MeshRenderer>() ?? chunkGo.AddComponent<MeshRenderer>();
+                    if (terrainMat != null) mr.sharedMaterial = terrainMat;
+                    mr.shadowCastingMode = ShadowCastingMode.On;
+                    mr.receiveShadows = true;
+
+                    var mc = chunkGo.GetComponent<MeshCollider>() ?? chunkGo.AddComponent<MeshCollider>();
+                    mc.sharedMesh = newMesh;
+
+                    rebuilt.Add((newMesh.name, newMesh, chunkGo));
+                }
+            }
+            return rebuilt;
         }
 
         private static Mesh BuildSingleTerrainChunkMesh(int cx, int cz, float startX, float startZ, float step, int quads)
@@ -810,7 +1028,7 @@ namespace Eldara
             return mesh;
         }
 
-        private static void BuildNaturalLakesVisuals(Material waterMat)
+        public static GameObject BuildNaturalLakesVisuals(Material waterMat, Material oceanWaterMat = null)
         {
             var oldLakes = GameObject.Find(LakesRootName);
             while (oldLakes != null)
@@ -867,6 +1085,179 @@ namespace Eldara
                         seed: 6500 + i * 97);
                 }
             }
+
+            // Samudra Barat Terbuka Luas (Bukan piringan danau! Membentang dari garis pantai ke cakrawala barat tanpa batas!)
+            Material seaMat = oceanWaterMat != null ? oceanWaterMat : waterMat;
+            BuildOpenOceanSurface(lakesRoot.transform, seaMat);
+            return lakesRoot;
+        }
+
+        private static void BuildOpenOceanSurface(Transform parent, Material seaMat)
+        {
+            // 1. Hamparan Laut Utama & Pantai Dangkal (X: -920m .. -195m, Z: -520m .. +490m)
+            //    Setiap vertex menghitung kedalaman dasar laut asli sehingga busa ombak & warna toska kristal memeluk pantai & pulau!
+            var mainSeaGo = new GameObject("Ocean_OpenSea_Main");
+            mainSeaGo.transform.SetParent(parent, false);
+            mainSeaGo.transform.position = new Vector3(0f, OceanSeaLevel, 0f);
+            var mainMesh = CreateDepthAwareOceanMesh("WaterMesh_OceanOpenSea", -920f, -195f, -520f, 490f, 76, 76);
+            mainSeaGo.AddComponent<MeshFilter>().sharedMesh = mainMesh;
+            var mainMr = mainSeaGo.AddComponent<MeshRenderer>();
+            if (seaMat != null) mainMr.sharedMaterial = seaMat;
+            mainMr.shadowCastingMode = ShadowCastingMode.Off;
+            mainMr.receiveShadows = true;
+
+            // 2. Cakrawala Samudra Tak Berujung di luar batas barat (X: -2850m .. -918m, Z: -1800m .. +1800m)
+            var horizonGo = new GameObject("Ocean_Horizon_Endless");
+            horizonGo.transform.SetParent(parent, false);
+            horizonGo.transform.position = new Vector3(0f, OceanSeaLevel, 0f);
+            var horizonMesh = CreateFlatDeepOceanMesh("WaterMesh_OceanHorizon", -2850f, -918f, -1800f, 1800f, 16, 16);
+            horizonGo.AddComponent<MeshFilter>().sharedMesh = horizonMesh;
+            var horMr = horizonGo.AddComponent<MeshRenderer>();
+            if (seaMat != null) horMr.sharedMaterial = seaMat;
+            horMr.shadowCastingMode = ShadowCastingMode.Off;
+            horMr.receiveShadows = false;
+
+            // 3. Kawanan ikan tropis berenang di perairan dangkal teluk karang
+            Vector2[] reefBayCenters =
+            {
+                new Vector2(-315f,   30f),
+                new Vector2(-335f, -125f),
+                new Vector2(-435f,  -55f)
+            };
+            for (int b = 0; b < reefBayCenters.Length; b++)
+            {
+                var bayAnchor = new GameObject($"OceanReef_FishBay_{b + 1}");
+                bayAnchor.transform.SetParent(mainSeaGo.transform, false);
+                bayAnchor.transform.localPosition = new Vector3(reefBayCenters[b].x, 0f, reefBayCenters[b].y);
+                RiverFishBuilder.SpawnLakeFishSchools(
+                    lakeRoot: bayAnchor.transform,
+                    fishGroup: bayAnchor.transform,
+                    boundHalfX: 28f,
+                    boundHalfZ: 28f,
+                    waterSurfaceLocalY: 0f,
+                    maxLakeDepth: 4.5f,
+                    totalFishCount: 12,
+                    isVillageLake: false,
+                    seed: 7800 + b * 113);
+            }
+        }
+
+        private static Mesh CreateDepthAwareOceanMesh(
+            string name, float minX, float maxX, float minZ, float maxZ, int segsX, int segsZ)
+        {
+            int vx = segsX + 1;
+            int vz = segsZ + 1;
+            int count = vx * vz;
+
+            var verts = new Vector3[count];
+            var norms = new Vector3[count];
+            var uvs   = new Vector2[count];
+            var uv1s  = new Vector2[count];
+            var tris  = new int[segsX * segsZ * 6];
+
+            for (int iz = 0; iz < vz; iz++)
+            {
+                float tz = iz / (float)segsZ;
+                float wz = Mathf.Lerp(minZ, maxZ, tz);
+                for (int ix = 0; ix < vx; ix++)
+                {
+                    float tx = ix / (float)segsX;
+                    float wx = Mathf.Lerp(minX, maxX, tx);
+                    int idx = iz * vx + ix;
+
+                    float groundY = SampleHeight(wx, wz);
+                    float depth = Mathf.Max(0f, OceanSeaLevel - groundY);
+                    float shoreFactor = 1f - Smooth01(depth / 4.2f);
+
+                    verts[idx] = new Vector3(wx, 0f, wz);
+                    norms[idx] = Vector3.up;
+                    uvs[idx]   = new Vector2(tx * 12f, tz * 12f);
+                    uv1s[idx]  = new Vector2(shoreFactor, 0f);
+                }
+            }
+
+            int ti = 0;
+            for (int iz = 0; iz < segsZ; iz++)
+            {
+                for (int ix = 0; ix < segsX; ix++)
+                {
+                    int i00 = iz * vx + ix;
+                    int i10 = i00 + 1;
+                    int i01 = i00 + vx;
+                    int i11 = i01 + 1;
+                    tris[ti++] = i00; tris[ti++] = i01; tris[ti++] = i11;
+                    tris[ti++] = i00; tris[ti++] = i11; tris[ti++] = i10;
+                }
+            }
+
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, uv1s);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            var b = mesh.bounds;
+            b.Expand(new Vector3(4f, 4f, 4f));
+            mesh.bounds = b;
+            return mesh;
+        }
+
+        private static Mesh CreateFlatDeepOceanMesh(
+            string name, float minX, float maxX, float minZ, float maxZ, int segsX, int segsZ)
+        {
+            int vx = segsX + 1;
+            int vz = segsZ + 1;
+            int count = vx * vz;
+
+            var verts = new Vector3[count];
+            var norms = new Vector3[count];
+            var uvs   = new Vector2[count];
+            var uv1s  = new Vector2[count];
+            var tris  = new int[segsX * segsZ * 6];
+
+            for (int iz = 0; iz < vz; iz++)
+            {
+                float tz = iz / (float)segsZ;
+                float wz = Mathf.Lerp(minZ, maxZ, tz);
+                for (int ix = 0; ix < vx; ix++)
+                {
+                    float tx = ix / (float)segsX;
+                    float wx = Mathf.Lerp(minX, maxX, tx);
+                    int idx = iz * vx + ix;
+
+                    verts[idx] = new Vector3(wx, 0f, wz);
+                    norms[idx] = Vector3.up;
+                    uvs[idx]   = new Vector2(tx * 24f, tz * 24f);
+                    uv1s[idx]  = Vector2.zero; // 0 = samudra biru tua dalam terbuka
+                }
+            }
+
+            int ti = 0;
+            for (int iz = 0; iz < segsZ; iz++)
+            {
+                for (int ix = 0; ix < segsX; ix++)
+                {
+                    int i00 = iz * vx + ix;
+                    int i10 = i00 + 1;
+                    int i01 = i00 + vx;
+                    int i11 = i01 + 1;
+                    tris[ti++] = i00; tris[ti++] = i01; tris[ti++] = i11;
+                    tris[ti++] = i00; tris[ti++] = i11; tris[ti++] = i10;
+                }
+            }
+
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(verts);
+            mesh.SetNormals(norms);
+            mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, uv1s);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            var b = mesh.bounds;
+            b.Expand(new Vector3(8f, 4f, 8f));
+            mesh.bounds = b;
+            return mesh;
         }
 
         private static Mesh CreateSmoothWaterDiscMesh(string name, float radius, int segments)

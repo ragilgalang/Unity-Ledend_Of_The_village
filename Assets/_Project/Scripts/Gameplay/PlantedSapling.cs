@@ -11,7 +11,7 @@ using UnityEngine;
 /// </summary>
 public class PlantedSapling : Interactable
 {
-    public enum TreeSpecies { Oak, Pine, Birch, AutumnOak }
+    public enum TreeSpecies { Oak, Pine, Birch, AutumnOak, Jungle, Bamboo, DatePalm }
 
     public class TreeTemplate
     {
@@ -19,6 +19,7 @@ public class PlantedSapling : Interactable
         public Material trunkMat;
         public Mesh foliageMesh;
         public Material foliageMat;
+        public Vector3 canopyLocalPos = Vector3.zero;
         public float typicalScale = 1f;
         public float colHeight = 8.5f;
         public float colRadius = 0.55f;
@@ -45,6 +46,8 @@ public class PlantedSapling : Interactable
     private static Material pineLeafMat;
     private static Material birchLeafMat;
     private static Material autumnLeafMat;
+    private static Material jungleLeafMat;
+    private static Material bambooLeafMat;
     private Renderer soilRenderer;
 
     public static void ResetTemplates() => CachedTemplates.Clear();
@@ -52,6 +55,9 @@ public class PlantedSapling : Interactable
     public static TreeSpecies ParseSpecies(string nameOrItemId)
     {
         string s = (nameOrItemId ?? "").ToLowerInvariant();
+        if (s.Contains("datepalm") || s.Contains("date_palm") || s.Contains("kurma")) return TreeSpecies.DatePalm;
+        if (s.Contains("bamboo") || s.Contains("bambu")) return TreeSpecies.Bamboo;
+        if (s.Contains("gianttree") || s.Contains("midtree") || s.Contains("jungle")) return TreeSpecies.Jungle;
         if (s.Contains("pine"))   return TreeSpecies.Pine;
         if (s.Contains("birch"))  return TreeSpecies.Birch;
         if (s.Contains("autumn")) return TreeSpecies.AutumnOak;
@@ -59,13 +65,16 @@ public class PlantedSapling : Interactable
     }
 
     public static bool IsSaplingItemId(string itemId) =>
-        !string.IsNullOrEmpty(itemId) && (itemId == "sapling" || itemId.StartsWith("sapling_"));
+        !string.IsNullOrEmpty(itemId) && (itemId == "sapling" || itemId.StartsWith("sapling_") || itemId == "bamboo");
 
     public static string GetSaplingItemId(TreeSpecies sp) => sp switch
     {
         TreeSpecies.Pine      => "sapling_pine",
         TreeSpecies.Birch     => "sapling_birch",
         TreeSpecies.AutumnOak => "sapling_autumn",
+        TreeSpecies.Jungle    => "sapling_jungle",
+        TreeSpecies.Bamboo    => "bamboo",
+        TreeSpecies.DatePalm  => "sapling_date_palm",
         _                     => "sapling_oak"
     };
 
@@ -74,6 +83,9 @@ public class PlantedSapling : Interactable
         TreeSpecies.Pine      => "Bibit Pohon Pinus",
         TreeSpecies.Birch     => "Bibit Pohon Birch",
         TreeSpecies.AutumnOak => "Bibit Pohon Oak Gugur",
+        TreeSpecies.Jungle    => "Bibit Pohon Rimba",
+        TreeSpecies.Bamboo    => "Tunas Bambu Rimba",
+        TreeSpecies.DatePalm  => "Sapling Kurma",
         _                     => "Bibit Pohon Oak"
     };
 
@@ -83,8 +95,8 @@ public class PlantedSapling : Interactable
         TreeSpecies sp = ParseSpecies(treeRoot.name);
         if (CachedTemplates.ContainsKey(sp)) return;
 
-        Transform trunkTr = treeRoot.Find("Trunk");
-        Transform canopyTr = treeRoot.Find("Canopy_Foliage");
+        Transform trunkTr = treeRoot.Find("Trunk") ?? treeRoot.Find("BambooCulms");
+        Transform canopyTr = treeRoot.Find("Canopy_Foliage") ?? treeRoot.Find("Canopy") ?? treeRoot.Find("BambooLeaves") ?? treeRoot.Find("Canopy_Fronds");
         if (trunkTr == null || canopyTr == null) return;
 
         var trunkMf = trunkTr.GetComponent<MeshFilter>();
@@ -94,15 +106,19 @@ public class PlantedSapling : Interactable
         if (trunkMf == null || trunkMf.sharedMesh == null || canopyMf == null || canopyMf.sharedMesh == null) return;
 
         var cap = treeRoot.GetComponent<CapsuleCollider>();
+        float typScale = sp == TreeSpecies.Jungle
+            ? Mathf.Clamp(treeRoot.localScale.y, 0.55f, 1.15f)
+            : Mathf.Clamp(treeRoot.localScale.y, 0.78f, 1.25f);
         CachedTemplates[sp] = new TreeTemplate
         {
-            trunkMesh    = trunkMf.sharedMesh,
-            trunkMat     = trunkMr != null ? trunkMr.sharedMaterial : null,
-            foliageMesh  = canopyMf.sharedMesh,
-            foliageMat   = canopyMr != null ? canopyMr.sharedMaterial : null,
-            typicalScale = Mathf.Clamp(treeRoot.localScale.y, 0.78f, 1.25f),
-            colHeight    = cap != null ? cap.height : (sp == TreeSpecies.Pine ? 11f : 8.5f),
-            colRadius    = cap != null ? cap.radius : (sp == TreeSpecies.Pine ? 0.45f : 0.60f)
+            trunkMesh      = trunkMf.sharedMesh,
+            trunkMat       = trunkMr != null ? trunkMr.sharedMaterial : null,
+            foliageMesh    = canopyMf.sharedMesh,
+            foliageMat     = canopyMr != null ? canopyMr.sharedMaterial : null,
+            canopyLocalPos = canopyTr.localPosition,
+            typicalScale   = typScale,
+            colHeight      = cap != null ? cap.height : (sp == TreeSpecies.Jungle ? 14f : (sp == TreeSpecies.Pine ? 11f : 8.5f)),
+            colRadius      = cap != null ? cap.radius : (sp == TreeSpecies.Jungle ? 1.10f : (sp == TreeSpecies.Pine ? 0.45f : 0.60f))
         };
     }
 
@@ -112,7 +128,20 @@ public class PlantedSapling : Interactable
         for (int i = 0; i < trees.Length; i++)
         {
             if (trees[i] != null) CacheTemplateFromTree(trees[i].transform);
-            if (CachedTemplates.Count >= 4) break;
+            if (CachedTemplates.Count >= 6) break;
+        }
+        if (!CachedTemplates.ContainsKey(TreeSpecies.Jungle))
+        {
+            var jTrees = FindObjectsByType<JungleTreeSway>(FindObjectsSortMode.None);
+            for (int i = 0; i < jTrees.Length; i++)
+            {
+                if (jTrees[i] != null) { CacheTemplateFromTree(jTrees[i].transform); break; }
+            }
+        }
+        if (!CachedTemplates.ContainsKey(TreeSpecies.DatePalm))
+        {
+            var palm = GameObject.Find("Desert_DatePalm_Tree");
+            if (palm != null) CacheTemplateFromTree(palm.transform);
         }
     }
 
@@ -169,30 +198,43 @@ public class PlantedSapling : Interactable
         spr.transform.SetParent(transform, false);
         sproutRoot = spr.transform;
 
-        Material barkM = Species == TreeSpecies.Birch ? birchStemMat : stemMat;
+        Material barkM = Species == TreeSpecies.Birch ? birchStemMat : (Species == TreeSpecies.Bamboo ? bambooLeafMat : stemMat);
         Material leafM = Species switch
         {
             TreeSpecies.Pine      => pineLeafMat,
             TreeSpecies.Birch     => birchLeafMat,
             TreeSpecies.AutumnOak => autumnLeafMat,
+            TreeSpecies.Jungle    => jungleLeafMat,
+            TreeSpecies.Bamboo    => bambooLeafMat,
             _                     => oakLeafMat
         };
 
-        // Batang utama + ranting kecil
-        Prim(PrimitiveType.Cylinder, sproutRoot, new Vector3(0f, 0.34f, 0f), new Vector3(0f, 0f, 3f), new Vector3(0.065f, 0.34f, 0.065f), barkM);
-        Prim(PrimitiveType.Cylinder, sproutRoot, new Vector3(0.09f, 0.42f, 0f), new Vector3(0f, 0f, -38f), new Vector3(0.036f, 0.14f, 0.036f), barkM);
-
-        if (Species == TreeSpecies.Pine)
+        if (Species == TreeSpecies.Bamboo)
         {
-            Prim(PrimitiveType.Sphere, sproutRoot, new Vector3(0f, 0.56f, 0f), Vector3.zero, new Vector3(0.46f, 0.24f, 0.46f), leafM);
-            Prim(PrimitiveType.Sphere, sproutRoot, new Vector3(0f, 0.74f, 0f), Vector3.zero, new Vector3(0.32f, 0.22f, 0.32f), leafM);
-            Prim(PrimitiveType.Sphere, sproutRoot, new Vector3(0f, 0.90f, 0f), Vector3.zero, new Vector3(0.18f, 0.20f, 0.18f), leafM);
+            // Tunas rebung & batang bambu muda beruas
+            Prim(PrimitiveType.Cylinder, sproutRoot, new Vector3(0f, 0.42f, 0f), new Vector3(0f, 0f, 2f), new Vector3(0.085f, 0.44f, 0.085f), leafM);
+            Prim(PrimitiveType.Cylinder, sproutRoot, new Vector3(0.14f, 0.24f, 0.06f), new Vector3(4f, 0f, -10f), new Vector3(0.055f, 0.25f, 0.055f), leafM);
+            Prim(PrimitiveType.Cube, sproutRoot, new Vector3(0.10f, 0.72f, 0f), new Vector3(0f, 15f, -35f), new Vector3(0.28f, 0.025f, 0.08f), leafM);
+            Prim(PrimitiveType.Cube, sproutRoot, new Vector3(-0.10f, 0.60f, 0.04f), new Vector3(0f, -20f, 38f), new Vector3(0.24f, 0.025f, 0.07f), leafM);
         }
         else
         {
-            Prim(PrimitiveType.Sphere, sproutRoot, new Vector3(-0.14f, 0.64f, 0.04f), Vector3.zero, new Vector3(0.36f, 0.28f, 0.34f), leafM);
-            Prim(PrimitiveType.Sphere, sproutRoot, new Vector3( 0.16f, 0.58f, -0.04f), Vector3.zero, new Vector3(0.32f, 0.26f, 0.30f), leafM);
-            Prim(PrimitiveType.Sphere, sproutRoot, new Vector3( 0.00f, 0.78f, 0.00f), Vector3.zero, new Vector3(0.40f, 0.32f, 0.38f), leafM);
+            // Batang utama + ranting kecil
+            Prim(PrimitiveType.Cylinder, sproutRoot, new Vector3(0f, 0.34f, 0f), new Vector3(0f, 0f, 3f), new Vector3(0.065f, 0.34f, 0.065f), barkM);
+            Prim(PrimitiveType.Cylinder, sproutRoot, new Vector3(0.09f, 0.42f, 0f), new Vector3(0f, 0f, -38f), new Vector3(0.036f, 0.14f, 0.036f), barkM);
+
+            if (Species == TreeSpecies.Pine)
+            {
+                Prim(PrimitiveType.Sphere, sproutRoot, new Vector3(0f, 0.56f, 0f), Vector3.zero, new Vector3(0.46f, 0.24f, 0.46f), leafM);
+                Prim(PrimitiveType.Sphere, sproutRoot, new Vector3(0f, 0.74f, 0f), Vector3.zero, new Vector3(0.32f, 0.22f, 0.32f), leafM);
+                Prim(PrimitiveType.Sphere, sproutRoot, new Vector3(0f, 0.90f, 0f), Vector3.zero, new Vector3(0.18f, 0.20f, 0.18f), leafM);
+            }
+            else
+            {
+                Prim(PrimitiveType.Sphere, sproutRoot, new Vector3(-0.14f, 0.64f, 0.04f), Vector3.zero, new Vector3(0.36f, 0.28f, 0.34f), leafM);
+                Prim(PrimitiveType.Sphere, sproutRoot, new Vector3( 0.16f, 0.58f, -0.04f), Vector3.zero, new Vector3(0.32f, 0.26f, 0.30f), leafM);
+                Prim(PrimitiveType.Sphere, sproutRoot, new Vector3( 0.00f, 0.78f, 0.00f), Vector3.zero, new Vector3(0.40f, 0.32f, 0.38f), leafM);
+            }
         }
     }
 
@@ -248,8 +290,31 @@ public class PlantedSapling : Interactable
     public string GetActionHint()
     {
         return IsWatered
-            ? "Segera tumbuh menjadi pohon besar..."
-            : "[Klik Kanan dengan Ember Air] Siram agar 2x lebih cepat tumbuh";
+            ? "[Klik Kiri] Cabut & Ambil Kembali  •  Sedang tumbuh subur..."
+            : "[Klik Kiri] Cabut & Ambil  •  [Klik Kanan Ember Air] Siram 2x cepat";
+    }
+
+    /// <summary>
+    /// Mencabut bibit pohon yang sudah ditanam (Klik Kiri) dan mengembalikan 1x item sapling aslinya.
+    /// </summary>
+    public bool TryUprootAndCollect()
+    {
+        if (growingIntoTree) return false;
+        growingIntoTree = true;
+
+        string itemId = GetSaplingItemId(Species);
+        string label  = GetDisplayName(Species);
+
+        EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.CropHarvest, 0.65f);
+        EldaraGameplayFx.SpawnBurst(transform.position + Vector3.up * 0.35f,
+            new Color(0.28f, 0.72f, 0.24f), new Color(0.42f, 0.28f, 0.14f), 14, 2.5f, 0.08f, 0.9f);
+
+        EldaraWorldDrop.Spawn(itemId, 1, transform.position + Vector3.up * 0.35f, Vector3.up * 0.3f, 0.25f);
+        InventoryUI.ShowToast($"<color=#7CFF88>+1 {label}</color> diambil kembali.");
+
+        AllSaplings.Remove(this);
+        Destroy(gameObject);
+        return true;
     }
 
     public override void Interact(PlayerController player)
@@ -316,6 +381,9 @@ public class PlantedSapling : Interactable
             TreeSpecies.Pine      => "Realistic_Pine_Tree",
             TreeSpecies.Birch     => "Realistic_Birch_Tree",
             TreeSpecies.AutumnOak => "Realistic_Autumn_Oak",
+            TreeSpecies.Jungle    => "JungleBiome_MidTree_Planted",
+            TreeSpecies.Bamboo    => "Bamboo_Jungle_Tree",
+            TreeSpecies.DatePalm  => "Desert_DatePalm_Tree",
             _                     => "Realistic_Oak_Tree"
         };
 
@@ -329,7 +397,7 @@ public class PlantedSapling : Interactable
 
         if (tpl != null && tpl.trunkMesh != null && tpl.foliageMesh != null)
         {
-            var trunkGo = new GameObject("Trunk");
+            var trunkGo = new GameObject(Species == TreeSpecies.Bamboo ? "BambooCulms" : "Trunk");
             trunkGo.transform.SetParent(treeGo.transform, false);
             trunkGo.AddComponent<MeshFilter>().sharedMesh = tpl.trunkMesh;
             var tMr = trunkGo.AddComponent<MeshRenderer>();
@@ -337,8 +405,9 @@ public class PlantedSapling : Interactable
             tMr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             tMr.receiveShadows = true;
 
-            var canopyGo = new GameObject("Canopy_Foliage");
+            var canopyGo = new GameObject(Species == TreeSpecies.Bamboo ? "BambooLeaves" : (Species == TreeSpecies.DatePalm ? "Canopy_Fronds" : (Species == TreeSpecies.Jungle ? "Canopy" : "Canopy_Foliage")));
             canopyGo.transform.SetParent(treeGo.transform, false);
+            canopyGo.transform.localPosition = tpl.canopyLocalPos;
             canopyGo.AddComponent<MeshFilter>().sharedMesh = tpl.foliageMesh;
             var cMr = canopyGo.AddComponent<MeshRenderer>();
             cMr.sharedMaterial = tpl.foliageMat;
@@ -350,11 +419,22 @@ public class PlantedSapling : Interactable
             col.radius = tpl.colRadius;
             col.height = tpl.colHeight;
         }
+        else if (Species == TreeSpecies.Jungle)
+        {
+            // Bangun langsung Pohon Rimba prosedural asli bila template belum tersimpan di memori
+            var jt = treeGo.AddComponent<JungleTree>();
+            jt.height = 24f;
+            jt.baseRadius = 1.05f;
+            jt.topRadius = 0.34f;
+            jt.canopyRadius = 7.5f;
+            jt.leafClusters = 18;
+            jt.Build(Random.Range(1000, 99999));
+        }
         else
         {
             // Fallback prosedural apik jika di scene tidak ada pohon referensi
-            Material barkM = Species == TreeSpecies.Birch ? birchStemMat : stemMat;
-            Material leafM = Species == TreeSpecies.Pine ? pineLeafMat : (Species == TreeSpecies.AutumnOak ? autumnLeafMat : oakLeafMat);
+            Material barkM = Species == TreeSpecies.Birch ? birchStemMat : (Species == TreeSpecies.Bamboo ? bambooLeafMat : stemMat);
+            Material leafM = Species == TreeSpecies.Pine ? pineLeafMat : (Species == TreeSpecies.AutumnOak ? autumnLeafMat : (Species == TreeSpecies.Bamboo ? bambooLeafMat : oakLeafMat));
             var tr = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             tr.name = "Trunk";
             tr.transform.SetParent(treeGo.transform, false);
@@ -375,6 +455,19 @@ public class PlantedSapling : Interactable
             col.center = new Vector3(0f, 3.4f, 0f);
             col.radius = 0.55f;
             col.height = 7.2f;
+        }
+
+        if (Species == TreeSpecies.Jungle)
+        {
+            // Munculkan 1-2 buah kakao muda di batang Pohon Rimba yang baru tumbuh
+            float rApprox = (tpl != null ? tpl.colRadius : 1.0f) * finalScale;
+            for (int c = 0; c < 2; c++)
+            {
+                float ang = Random.Range(0f, Mathf.PI * 2f);
+                Vector3 dir = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
+                Vector3 podPos = treeGo.transform.position + Vector3.up * Random.Range(1.8f, 3.0f) + dir * (rApprox * 0.92f);
+                JungleCocoaPod.PlantOnTree(treeGo.transform, podPos, dir, initialStage: c % 2, isPlayerPlanted: false);
+            }
         }
 
         // Efek suara & daun mekar saat pohon tumbuh
@@ -434,7 +527,8 @@ public class PlantedSapling : Interactable
 
     private void RefreshPrompt()
     {
-        prompt = $"{GetDisplayName(Species)} (Sedang tumbuh...)";
+        // Biarkan kosong agar tidak bertumpukan dengan kartu info HD EldaraGameplayHUD saat dibidik
+        prompt = "";
     }
 
     private static void Prim(PrimitiveType pt, Transform parent, Vector3 pos, Vector3 euler, Vector3 scale, Material mat)
@@ -458,5 +552,7 @@ public class PlantedSapling : Interactable
         if (pineLeafMat == null)   pineLeafMat   = EldaraGameplayFx.CreateLitMaterial(new Color(0.13f, 0.44f, 0.20f), 0.18f);
         if (birchLeafMat == null)  birchLeafMat  = EldaraGameplayFx.CreateLitMaterial(new Color(0.42f, 0.78f, 0.28f), 0.22f);
         if (autumnLeafMat == null) autumnLeafMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.90f, 0.48f, 0.12f), 0.22f);
+        if (jungleLeafMat == null) jungleLeafMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.13f, 0.48f, 0.14f), 0.18f);
+        if (bambooLeafMat == null) bambooLeafMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.32f, 0.68f, 0.20f), 0.26f);
     }
 }

@@ -205,6 +205,8 @@ public class EldaraWorldDrop : MonoBehaviour
             case "sapling_pine":
             case "sapling_birch":
             case "sapling_autumn":
+            case "sapling_jungle":
+            case "sapling_date_palm":
             {
                 Material bark = itemId == "sapling_birch" ? barkWhiteMat : stemMat;
                 Material leaf = itemId switch
@@ -228,6 +230,48 @@ public class EldaraWorldDrop : MonoBehaviour
                 break;
             }
 
+            case "cocoa_beans":
+            {
+                var cocoaMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.46f, 0.21f, 0.08f), 0.36f);
+                Prim(PrimitiveType.Sphere, visualRoot, new Vector3(-0.05f, 0f, 0f), new Vector3(0f, 15f, 20f), new Vector3(0.12f, 0.18f, 0.12f), cocoaMat);
+                Prim(PrimitiveType.Sphere, visualRoot, new Vector3( 0.06f, 0.03f, 0.03f), new Vector3(0f, -20f, -15f), new Vector3(0.11f, 0.16f, 0.11f), cocoaMat);
+                break;
+            }
+
+            case "date_fruit":
+            {
+                var dateMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.76f, 0.40f, 0.11f), 0.44f);
+                var goldDateMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.92f, 0.62f, 0.18f), 0.42f);
+                Prim(PrimitiveType.Sphere, visualRoot, new Vector3(-0.05f, 0.01f, 0f), new Vector3(0f, 10f, 18f), new Vector3(0.11f, 0.17f, 0.11f), dateMat);
+                Prim(PrimitiveType.Sphere, visualRoot, new Vector3( 0.06f, 0.02f, 0.03f), new Vector3(0f, -15f, -16f), new Vector3(0.10f, 0.16f, 0.10f), goldDateMat);
+                Prim(PrimitiveType.Sphere, visualRoot, new Vector3( 0.00f, -0.03f, 0.05f), new Vector3(14f, 0f, 0f), new Vector3(0.11f, 0.16f, 0.11f), dateMat);
+                break;
+            }
+
+            case "melon_slice":
+            {
+                var rindMat  = EldaraGameplayFx.CreateLitMaterial(new Color(0.16f, 0.56f, 0.16f), 0.30f);
+                var fleshMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.95f, 0.24f, 0.28f), 0.45f);
+                Prim(PrimitiveType.Cube, visualRoot, new Vector3(0f, -0.03f, 0f), new Vector3(8f, 18f, 0f), new Vector3(0.28f, 0.07f, 0.10f), rindMat);
+                Prim(PrimitiveType.Cube, visualRoot, new Vector3(0f,  0.03f, 0f), new Vector3(8f, 18f, 0f), new Vector3(0.22f, 0.11f, 0.08f), fleshMat);
+                break;
+            }
+
+            case "melon_seeds":
+            {
+                var seedM = EldaraGameplayFx.CreateLitMaterial(new Color(0.20f, 0.16f, 0.10f), 0.25f);
+                Prim(PrimitiveType.Sphere, visualRoot, new Vector3(-0.04f, 0.01f, 0f), new Vector3(0f, 20f, 24f), new Vector3(0.08f, 0.13f, 0.05f), seedM);
+                Prim(PrimitiveType.Sphere, visualRoot, new Vector3( 0.05f, 0.02f, 0.02f), new Vector3(0f, -20f, -18f), new Vector3(0.08f, 0.13f, 0.05f), seedM);
+                break;
+            }
+
+            case "bamboo":
+            {
+                var bamMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.34f, 0.68f, 0.20f), 0.30f);
+                Prim(PrimitiveType.Cylinder, visualRoot, Vector3.zero, new Vector3(12f, 0f, 76f), new Vector3(0.08f, 0.28f, 0.08f), bamMat);
+                break;
+            }
+
             case "egg":
                 Prim(PrimitiveType.Sphere, visualRoot, Vector3.zero, Vector3.zero, new Vector3(0.18f, 0.24f, 0.18f),
                     EldaraGameplayFx.CreateLitMaterial(new Color(0.95f, 0.89f, 0.78f), 0.55f));
@@ -248,10 +292,12 @@ public class EldaraWorldDrop : MonoBehaviour
                 break;
 
             case "raw_beef":
+            case "raw_camel_meat":
             case "raw_mutton":
             case "raw_porkchop":
             case "raw_chicken":
             case "cooked_beef":
+            case "cooked_camel_meat":
             case "cooked_mutton":
             case "cooked_porkchop":
             case "cooked_chicken":

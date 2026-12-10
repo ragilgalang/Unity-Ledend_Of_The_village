@@ -7,7 +7,8 @@ public enum LivestockSpecies
     Cow,
     Sheep,
     Pig,
-    Chicken
+    Chicken,
+    Camel
 }
 
 /// <summary>
@@ -62,6 +63,7 @@ public static partial class EldaraLivestockMeshBuilder
             LivestockSpecies.Sheep   => BuildSheep(v % 4, root),
             LivestockSpecies.Pig     => BuildPig(v % 3, root),
             LivestockSpecies.Chicken => BuildChicken(v % 3, root),
+            LivestockSpecies.Camel   => BuildCamel(v % 3, root),
             _                        => BuildCow(0, root)
         };
     }

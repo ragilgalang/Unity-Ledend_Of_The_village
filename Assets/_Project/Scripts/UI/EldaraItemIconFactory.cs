@@ -917,6 +917,13 @@ public static class EldaraItemIconFactory
             case "sapling_pine":     DrawSapling(buf, size, 1); break;
             case "sapling_birch":    DrawSapling(buf, size, 2); break;
             case "sapling_autumn":   DrawSapling(buf, size, 3); break;
+            case "sapling_jungle":    DrawSapling(buf, size, 4); break;
+            case "sapling_date_palm": DrawDatePalmSapling(buf, size); break;
+            case "date_fruit":        DrawDateFruit(buf, size); break;
+            case "cocoa_beans":       DrawCocoaBeans(buf, size); break;
+            case "melon_slice":       DrawMelonSlice(buf, size); break;
+            case "melon_seeds":       DrawMelonSeeds(buf, size); break;
+            case "bamboo":           DrawBambooItem(buf, size); break;
             case "apple":            DrawApple(buf, size, false); break;
             case "golden_apple":     DrawApple(buf, size, true); break;
             case "golden_dandelion": DrawGoldenDandelion(buf, size); break;
@@ -969,6 +976,8 @@ public static class EldaraItemIconFactory
             case "crystal_ore":      DrawCrystalShard(buf, size, new Color(0.70f, 0.36f, 0.96f)); break;
             case "raw_beef":         DrawMeatCut(buf, size, new Color(0.86f, 0.22f, 0.22f), new Color(0.56f, 0.10f, 0.12f), new Color(0.98f, 0.86f, 0.82f)); break;
             case "cooked_beef":      DrawMeatCut(buf, size, new Color(0.58f, 0.30f, 0.14f), new Color(0.32f, 0.15f, 0.06f), new Color(0.84f, 0.64f, 0.42f)); break;
+            case "raw_camel_meat":   DrawMeatCut(buf, size, new Color(0.80f, 0.22f, 0.18f), new Color(0.48f, 0.10f, 0.10f), new Color(0.96f, 0.84f, 0.72f)); break;
+            case "cooked_camel_meat":DrawMeatCut(buf, size, new Color(0.54f, 0.25f, 0.11f), new Color(0.28f, 0.12f, 0.05f), new Color(0.88f, 0.68f, 0.40f)); break;
             case "raw_mutton":       DrawMeatCut(buf, size, new Color(0.88f, 0.34f, 0.36f), new Color(0.60f, 0.18f, 0.20f), new Color(0.96f, 0.90f, 0.84f)); break;
             case "cooked_mutton":    DrawMeatCut(buf, size, new Color(0.64f, 0.36f, 0.18f), new Color(0.38f, 0.18f, 0.08f), new Color(0.88f, 0.72f, 0.50f)); break;
             case "raw_porkchop":     DrawMeatCut(buf, size, new Color(0.96f, 0.58f, 0.58f), new Color(0.76f, 0.34f, 0.36f), new Color(0.98f, 0.88f, 0.86f)); break;
@@ -1370,18 +1379,23 @@ public static class EldaraItemIconFactory
 
     private static void DrawSapling(Color[] buf, int s, int species)
     {
-        // species: 0=Oak, 1=Pine, 2=Birch, 3=AutumnOak
+        // species: 0=Oak, 1=Pine, 2=Birch, 3=AutumnOak, 4=Jungle
         Color soilLight = new Color(0.48f, 0.32f, 0.18f);
         Color soilDark  = new Color(0.24f, 0.15f, 0.08f);
 
-        Color barkLight = species == 2 ? new Color(0.92f, 0.91f, 0.88f) : new Color(0.60f, 0.38f, 0.20f);
-        Color barkDark  = species == 2 ? new Color(0.48f, 0.48f, 0.50f) : new Color(0.30f, 0.17f, 0.08f);
+        Color barkLight = species == 2 ? new Color(0.92f, 0.91f, 0.88f)
+                        : species == 4 ? new Color(0.42f, 0.30f, 0.18f)
+                        : new Color(0.60f, 0.38f, 0.20f);
+        Color barkDark  = species == 2 ? new Color(0.48f, 0.48f, 0.50f)
+                        : species == 4 ? new Color(0.20f, 0.14f, 0.08f)
+                        : new Color(0.30f, 0.17f, 0.08f);
 
         Color leafHi = species switch
         {
             1 => new Color(0.28f, 0.72f, 0.36f),
             2 => new Color(0.58f, 0.92f, 0.38f),
             3 => new Color(1.00f, 0.70f, 0.22f),
+            4 => new Color(0.24f, 0.82f, 0.28f),
             _ => new Color(0.42f, 0.88f, 0.32f)
         };
         Color leafLo = species switch
@@ -1389,6 +1403,7 @@ public static class EldaraItemIconFactory
             1 => new Color(0.09f, 0.34f, 0.16f),
             2 => new Color(0.20f, 0.54f, 0.16f),
             3 => new Color(0.62f, 0.24f, 0.06f),
+            4 => new Color(0.06f, 0.40f, 0.11f),
             _ => new Color(0.14f, 0.46f, 0.14f)
         };
 
@@ -1397,7 +1412,7 @@ public static class EldaraItemIconFactory
 
         // Batang muda utama melengkung organik
         PaintCurvedArc(buf, s, new Vector2(-0.02f, -0.64f), new Vector2(-0.08f, -0.18f), new Vector2(0.03f, 0.28f),
-            0.072f, barkLight, barkDark);
+            species == 4 ? 0.090f : 0.072f, barkLight, barkDark);
 
         // Ranting samping mungil
         PaintShadedCapsule(buf, s, new Vector2(-0.02f, -0.20f), new Vector2(0.30f, 0.06f), 0.044f, barkLight, barkDark);
@@ -1409,6 +1424,13 @@ public static class EldaraItemIconFactory
             PaintShadedEllipse(buf, s, new Vector2(0.02f,  0.22f), new Vector2(0.36f, 0.22f), 0f, leafHi, leafLo);
             PaintShadedEllipse(buf, s, new Vector2(0.02f,  0.48f), new Vector2(0.20f, 0.24f), 0f, leafHi * 1.06f, leafLo);
         }
+        else if (species == 4)
+        {
+            // Jungle: tajuk payung tropis lebar hijau zamrud pekat + ranting sulur
+            PaintShadedEllipse(buf, s, new Vector2(-0.24f, 0.24f), new Vector2(0.30f, 0.20f),  0.15f, leafHi, leafLo);
+            PaintShadedEllipse(buf, s, new Vector2( 0.26f, 0.22f), new Vector2(0.30f, 0.20f), -0.15f, leafHi, leafLo);
+            PaintShadedEllipse(buf, s, new Vector2( 0.00f, 0.38f), new Vector2(0.40f, 0.24f),  0.00f, leafHi * 1.06f, leafLo);
+        }
         else
         {
             // Oak / Birch / Autumn: 4 gumpalan daun rimbun + tunas pucuk bercahaya
@@ -1418,6 +1440,155 @@ public static class EldaraItemIconFactory
             PaintShadedEllipse(buf, s, new Vector2(-0.18f, 0.48f), new Vector2(0.14f, 0.08f), -0.4f,
                 Color.Lerp(leafHi, Color.white, 0.38f), leafHi);
         }
+    }
+
+    private static void DrawCocoaBeans(Color[] buf, int s)
+    {
+        Color hi = new Color(0.68f, 0.34f, 0.16f);
+        Color lo = new Color(0.28f, 0.12f, 0.04f);
+        PaintRadialGlow(buf, s, Vector2.zero, 0.72f, new Color(0.75f, 0.38f, 0.14f, 0.25f));
+        PaintShadedEllipse(buf, s, new Vector2(-0.24f, -0.06f), new Vector2(0.22f, 0.34f),  0.42f, hi, lo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.24f,  0.12f), new Vector2(0.20f, 0.31f), -0.45f, hi, lo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.04f, -0.22f), new Vector2(0.22f, 0.32f), -0.12f, Color.Lerp(hi, Color.white, 0.12f), lo);
+        PaintShadedEllipse(buf, s, new Vector2(-0.02f, -0.18f), new Vector2(0.06f, 0.18f), -0.12f, Color.Lerp(hi, new Color(1f, 0.85f, 0.65f), 0.5f), hi);
+    }
+
+    private static void DrawDatePalmSapling(Color[] buf, int s)
+    {
+        Color stemHi = new Color(0.64f, 0.48f, 0.28f);
+        Color stemLo = new Color(0.34f, 0.22f, 0.12f);
+        Color frondHi = new Color(0.46f, 0.84f, 0.28f);
+        Color frondLo = new Color(0.16f, 0.48f, 0.14f);
+        Color dateGold = new Color(0.95f, 0.68f, 0.18f);
+
+        // Gundukan tanah oasis + batang palem kurma mungil
+        PaintShadedEllipse(buf, s, new Vector2(0f, -0.62f), new Vector2(0.44f, 0.14f), 0f, new Color(0.44f, 0.34f, 0.20f), new Color(0.22f, 0.16f, 0.09f));
+        PaintShadedCapsule(buf, s, new Vector2(-0.02f, -0.58f), new Vector2(0.03f, 0.16f), 0.09f, stemHi, stemLo);
+
+        // Pelepah daun kurma melengkung 5 arah
+        PaintShadedEllipse(buf, s, new Vector2(-0.34f,  0.26f), new Vector2(0.36f, 0.11f),  0.48f, frondHi, frondLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.36f,  0.28f), new Vector2(0.36f, 0.11f), -0.44f, frondHi, frondLo);
+        PaintShadedEllipse(buf, s, new Vector2(-0.22f,  0.50f), new Vector2(0.30f, 0.10f),  0.92f, frondHi, frondLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.24f,  0.52f), new Vector2(0.30f, 0.10f), -0.88f, frondHi, frondLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.02f,  0.56f), new Vector2(0.12f, 0.28f),  0.04f, frondHi, frondLo);
+
+        // Titik buah kurma mungil di pangkal pelepah
+        PaintShadedEllipse(buf, s, new Vector2(-0.08f, 0.06f), new Vector2(0.08f, 0.10f), 0.15f, dateGold, new Color(0.56f, 0.28f, 0.08f));
+        PaintShadedEllipse(buf, s, new Vector2( 0.10f, 0.08f), new Vector2(0.08f, 0.10f), -0.15f, dateGold, new Color(0.56f, 0.28f, 0.08f));
+    }
+
+    private static void DrawDateFruit(Color[] buf, int s)
+    {
+        Color stemHi = new Color(0.86f, 0.70f, 0.24f);
+        Color stemLo = new Color(0.54f, 0.38f, 0.10f);
+        Color dateHi = new Color(0.84f, 0.44f, 0.14f);
+        Color dateLo = new Color(0.38f, 0.15f, 0.04f);
+        Color spec   = new Color(1.00f, 0.84f, 0.50f);
+
+        PaintRadialGlow(buf, s, Vector2.zero, 0.74f, new Color(0.95f, 0.62f, 0.20f, 0.26f));
+        // Tangkai tandan kurma keemasan di atas
+        PaintShadedCapsule(buf, s, new Vector2(0f, 0.64f), new Vector2(-0.22f, 0.26f), 0.045f, stemHi, stemLo);
+        PaintShadedCapsule(buf, s, new Vector2(0f, 0.64f), new Vector2( 0.22f, 0.26f), 0.045f, stemHi, stemLo);
+        PaintShadedCapsule(buf, s, new Vector2(0f, 0.64f), new Vector2( 0.00f, 0.14f), 0.045f, stemHi, stemLo);
+
+        // 4 butir buah kurma lonjong mengkilap
+        PaintShadedEllipse(buf, s, new Vector2(-0.28f,  0.04f), new Vector2(0.19f, 0.28f),  0.22f, dateHi, dateLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.28f,  0.06f), new Vector2(0.19f, 0.28f), -0.22f, dateHi, dateLo);
+        PaintShadedEllipse(buf, s, new Vector2(-0.08f, -0.26f), new Vector2(0.20f, 0.30f),  0.10f, Color.Lerp(dateHi, spec, 0.18f), dateLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.16f, -0.22f), new Vector2(0.19f, 0.28f), -0.14f, dateHi, dateLo);
+        // Kilau madu kurma
+        PaintShadedEllipse(buf, s, new Vector2(-0.14f, -0.20f), new Vector2(0.05f, 0.13f),  0.10f, spec, dateHi);
+    }
+
+    private static void DrawMelonSlice(Color[] buf, int s)
+    {
+        Color rindDark  = new Color(0.12f, 0.44f, 0.14f);
+        Color rindLight = new Color(0.32f, 0.72f, 0.26f);
+        Color pithCol   = new Color(0.78f, 0.94f, 0.68f);
+        Color fleshHi   = new Color(0.98f, 0.32f, 0.34f);
+        Color fleshLo   = new Color(0.76f, 0.12f, 0.18f);
+        Color seedCol   = new Color(0.14f, 0.10f, 0.08f);
+
+        PaintRadialGlow(buf, s, new Vector2(0f, -0.04f), 0.78f, new Color(0.96f, 0.30f, 0.34f, 0.24f));
+
+        // Kulit hijau gelap luar melengkung (bawah) & lapisan putih pucat tipis
+        PaintShadedEllipse(buf, s, new Vector2(0f, -0.10f), new Vector2(0.74f, 0.46f), -0.12f, rindLight, rindDark);
+        PaintShadedEllipse(buf, s, new Vector2(-0.01f, -0.05f), new Vector2(0.68f, 0.40f), -0.12f, pithCol, rindLight);
+
+        // Daging buah merah semangka berbentuk irisan penuh
+        for (int y = 0; y < s; y++)
+        {
+            float ny = (y / (float)(s - 1)) * 2f - 1f;
+            for (int x = 0; x < s; x++)
+            {
+                float nx = (x / (float)(s - 1)) * 2f - 1f;
+                // Putar ringan -0.12 rad agar irisan tampak dinamis
+                float ca = Mathf.Cos(0.12f);
+                float sa = Mathf.Sin(0.12f);
+                float rx = nx * ca - ny * sa;
+                float ry = nx * sa + ny * ca;
+
+                // Potongan segitiga bulat di bagian atas (puncak y = +0.52, dasar busur di bawah)
+                if (ry > 0.50f || ry < -0.44f) continue;
+                float widthAtY = Mathf.Lerp(0.06f, 0.65f, Mathf.InverseLerp(0.50f, -0.32f, ry));
+                if (Mathf.Abs(rx) > widthAtY) continue;
+
+                float radial = Mathf.Sqrt(rx * rx + (ry + 0.14f) * (ry + 0.14f));
+                if (ry < -0.18f && radial > 0.56f) continue;
+
+                float shade = Mathf.Clamp01(0.62f - rx * 0.25f + (ry + 0.2f) * 0.35f);
+                Color col = Color.Lerp(fleshLo, fleshHi, shade);
+                buf[y * s + x] = Color.Lerp(buf[y * s + x], new Color(col.r, col.g, col.b, 1f), 0.96f);
+            }
+        }
+
+        // Biji-biji hitam kecil & kilau segar berair
+        PaintShadedEllipse(buf, s, new Vector2(-0.22f,  0.00f), new Vector2(0.036f, 0.056f),  0.30f, new Color(0.28f, 0.22f, 0.18f), seedCol);
+        PaintShadedEllipse(buf, s, new Vector2(-0.04f,  0.14f), new Vector2(0.034f, 0.054f),  0.05f, new Color(0.28f, 0.22f, 0.18f), seedCol);
+        PaintShadedEllipse(buf, s, new Vector2( 0.16f,  0.04f), new Vector2(0.036f, 0.056f), -0.25f, new Color(0.28f, 0.22f, 0.18f), seedCol);
+        PaintShadedEllipse(buf, s, new Vector2( 0.04f, -0.10f), new Vector2(0.035f, 0.055f),  0.12f, new Color(0.28f, 0.22f, 0.18f), seedCol);
+        PaintShadedEllipse(buf, s, new Vector2(-0.14f,  0.22f), new Vector2(0.05f,  0.11f),   0.35f, new Color(1.00f, 0.80f, 0.82f), fleshHi);
+    }
+
+    private static void DrawMelonSeeds(Color[] buf, int s)
+    {
+        Color seedHi = new Color(0.32f, 0.24f, 0.14f);
+        Color seedLo = new Color(0.10f, 0.08f, 0.05f);
+        Color leafHi = new Color(0.40f, 0.84f, 0.28f);
+        Color leafLo = new Color(0.16f, 0.46f, 0.12f);
+
+        PaintRadialGlow(buf, s, Vector2.zero, 0.72f, new Color(0.36f, 0.78f, 0.28f, 0.20f));
+        // Helai daun sulur mungil di pojok atas
+        PaintShadedEllipse(buf, s, new Vector2( 0.28f, 0.36f), new Vector2(0.22f, 0.10f), -0.45f, leafHi, leafLo);
+        PaintShadedEllipse(buf, s, new Vector2(-0.24f, 0.34f), new Vector2(0.18f, 0.09f),  0.55f, leafHi, leafLo);
+
+        // 5 butir benih semangka pipih berujung lancip
+        PaintShadedEllipse(buf, s, new Vector2(-0.28f,  0.02f), new Vector2(0.11f, 0.19f),  0.34f, seedHi, seedLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.26f,  0.04f), new Vector2(0.11f, 0.19f), -0.32f, seedHi, seedLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.00f,  0.14f), new Vector2(0.11f, 0.20f),  0.04f, seedHi, seedLo);
+        PaintShadedEllipse(buf, s, new Vector2(-0.12f, -0.26f), new Vector2(0.11f, 0.19f),  0.22f, seedHi, seedLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.15f, -0.24f), new Vector2(0.11f, 0.19f), -0.20f, seedHi, seedLo);
+    }
+
+    private static void DrawBambooItem(Color[] buf, int s)
+    {
+        Color stalkHi = new Color(0.56f, 0.86f, 0.28f);
+        Color stalkLo = new Color(0.20f, 0.46f, 0.10f);
+        Color nodeCol = new Color(0.14f, 0.30f, 0.06f);
+        Color leafHi  = new Color(0.42f, 0.88f, 0.26f);
+        Color leafLo  = new Color(0.14f, 0.44f, 0.10f);
+
+        // Dua batang bambu beruas miring + helai daun bambu lancip
+        for (int i = 0; i < 3; i++)
+        {
+            float y0 = -0.58f + i * 0.40f;
+            float x0 = -0.14f + i * 0.10f;
+            PaintShadedCapsule(buf, s, new Vector2(x0, y0), new Vector2(x0 + 0.08f, y0 + 0.34f), 0.10f, stalkHi, stalkLo);
+            PaintShadedCapsule(buf, s, new Vector2(x0 - 0.02f, y0 + 0.34f), new Vector2(x0 + 0.10f, y0 + 0.38f), 0.03f, stalkHi * 1.1f, nodeCol);
+        }
+        PaintShadedEllipse(buf, s, new Vector2( 0.26f,  0.22f), new Vector2(0.28f, 0.09f),  0.42f, leafHi, leafLo);
+        PaintShadedEllipse(buf, s, new Vector2(-0.34f, -0.02f), new Vector2(0.26f, 0.08f), -0.45f, leafHi, leafLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.22f,  0.50f), new Vector2(0.22f, 0.08f),  0.65f, leafHi, leafLo);
     }
 
     private static void DrawIngot(Color[] buf, int s, Color hi, Color lo)
