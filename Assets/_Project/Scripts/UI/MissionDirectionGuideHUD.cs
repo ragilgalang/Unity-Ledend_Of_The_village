@@ -22,6 +22,7 @@ using UnityEngine.UI;
 public class MissionDirectionGuideHUD : MonoBehaviour
 {
     public static MissionDirectionGuideHUD Instance { get; private set; }
+    public static bool IsJournalOpen => Instance != null && Instance.isExpanded;
 
     private struct MissionTarget
     {
@@ -40,6 +41,7 @@ public class MissionDirectionGuideHUD : MonoBehaviour
     private string selectedMissionId;
     private int selectedMissionIndex;
     private bool isGuideVisible = true;
+    private bool isExpanded = false;
     private float nextRefreshTime;
 
     private Transform playerTr;
@@ -59,6 +61,19 @@ public class MissionDirectionGuideHUD : MonoBehaviour
     private RectTransform compassArrowRt;
     private Image compassArrowImg;
     private Image compassRingImg;
+
+    // Panel Jurnal Misi Diperbesar (Modal Klik / Tombol J)
+    private GameObject modalBackdropGo;
+    private Transform modalListContent;
+    private TextMeshProUGUI modalHeaderCountText;
+    private Image modalDetailBadgeBg;
+    private TextMeshProUGUI modalDetailBadgeText;
+    private TextMeshProUGUI modalDetailTitleText;
+    private TextMeshProUGUI modalDetailCoordText;
+    private TextMeshProUGUI modalDetailDescText;
+    private TextMeshProUGUI modalToggleGuideBtnText;
+    private int lastModalListCount = -1;
+    private string lastModalSelectedId = "";
 
     // Penanda Arah 3D / Tepi Layar (On-Screen Directional Marker)
     private GameObject markerGo;
@@ -210,19 +225,64 @@ public class MissionDirectionGuideHUD : MonoBehaviour
         bool mod = kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed || kb.leftAltKey.isPressed || kb.rightAltKey.isPressed;
         if (mod) return;
 
+        if (kb.jKey.wasPressedThisFrame)
+        {
+            SetJournalOpen(!isExpanded);
+            return;
+        }
+
+        if (isExpanded && kb.escapeKey.wasPressedThisFrame)
+        {
+            SetJournalOpen(false);
+            return;
+        }
+
+        if (isExpanded) return;
+
         if (kb.hKey.wasPressedThisFrame)
         {
             isGuideVisible = !isGuideVisible;
             PlayerPrefs.SetInt(PrefGuideVisible, isGuideVisible ? 1 : 0);
             PlayerPrefs.Save();
             InventoryUI.ShowToast(isGuideVisible
-                ? "<color=#82E8FF>Petunjuk Arah Misi: AKTIF</color> ([G] ganti misi, [H] sembunyikan)"
+                ? "<color=#82E8FF>Petunjuk Arah Misi: AKTIF</color> ([G] ganti misi, [J] perbesar, [H] sembunyikan)"
                 : "<color=#B8C6DC>Petunjuk Arah Misi disembunyikan.</color> Tekan [H] untuk menampilkan lagi.");
         }
 
         if (kb.gKey.wasPressedThisFrame && isGuideVisible && missions.Count > 0)
         {
             CycleMission(1);
+        }
+    }
+
+    public void SetJournalOpen(bool open)
+    {
+        isExpanded = open;
+        if (modalBackdropGo != null)
+            modalBackdropGo.SetActive(open);
+
+        if (open)
+        {
+            RefreshMissions();
+            RebuildModalMissionList();
+            RefreshModalDetailPanel();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+        else
+        {
+            bool otherMenuOpen =
+                (PauseMenuUI.Instance != null && PauseMenuUI.Instance.IsPaused) ||
+                (InventoryUI.Instance != null && InventoryUI.Instance.IsOpen) ||
+                (EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen) ||
+                (DialogueManager.Instance != null && DialogueManager.Instance.IsActive) ||
+                EldaraWorldMapUI.IsFullMapOpen ||
+                EldaraCommandConsoleUI.IsAnyOpen;
+            if (!otherMenuOpen)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
         }
     }
 
@@ -299,30 +359,20 @@ public class MissionDirectionGuideHUD : MonoBehaviour
 
     private void BuildSampleSceneMissions(string wid, Vector3 playerPos)
     {
-        // 1. Event Cerita Mendesak: Praka Raka terluka (Hari ke-5/6)
-        var injuredGuard = FindFirstObjectByType<InjuredGuardActor>();
-        if (injuredGuard != null && injuredGuard.gameObject.activeInHierarchy)
-        {
-            missions.Add(new MissionTarget
-            {
-                id = "story_injured_guard",
-                categoryTag = "CERITA",
-                title = "Laporan Penjaga Terluka",
-                instruction = "Dekati Praka Raka dan tekan [E] untuk mendengar peringatan serangan Goblin.",
-                worldPos = injuredGuard.transform.position + Vector3.up * 1.4f,
-                hasVerticalHint = false,
-                accentColor = new Color(1.00f, 0.72f, 0.28f)
-            });
-        }
+        // =========================================================================
+        // LEVEL 1 — DESA ELDARA (Misi 1: Persiapan, Peringatan Praka Raka, Raid Hari 8)
+        // =========================================================================
+        bool raidActive = EldaraGoblinRaidDirector.Instance != null && EldaraGoblinRaidDirector.Instance.IsRaidActive;
+        bool raidResolved = EldaraGoblinRaidDirector.Instance != null && EldaraGoblinRaidDirector.Instance.Day8InvasionResolved;
 
-        // 2. Event Cerita Mendesak: Raid Goblin Hari ke-8
-        if (EldaraGoblinRaidDirector.Instance != null && EldaraGoblinRaidDirector.Instance.IsRaidActive)
+        // 1A. Event Cerita Mendesak: Raid Goblin Hari ke-8
+        if (raidActive)
         {
             Vector3 raidPos = ResolveNearestActiveRaiderPos(playerPos);
             missions.Add(new MissionTarget
             {
                 id = "story_day8_raid",
-                categoryTag = "DARURAT",
+                categoryTag = "LEVEL 1 • DARURAT",
                 title = "Pertahankan Desa (Raid Hari 8)",
                 instruction = "Kalahkan seluruh gelombang pasukan Goblin & Ravager yang menyerbu Alun-Alun Desa!",
                 worldPos = raidPos,
@@ -331,7 +381,38 @@ public class MissionDirectionGuideHUD : MonoBehaviour
             });
         }
 
-        // 3. Quest aktif dari QuestManager (jika ada)
+        // 1B. Event Cerita Mendesak: Praka Raka terluka (Hari ke-5/6)
+        var injuredGuard = FindFirstObjectByType<InjuredGuardActor>();
+        if (injuredGuard != null && injuredGuard.gameObject.activeInHierarchy)
+        {
+            missions.Add(new MissionTarget
+            {
+                id = "story_injured_guard",
+                categoryTag = "LEVEL 1 • CERITA",
+                title = "Laporan Penjaga Terluka",
+                instruction = "Dekati Praka Raka dan tekan [E] untuk mendengar peringatan serangan Goblin.",
+                worldPos = injuredGuard.transform.position + Vector3.up * 1.4f,
+                hasVerticalHint = false,
+                accentColor = new Color(1.00f, 0.72f, 0.28f)
+            });
+        }
+
+        // 1C. Misi Level 1 — Panduan Awal Desa Eldara (selalu Misi 1 jika Raid Hari 8 belum selesai)
+        if (!raidActive && !raidResolved)
+        {
+            missions.Add(new MissionTarget
+            {
+                id = "mission_village_hub",
+                categoryTag = "LEVEL 1 • DESA",
+                title = "Persiapan Desa Eldara",
+                instruction = "Temui Kepala Desa Ki Ageng Wiradarma di Alun-Alun (0, 0), buat senjata [C], bertani & bersiap hadapi Raid Goblin Hari ke-8.",
+                worldPos = new Vector3(0f, 1.5f, -6f),
+                hasVerticalHint = false,
+                accentColor = new Color(0.98f, 0.86f, 0.44f)
+            });
+        }
+
+        // Quest aktif dari QuestManager (jika ada)
         if (QuestManager.Instance != null && QuestManager.Instance.Current != null)
         {
             var q = QuestManager.Instance.Current;
@@ -350,7 +431,7 @@ public class MissionDirectionGuideHUD : MonoBehaviour
             missions.Add(new MissionTarget
             {
                 id = "active_quest_" + q.questId,
-                categoryTag = "QUEST",
+                categoryTag = "QUEST AKTIF",
                 title = q.title,
                 instruction = objText,
                 worldPos = new Vector3(0f, 1.5f, -6f),
@@ -359,7 +440,7 @@ public class MissionDirectionGuideHUD : MonoBehaviour
             });
         }
 
-        // 4. Jika pemain sedang membawa Relic yang belum dipasang -> arahkan ke Kuil Agung
+        // Jika pemain sedang membawa Relic yang belum dipasang -> arahkan ke Kuil Agung
         int placedRelics = CountPlacedGrandTempleRelics(wid);
         for (int i = 0; i < AllRelicIds.Length; i++)
         {
@@ -580,7 +661,7 @@ public class MissionDirectionGuideHUD : MonoBehaviour
             missions.Add(new MissionTarget
             {
                 id = "mission_ocean_kraken",
-                categoryTag = "BOSS SAMUDRA",
+                categoryTag = "LEVEL 8 • BOSS",
                 title = "Kalahkan Kraken Samudra",
                 instruction = "Tantang Kraken 8 Tentakel di palung laut barat (gunakan Panah/Pedang & waspadai Fase 2).",
                 worldPos = OceanKrakenBossAI.ActiveBoss.transform.position + Vector3.up * 2f,
@@ -596,7 +677,7 @@ public class MissionDirectionGuideHUD : MonoBehaviour
             missions.Add(new MissionTarget
             {
                 id = "mission_grand_temple",
-                categoryTag = "MISI UTAMA",
+                categoryTag = "MISI AKHIR • KUIL AGUNG",
                 title = $"Kuil Agung Eldara ({placedRelics}/7 Relic)",
                 instruction = "Kumpulkan 7 Relic Bioma lalu pasang di pedestal Kuil Agung (0, 380) untuk bangkitkan 5 Portal Agung.",
                 worldPos = grandTemplePos,
@@ -615,21 +696,6 @@ public class MissionDirectionGuideHUD : MonoBehaviour
                 worldPos = grandTemplePos,
                 hasVerticalHint = false,
                 accentColor = new Color(0.38f, 0.96f, 0.62f)
-            });
-        }
-
-        // 13. Panduan Awal Desa Eldara (jika Raid Hari 8 belum selesai)
-        if (EldaraGoblinRaidDirector.Instance == null || !EldaraGoblinRaidDirector.Instance.Day8InvasionResolved)
-        {
-            missions.Add(new MissionTarget
-            {
-                id = "mission_village_hub",
-                categoryTag = "LEVEL 1 • DESA",
-                title = "Persiapan Desa Eldara",
-                instruction = "Bicara warga desa, buat senjata [C], bertani & bersiap hadapi Raid Goblin Hari ke-8 di Alun-Alun.",
-                worldPos = new Vector3(0f, 1.5f, -6f),
-                hasVerticalHint = false,
-                accentColor = new Color(0.98f, 0.86f, 0.44f)
             });
         }
     }
@@ -912,6 +978,13 @@ public class MissionDirectionGuideHUD : MonoBehaviour
                 $"<color=#FFE184>{Mathf.RoundToInt(distHoriz)} m</color> ke <color=#FFFFFF>{cardinal}</color>  ({turnCue}){vertCue}";
         }
 
+        if (isExpanded)
+        {
+            if (lastModalListCount != missions.Count || lastModalSelectedId != selectedMissionId)
+                RebuildModalMissionList();
+            RefreshModalDetailPanel();
+        }
+
         UpdateOnScreenMarker(current, dist3D);
     }
 
@@ -1042,45 +1115,54 @@ public class MissionDirectionGuideHUD : MonoBehaviour
         rootGroup.blocksRaycasts = false;
         rootGroup.interactable = false;
 
-        // 1. KARTU PANEL PETUNJUK MISI DI KIRI LAYAR (DI BAWAH CLOCKUI)
-        var cardGo = new GameObject("MissionGuideCard", typeof(RectTransform), typeof(Image));
+        // 1. KARTU PANEL PETUNJUK MISI DI KIRI LAYAR (DI BAWAH CLOCKUI — LEBIH LEGA, RAPI, & BISA DIKLIK PERBESAR!)
+        var cardGo = new GameObject("MissionGuideCard", typeof(RectTransform), typeof(Image), typeof(Button));
         cardGo.transform.SetParent(rootGo.transform, false);
         cardRt = cardGo.GetComponent<RectTransform>();
         cardRt.anchorMin = new Vector2(0f, 1f);
         cardRt.anchorMax = new Vector2(0f, 1f);
         cardRt.pivot     = new Vector2(0f, 1f);
         cardRt.anchoredPosition = new Vector2(22f, -156f);
-        cardRt.sizeDelta = new Vector2(332f, 126f);
+        cardRt.sizeDelta = new Vector2(384f, 152f);
 
         cardBgImg = cardGo.GetComponent<Image>();
-        cardBgImg.sprite = EldaraItemIconFactory.GetRoundedPanelSprite(14, withTopGloss: false, withBorder: true,
-            borderCol: new Color(0.92f, 0.78f, 0.44f, 0.58f));
+        cardBgImg.sprite = EldaraItemIconFactory.GetRoundedPanelSprite(16, withTopGloss: true, withBorder: true,
+            borderCol: new Color(0.95f, 0.80f, 0.44f, 0.72f));
         cardBgImg.type = Image.Type.Sliced;
-        cardBgImg.color = new Color(0.048f, 0.070f, 0.125f, 0.88f);
-        cardBgImg.raycastTarget = false;
+        cardBgImg.color = new Color(0.052f, 0.078f, 0.138f, 0.92f);
+        cardBgImg.raycastTarget = true;
 
-        // Dial Kompas Mini (kiri kartu)
+        var cardBtn = cardGo.GetComponent<Button>();
+        cardBtn.targetGraphic = cardBgImg;
+        var cardColors = cardBtn.colors;
+        cardColors.normalColor = Color.white;
+        cardColors.highlightedColor = new Color(1.08f, 1.06f, 1.00f, 1f);
+        cardColors.pressedColor = new Color(0.92f, 0.92f, 0.92f, 1f);
+        cardBtn.colors = cardColors;
+        cardBtn.onClick.AddListener(() => SetJournalOpen(true));
+
+        // Dial Kompas Mini (kiri kartu, lebih besar & tegas)
         var dialGo = new GameObject("CompassDial", typeof(RectTransform), typeof(Image));
         dialGo.transform.SetParent(cardGo.transform, false);
         var dialRt = dialGo.GetComponent<RectTransform>();
         dialRt.anchorMin = new Vector2(0f, 1f);
         dialRt.anchorMax = new Vector2(0f, 1f);
         dialRt.pivot     = new Vector2(0.5f, 0.5f);
-        dialRt.anchoredPosition = new Vector2(29f, -44f);
-        dialRt.sizeDelta = new Vector2(38f, 38f);
+        dialRt.anchoredPosition = new Vector2(34f, -48f);
+        dialRt.sizeDelta = new Vector2(46f, 46f);
         compassRingImg = dialGo.GetComponent<Image>();
         compassRingImg.sprite = EldaraItemIconFactory.GetCircleSprite();
-        compassRingImg.color = new Color(0.96f, 0.82f, 0.40f, 0.55f);
+        compassRingImg.color = new Color(0.96f, 0.82f, 0.40f, 0.65f);
         compassRingImg.raycastTarget = false;
 
         var dialInner = new GameObject("CompassInner", typeof(RectTransform), typeof(Image));
         dialInner.transform.SetParent(dialGo.transform, false);
         var diRt = dialInner.GetComponent<RectTransform>();
         diRt.anchorMin = Vector2.zero; diRt.anchorMax = Vector2.one;
-        diRt.offsetMin = new Vector2(3f, 3f); diRt.offsetMax = new Vector2(-3f, -3f);
+        diRt.offsetMin = new Vector2(3.5f, 3.5f); diRt.offsetMax = new Vector2(-3.5f, -3.5f);
         var diImg = dialInner.GetComponent<Image>();
         diImg.sprite = EldaraItemIconFactory.GetCircleSprite();
-        diImg.color = new Color(0.05f, 0.08f, 0.14f, 0.96f);
+        diImg.color = new Color(0.05f, 0.08f, 0.14f, 0.97f);
         diImg.raycastTarget = false;
 
         var arrowGo = new GameObject("CompassArrow", typeof(RectTransform), typeof(Image));
@@ -1088,19 +1170,19 @@ public class MissionDirectionGuideHUD : MonoBehaviour
         compassArrowRt = arrowGo.GetComponent<RectTransform>();
         compassArrowRt.anchorMin = compassArrowRt.anchorMax = compassArrowRt.pivot = new Vector2(0.5f, 0.5f);
         compassArrowRt.anchoredPosition = Vector2.zero;
-        compassArrowRt.sizeDelta = new Vector2(24f, 24f);
+        compassArrowRt.sizeDelta = new Vector2(28f, 28f);
         compassArrowImg = arrowGo.GetComponent<Image>();
         compassArrowImg.sprite = EldaraWorldMapGenerator.GetPlayerArrowSprite();
         compassArrowImg.raycastTarget = false;
 
-        // Lencana Kategori & Nomor Misi
+        // Lencana Kategori & Tombol Perbesar
         var badgeGo = new GameObject("CategoryBadge", typeof(RectTransform), typeof(Image));
         badgeGo.transform.SetParent(cardGo.transform, false);
         var bRt = badgeGo.GetComponent<RectTransform>();
         bRt.anchorMin = new Vector2(0f, 1f); bRt.anchorMax = new Vector2(0f, 1f);
         bRt.pivot     = new Vector2(0f, 1f);
-        bRt.anchoredPosition = new Vector2(56f, -9f);
-        bRt.sizeDelta = new Vector2(150f, 19f);
+        bRt.anchoredPosition = new Vector2(66f, -10f);
+        bRt.sizeDelta = new Vector2(142f, 21f);
         badgeBgImg = badgeGo.GetComponent<Image>();
         badgeBgImg.sprite = EldaraItemIconFactory.GetCapsuleSprite();
         badgeBgImg.type = Image.Type.Sliced;
@@ -1108,29 +1190,32 @@ public class MissionDirectionGuideHUD : MonoBehaviour
         badgeBgImg.raycastTarget = false;
 
         badgeText = CreateText(badgeGo.transform, "BadgeTxt", "MISI UTAMA",
-            Vector2.zero, new Vector2(142f, 18f), 10.5f, FontStyles.Bold, Color.white,
+            Vector2.zero, new Vector2(134f, 20f), 11f, FontStyles.Bold, Color.white,
             TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
 
         counterText = CreateText(cardGo.transform, "CounterTxt", "Misi 1/1",
-            new Vector2(-12f, -9f), new Vector2(106f, 19f), 11f, FontStyles.Bold, new Color(0.76f, 0.84f, 0.96f, 0.90f),
+            new Vector2(-14f, -10f), new Vector2(146f, 21f), 11.5f, FontStyles.Bold, new Color(0.84f, 0.90f, 1.0f, 0.95f),
             TextAlignmentOptions.MidlineRight, new Vector2(1f, 1f), new Vector2(1f, 1f));
 
         titleText = CreateText(cardGo.transform, "TitleTxt", "Memuat Misi...",
-            new Vector2(56f, -29f), new Vector2(264f, 22f), 14f, FontStyles.Bold, new Color(0.98f, 0.92f, 0.72f, 1f),
+            new Vector2(66f, -33f), new Vector2(304f, 25f), 16f, FontStyles.Bold, new Color(1.00f, 0.93f, 0.72f, 1f),
             TextAlignmentOptions.MidlineLeft, new Vector2(0f, 1f), new Vector2(0f, 1f));
 
         directionLineText = CreateText(cardGo.transform, "DirectionTxt", "...",
-            new Vector2(56f, -50f), new Vector2(264f, 19f), 12f, FontStyles.Bold, Color.white,
+            new Vector2(66f, -58f), new Vector2(304f, 21f), 13.5f, FontStyles.Bold, Color.white,
             TextAlignmentOptions.MidlineLeft, new Vector2(0f, 1f), new Vector2(0f, 1f));
 
         instructionText = CreateText(cardGo.transform, "InstructionTxt", "",
-            new Vector2(12f, -71f), new Vector2(308f, 38f), 11.2f, FontStyles.Normal, new Color(0.84f, 0.90f, 0.97f, 0.94f),
+            new Vector2(14f, -84f), new Vector2(356f, 44f), 12.2f, FontStyles.Normal, new Color(0.86f, 0.92f, 0.98f, 0.96f),
             TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(0f, 1f));
         instructionText.textWrappingMode = TextWrappingModes.Normal;
 
-        hotkeyHintText = CreateText(cardGo.transform, "HotkeyTxt", "[G] Ganti Misi   •   [H] Sembunyikan Arah",
-            new Vector2(12f, 6f), new Vector2(308f, 15f), 10f, FontStyles.Bold, new Color(0.64f, 0.76f, 0.92f, 0.88f),
+        hotkeyHintText = CreateText(cardGo.transform, "HotkeyTxt", "[J / Klik] Perbesar Jurnal  •  [G] Ganti  •  [H] Arah",
+            new Vector2(14f, 7f), new Vector2(356f, 17f), 10.8f, FontStyles.Bold, new Color(0.68f, 0.84f, 1.00f, 0.94f),
             TextAlignmentOptions.MidlineLeft, new Vector2(0f, 0f), new Vector2(0f, 0f));
+
+        // 1B. PANEL MODAL JURNAL MISI DIPERBESAR (KLIK KARTU / TEKAN [J])
+        BuildEnlargedJournalModal(canvasGo.transform);
 
         // 2. PENANDA ARAH MENGAMBANG DI LAYAR (ON-SCREEN DIRECTIONAL MARKER)
         markerGo = new GameObject("OnScreenMissionMarker", typeof(RectTransform), typeof(CanvasGroup));
@@ -1204,5 +1289,259 @@ public class MissionDirectionGuideHUD : MonoBehaviour
         t.overflowMode = TextOverflowModes.Ellipsis;
         t.raycastTarget = false;
         return t;
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    //  MODAL JURNAL MISI DIPERBESAR (KLIK KARTU / TEKAN [J])
+    // ═════════════════════════════════════════════════════════════════════════
+    private void BuildEnlargedJournalModal(Transform canvasRoot)
+    {
+        modalBackdropGo = new GameObject("MissionJournalModalBackdrop", typeof(RectTransform), typeof(Image), typeof(Button));
+        modalBackdropGo.transform.SetParent(canvasRoot, false);
+        var bdRt = modalBackdropGo.GetComponent<RectTransform>();
+        bdRt.anchorMin = Vector2.zero; bdRt.anchorMax = Vector2.one;
+        bdRt.offsetMin = Vector2.zero; bdRt.offsetMax = Vector2.zero;
+        var bdImg = modalBackdropGo.GetComponent<Image>();
+        bdImg.color = new Color(0.02f, 0.03f, 0.07f, 0.74f);
+        var bdBtn = modalBackdropGo.GetComponent<Button>();
+        bdBtn.targetGraphic = bdImg;
+        bdBtn.onClick.AddListener(() => SetJournalOpen(false));
+
+        // Jendela utama di tengah layar (940 x 610)
+        var winGo = new GameObject("JournalWindow", typeof(RectTransform), typeof(Image));
+        winGo.transform.SetParent(modalBackdropGo.transform, false);
+        var winRt = winGo.GetComponent<RectTransform>();
+        winRt.anchorMin = winRt.anchorMax = winRt.pivot = new Vector2(0.5f, 0.5f);
+        winRt.sizeDelta = new Vector2(940f, 610f);
+        var winImg = winGo.GetComponent<Image>();
+        winImg.sprite = EldaraItemIconFactory.GetRoundedPanelSprite(20, withTopGloss: true, withBorder: true,
+            borderCol: new Color(0.95f, 0.80f, 0.44f, 0.85f));
+        winImg.type = Image.Type.Sliced;
+        winImg.color = new Color(0.055f, 0.080f, 0.145f, 0.97f);
+        winImg.raycastTarget = true;
+
+        // Header
+        CreateText(winGo.transform, "HeaderTitle", "JURNAL MISI BUMI ELDARA",
+            new Vector2(28f, -20f), new Vector2(460f, 36f), 24f, FontStyles.Bold, new Color(1.00f, 0.88f, 0.52f, 1f),
+            TextAlignmentOptions.MidlineLeft, new Vector2(0f, 1f), new Vector2(0f, 1f));
+
+        modalHeaderCountText = CreateText(winGo.transform, "HeaderCount", "0 Misi Aktif",
+            new Vector2(-148f, -24f), new Vector2(240f, 28f), 15f, FontStyles.Bold, new Color(0.76f, 0.86f, 0.98f, 0.95f),
+            TextAlignmentOptions.MidlineRight, new Vector2(1f, 1f), new Vector2(1f, 1f));
+
+        // Tombol Tutup [✕]
+        var closeBtnGo = new GameObject("CloseBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+        closeBtnGo.transform.SetParent(winGo.transform, false);
+        var clRt = closeBtnGo.GetComponent<RectTransform>();
+        clRt.anchorMin = clRt.anchorMax = clRt.pivot = new Vector2(1f, 1f);
+        clRt.anchoredPosition = new Vector2(-22f, -18f);
+        clRt.sizeDelta = new Vector2(110f, 38f);
+        var clImg = closeBtnGo.GetComponent<Image>();
+        clImg.sprite = EldaraItemIconFactory.GetCapsuleSprite();
+        clImg.type = Image.Type.Sliced;
+        clImg.color = new Color(0.56f, 0.18f, 0.22f, 0.95f);
+        var clBtn = closeBtnGo.GetComponent<Button>();
+        clBtn.targetGraphic = clImg;
+        clBtn.onClick.AddListener(() => SetJournalOpen(false));
+        CreateText(closeBtnGo.transform, "CloseTxt", "Tutup [J]",
+            Vector2.zero, new Vector2(104f, 34f), 14f, FontStyles.Bold, Color.white,
+            TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+
+        // Kolom Kiri: Daftar Scrollable Semua Misi (370 x 510)
+        var scrollGo = new GameObject("MissionListScroll", typeof(RectTransform), typeof(Image), typeof(ScrollRect), typeof(RectMask2D));
+        scrollGo.transform.SetParent(winGo.transform, false);
+        var scRt = scrollGo.GetComponent<RectTransform>();
+        scRt.anchorMin = scRt.anchorMax = scRt.pivot = new Vector2(0f, 1f);
+        scRt.anchoredPosition = new Vector2(24f, -74f);
+        scRt.sizeDelta = new Vector2(376f, 512f);
+        var scImg = scrollGo.GetComponent<Image>();
+        scImg.sprite = EldaraItemIconFactory.GetRoundedPanelSprite(14, false, true, new Color(1f, 1f, 1f, 0.12f));
+        scImg.type = Image.Type.Sliced;
+        scImg.color = new Color(0.035f, 0.052f, 0.100f, 0.90f);
+
+        var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+        contentGo.transform.SetParent(scrollGo.transform, false);
+        var ctRt = contentGo.GetComponent<RectTransform>();
+        ctRt.anchorMin = new Vector2(0f, 1f); ctRt.anchorMax = new Vector2(1f, 1f);
+        ctRt.pivot = new Vector2(0.5f, 1f);
+        ctRt.offsetMin = Vector2.zero; ctRt.offsetMax = Vector2.zero;
+        var vlg = contentGo.GetComponent<VerticalLayoutGroup>();
+        vlg.padding = new RectOffset(10, 10, 10, 10);
+        vlg.spacing = 8f;
+        vlg.childControlWidth = true; vlg.childControlHeight = false;
+        vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = false;
+        var csf = contentGo.GetComponent<ContentSizeFitter>();
+        csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        var scrollRect = scrollGo.GetComponent<ScrollRect>();
+        scrollRect.content = ctRt;
+        scrollRect.viewport = scRt;
+        scrollRect.horizontal = false;
+        scrollRect.vertical = true;
+        scrollRect.scrollSensitivity = 32f;
+        modalListContent = contentGo.transform;
+
+        // Kolom Kanan: Panel Detail Misi Terpilih (500 x 512)
+        var detailGo = new GameObject("MissionDetailPanel", typeof(RectTransform), typeof(Image));
+        detailGo.transform.SetParent(winGo.transform, false);
+        var dtRt = detailGo.GetComponent<RectTransform>();
+        dtRt.anchorMin = dtRt.anchorMax = dtRt.pivot = new Vector2(1f, 1f);
+        dtRt.anchoredPosition = new Vector2(-24f, -74f);
+        dtRt.sizeDelta = new Vector2(496f, 512f);
+        var dtImg = detailGo.GetComponent<Image>();
+        dtImg.sprite = EldaraItemIconFactory.GetRoundedPanelSprite(14, false, true, new Color(0.95f, 0.80f, 0.44f, 0.35f));
+        dtImg.type = Image.Type.Sliced;
+        dtImg.color = new Color(0.042f, 0.062f, 0.115f, 0.92f);
+
+        var dBadgeGo = new GameObject("DetailBadge", typeof(RectTransform), typeof(Image));
+        dBadgeGo.transform.SetParent(detailGo.transform, false);
+        var dbRt = dBadgeGo.GetComponent<RectTransform>();
+        dbRt.anchorMin = dbRt.anchorMax = dbRt.pivot = new Vector2(0f, 1f);
+        dbRt.anchoredPosition = new Vector2(22f, -22f);
+        dbRt.sizeDelta = new Vector2(180f, 28f);
+        modalDetailBadgeBg = dBadgeGo.GetComponent<Image>();
+        modalDetailBadgeBg.sprite = EldaraItemIconFactory.GetCapsuleSprite();
+        modalDetailBadgeBg.type = Image.Type.Sliced;
+        modalDetailBadgeBg.color = new Color(0.28f, 0.22f, 0.08f, 0.96f);
+        modalDetailBadgeText = CreateText(dBadgeGo.transform, "DetailBadgeTxt", "MISI UTAMA",
+            Vector2.zero, new Vector2(170f, 26f), 13f, FontStyles.Bold, Color.white,
+            TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+
+        modalDetailTitleText = CreateText(detailGo.transform, "DetailTitle", "Judul Misi",
+            new Vector2(22f, -62f), new Vector2(452f, 54f), 24f, FontStyles.Bold, new Color(1.00f, 0.92f, 0.68f, 1f),
+            TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(0f, 1f));
+        modalDetailTitleText.textWrappingMode = TextWrappingModes.Normal;
+
+        modalDetailCoordText = CreateText(detailGo.transform, "DetailCoord", "Jarak: ...",
+            new Vector2(22f, -124f), new Vector2(452f, 44f), 15.5f, FontStyles.Bold, new Color(0.56f, 0.92f, 1.00f, 1f),
+            TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(0f, 1f));
+        modalDetailCoordText.textWrappingMode = TextWrappingModes.Normal;
+
+        modalDetailDescText = CreateText(detailGo.transform, "DetailDesc", "Panduan misi...",
+            new Vector2(22f, -182f), new Vector2(452f, 236f), 16.5f, FontStyles.Normal, new Color(0.90f, 0.94f, 0.99f, 0.98f),
+            TextAlignmentOptions.TopLeft, new Vector2(0f, 1f), new Vector2(0f, 1f));
+        modalDetailDescText.textWrappingMode = TextWrappingModes.Normal;
+
+        // Tombol Aksi Bawah: Ikuti Misi + Toggle Penunjuk Arah 3D
+        var trackBtnGo = new GameObject("TrackBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+        trackBtnGo.transform.SetParent(detailGo.transform, false);
+        var tbRt = trackBtnGo.GetComponent<RectTransform>();
+        tbRt.anchorMin = tbRt.anchorMax = tbRt.pivot = new Vector2(0f, 0f);
+        tbRt.anchoredPosition = new Vector2(22f, 22f);
+        tbRt.sizeDelta = new Vector2(218f, 46f);
+        var tbImg = trackBtnGo.GetComponent<Image>();
+        tbImg.sprite = EldaraItemIconFactory.GetCapsuleSprite();
+        tbImg.type = Image.Type.Sliced;
+        tbImg.color = new Color(0.18f, 0.56f, 0.30f, 0.96f);
+        var tbBtn = trackBtnGo.GetComponent<Button>();
+        tbBtn.targetGraphic = tbImg;
+        tbBtn.onClick.AddListener(() =>
+        {
+            isGuideVisible = true;
+            PlayerPrefs.SetInt(PrefGuideVisible, 1);
+            PlayerPrefs.Save();
+            SetJournalOpen(false);
+        });
+        CreateText(trackBtnGo.transform, "TrackTxt", "Ikuti Misi Ini",
+            Vector2.zero, new Vector2(204f, 40f), 15f, FontStyles.Bold, Color.white,
+            TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+
+        var toggleBtnGo = new GameObject("ToggleGuideBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+        toggleBtnGo.transform.SetParent(detailGo.transform, false);
+        var tgRt = toggleBtnGo.GetComponent<RectTransform>();
+        tgRt.anchorMin = tgRt.anchorMax = tgRt.pivot = new Vector2(1f, 0f);
+        tgRt.anchoredPosition = new Vector2(-22f, 22f);
+        tgRt.sizeDelta = new Vector2(224f, 46f);
+        var tgImg = toggleBtnGo.GetComponent<Image>();
+        tgImg.sprite = EldaraItemIconFactory.GetCapsuleSprite();
+        tgImg.type = Image.Type.Sliced;
+        tgImg.color = new Color(0.18f, 0.28f, 0.46f, 0.96f);
+        var tgBtn = toggleBtnGo.GetComponent<Button>();
+        tgBtn.targetGraphic = tgImg;
+        tgBtn.onClick.AddListener(() =>
+        {
+            isGuideVisible = !isGuideVisible;
+            PlayerPrefs.SetInt(PrefGuideVisible, isGuideVisible ? 1 : 0);
+            PlayerPrefs.Save();
+            RefreshModalDetailPanel();
+        });
+        modalToggleGuideBtnText = CreateText(toggleBtnGo.transform, "ToggleGuideTxt", "Arah 3D: AKTIF",
+            Vector2.zero, new Vector2(210f, 40f), 14.5f, FontStyles.Bold, Color.white,
+            TextAlignmentOptions.Center, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+
+        modalBackdropGo.SetActive(false);
+    }
+
+    private void RebuildModalMissionList()
+    {
+        if (modalListContent == null) return;
+        for (int i = modalListContent.childCount - 1; i >= 0; i--)
+            Destroy(modalListContent.GetChild(i).gameObject);
+
+        lastModalListCount = missions.Count;
+        lastModalSelectedId = selectedMissionId;
+
+        if (modalHeaderCountText != null)
+            modalHeaderCountText.text = $"{missions.Count} Misi Aktif";
+
+        Vector3 pPos = playerTr != null ? playerTr.position : Vector3.zero;
+        for (int i = 0; i < missions.Count; i++)
+        {
+            int idx = i;
+            var m = missions[i];
+            bool isSel = idx == selectedMissionIndex;
+
+            var rowGo = new GameObject($"MissionRow_{i}", typeof(RectTransform), typeof(Image), typeof(Button));
+            rowGo.transform.SetParent(modalListContent, false);
+            var rRt = rowGo.GetComponent<RectTransform>();
+            rRt.sizeDelta = new Vector2(350f, 66f);
+
+            var rImg = rowGo.GetComponent<Image>();
+            rImg.sprite = EldaraItemIconFactory.GetRoundedPanelSprite(12, false, true,
+                isSel ? new Color(1.00f, 0.84f, 0.40f, 0.95f) : new Color(1f, 1f, 1f, 0.14f));
+            rImg.type = Image.Type.Sliced;
+            rImg.color = isSel ? new Color(0.14f, 0.19f, 0.30f, 0.98f) : new Color(0.06f, 0.09f, 0.16f, 0.90f);
+
+            var btn = rowGo.GetComponent<Button>();
+            btn.targetGraphic = rImg;
+            btn.onClick.AddListener(() =>
+            {
+                selectedMissionIndex = idx;
+                selectedMissionId = missions[idx].id;
+                ApplyMissionTextToCard(missions[idx]);
+                RebuildModalMissionList();
+                RefreshModalDetailPanel();
+            });
+
+            int distM = Mathf.RoundToInt(Vector2.Distance(new Vector2(pPos.x, pPos.z), new Vector2(m.worldPos.x, m.worldPos.z)));
+            CreateText(rowGo.transform, "RowCat", $"{m.categoryTag}  •  {distM} m",
+                new Vector2(14f, -8f), new Vector2(320f, 18f), 11.5f, FontStyles.Bold, m.accentColor,
+                TextAlignmentOptions.MidlineLeft, new Vector2(0f, 1f), new Vector2(0f, 1f));
+
+            CreateText(rowGo.transform, "RowTitle", m.title,
+                new Vector2(14f, -30f), new Vector2(320f, 26f), 15f, FontStyles.Bold, isSel ? new Color(1f, 0.93f, 0.70f) : Color.white,
+                TextAlignmentOptions.MidlineLeft, new Vector2(0f, 1f), new Vector2(0f, 1f));
+        }
+    }
+
+    private void RefreshModalDetailPanel()
+    {
+        if (missions.Count == 0) return;
+        var m = missions[Mathf.Clamp(selectedMissionIndex, 0, missions.Count - 1)];
+        Vector3 pPos = playerTr != null ? playerTr.position : Vector3.zero;
+        Vector3 delta = m.worldPos - pPos;
+        float distHoriz = new Vector2(delta.x, delta.z).magnitude;
+        float worldAngleDeg = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
+        string cardinal = GetCardinalName(worldAngleDeg);
+
+        if (modalDetailBadgeText != null) modalDetailBadgeText.text = m.categoryTag;
+        if (modalDetailBadgeBg != null)
+            modalDetailBadgeBg.color = new Color(m.accentColor.r * 0.30f, m.accentColor.g * 0.30f, m.accentColor.b * 0.30f, 0.96f);
+        if (modalDetailTitleText != null) modalDetailTitleText.text = m.title;
+        if (modalDetailCoordText != null)
+            modalDetailCoordText.text = $"Jarak: {Mathf.RoundToInt(distHoriz)} m ke {cardinal}   •   Koordinat ({Mathf.RoundToInt(m.worldPos.x)}, {Mathf.RoundToInt(m.worldPos.z)})";
+        if (modalDetailDescText != null) modalDetailDescText.text = m.instruction;
+        if (modalToggleGuideBtnText != null)
+            modalToggleGuideBtnText.text = isGuideVisible ? "Arah 3D: AKTIF" : "Arah 3D: NONAKTIF";
     }
 }

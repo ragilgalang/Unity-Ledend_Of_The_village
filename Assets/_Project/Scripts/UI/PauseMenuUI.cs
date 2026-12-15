@@ -200,7 +200,12 @@ public class PauseMenuUI : MonoBehaviour
 
         if (toggle)
         {
-            // Jika tas / kerajinan sedang terbuka, tombol ESC / Q menutupnya terlebih dahulu
+            // Jika tas / kerajinan / jurnal misi sedang terbuka, tombol ESC / Q menutupnya terlebih dahulu
+            if (!isPaused && MissionDirectionGuideHUD.IsJournalOpen && MissionDirectionGuideHUD.Instance != null)
+            {
+                MissionDirectionGuideHUD.Instance.SetJournalOpen(false);
+                return;
+            }
             if (!isPaused && EldaraCraftingUI.Instance != null && EldaraCraftingUI.Instance.IsOpen)
             {
                 EldaraCraftingUI.Instance.Close();
