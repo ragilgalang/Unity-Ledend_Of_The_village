@@ -1290,7 +1290,7 @@ public class EldaraWorldMapUI : MonoBehaviour
         winSh.effectDistance = new Vector2(0f, -10f);
 
         // ── HEADER ATAS ──
-        CreateText(fullMapWindowGo.transform, "MapTitle", "PETA DUNIA LEGENDA DESA ELDARA",
+        CreateText(fullMapWindowGo.transform, "MapTitle", "PETA DUNIA BUMI ELDARA",
             new Vector2(28f, -18f), new Vector2(680f, 34f), 25f, FontStyles.Bold, GoldCol,
             TextAlignmentOptions.MidlineLeft, new Vector2(0f, 1f), new Vector2(0f, 1f));
 

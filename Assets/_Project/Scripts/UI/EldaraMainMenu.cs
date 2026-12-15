@@ -17,7 +17,7 @@ public class EldaraMainMenu : MonoBehaviour
     public string gameSceneName = "SampleScene";
 
     [Header("Teks")]
-    public string title    = "LEGENDA DESA ELDARA";
+    public string title    = "BUMI ELDARA";
     public string subtitle = "Pertahankan desa hingga fajar menyingsing";
 
     [Header("Warna Tema")]

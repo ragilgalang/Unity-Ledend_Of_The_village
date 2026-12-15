@@ -252,7 +252,8 @@ public class EldaraVillageRoadsAndLightsHD : MonoBehaviour
         float totalLen = delta.magnitude;
         if (totalLen < 0.2f) return;
         Vector2 fwd = delta / totalLen;
-        Vector2 right = new Vector2(-fwd.y, fwd.x);
+        // Vektor kanan sejati di bidang XZ Unity: untuk fwd=(0,1) [+Z], right=(1,0) [+X] agar normal menghadap ATAS (+Y)!
+        Vector2 right = new Vector2(fwd.y, -fwd.x);
         float halfW = width * 0.5f;
 
         var verts = new List<Vector3>((segs + 1) * 2);
@@ -265,8 +266,8 @@ public class EldaraVillageRoadsAndLightsHD : MonoBehaviour
             Vector2 c = Vector2.Lerp(start, end, t);
             Vector2 l = c - right * halfW;
             Vector2 r = c + right * halfW;
-            float ly = SampleGroundY(l.x, l.y) + 0.048f;
-            float ry = SampleGroundY(r.x, r.y) + 0.048f;
+            float ly = SampleGroundY(l.x, l.y) + 0.085f;
+            float ry = SampleGroundY(r.x, r.y) + 0.085f;
             verts.Add(new Vector3(l.x, ly, l.y));
             verts.Add(new Vector3(r.x, ry, r.y));
             uvs.Add(new Vector2(0f, t * totalLen * 0.32f));
@@ -496,7 +497,7 @@ public class EldaraVillageRoadsAndLightsHD : MonoBehaviour
         SafeDestroy(g.GetComponent<Collider>());
         var r = g.GetComponent<Renderer>();
         r.sharedMaterial = mat;
-        r.shadowCastingMode = ShadowCastingMode.On;
+        r.shadowCastingMode = ShadowCastingMode.Off;
         r.receiveShadows = true;
         return g;
     }

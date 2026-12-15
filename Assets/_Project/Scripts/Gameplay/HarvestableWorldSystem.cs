@@ -344,6 +344,7 @@ public class HarvestableWorldSystem : MonoBehaviour
                 n.Contains("wall") || n.Contains("benteng") || n.Contains("gate") || n.Contains("gerbang") ||
                 n.Contains("well") || n.Contains("sumur") || n.Contains("fence") || n.Contains("pagar") ||
                 n.Contains("bridge") || n.Contains("jembatan") || n.Contains("portal") || n.Contains("lamp") ||
+                n.Contains("lantern") || n.Contains("street") || n.Contains("road") || n.Contains("plaza") ||
                 n.Contains("stall") || n.Contains("pendopo") || n.Contains("gazebo") || n.Contains("station") ||
                 n.Contains("anvil") || n.Contains("chopping"))
             {

@@ -1126,7 +1126,7 @@ public class EldaraWorldHubUI : MonoBehaviour
         BuildSectionSimpleInfo(createTabSections[(int)CreateTab.Multiplayer].transform,
             "MULTIPEMAIN",
             "Permainan Lokal (Pemain Tunggal)",
-            "Saat ini Legenda Desa Eldara berjalan dalam mode petualangan lokal offline agar progres duniamu stabil tanpa koneksi internet.\nPengaturan LAN / Party akan terbuka pada pembaruan mendatang.",
+            "Saat ini Bumi Eldara berjalan dalam mode petualangan lokal offline agar progres duniamu stabil tanpa koneksi internet.\nPengaturan LAN / Party akan terbuka pada pembaruan mendatang.",
             "Status: Mode Lokal Aktif");
         BuildSectionCheats(createTabSections[(int)CreateTab.Cheats].transform);
         BuildSectionSimpleInfo(createTabSections[(int)CreateTab.ResourcePacks].transform,
