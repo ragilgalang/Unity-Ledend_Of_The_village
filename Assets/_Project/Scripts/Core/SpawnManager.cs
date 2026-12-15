@@ -98,7 +98,8 @@ namespace Eldara
             sedangRespawn = true;
             SaatMati?.Invoke(pemain);
 
-            yield return new WaitForSeconds(jedaRespawn);
+            // Gunakan WaitForSecondsRealtime agar tidak membeku jika GameOver menyetel Time.timeScale = 0!
+            yield return new WaitForSecondsRealtime(Mathf.Max(0.8f, jedaRespawn));
 
             SpawnPoint tujuan = (pakaiCheckpoint && checkpointAktif != null)
                 ? checkpointAktif
@@ -108,17 +109,34 @@ namespace Eldara
             {
                 Pindahkan(tujuan);
 
-                // Pulihkan darah jika ada komponen Health
+                // Wajib pakai SetCurrent (bukan Heal, karena Heal mengabaikan saat IsDead == true!)
                 var h = pemain.GetComponent<Health>();
                 if (h != null)
                 {
-                    h.Heal(h.max);
+                    h.SetCurrent(h.max);
                 }
+
+                // Pulihkan lapar & lepas semua kunci input/pause GameOver agar langsung bisa bergerak mulus!
+                if (PlayerHunger.Instance != null)
+                    PlayerHunger.Instance.Restore(PlayerHunger.Instance.max);
+
+                var pc = pemain.GetComponent<PlayerController>();
+                if (pc != null)
+                {
+                    pc.inputLocked = false;
+                    pc.isSwimming = false;
+                }
+
+                if (GameManager.Instance != null)
+                    GameManager.Instance.NotifyPlayerRespawned();
+                else
+                    Time.timeScale = 1f;
 
                 SaatRespawn?.Invoke(pemain);
             }
             else
             {
+                Time.timeScale = 1f;
                 Debug.LogWarning("[SpawnManager] Titik respawn belum diatur.");
             }
 

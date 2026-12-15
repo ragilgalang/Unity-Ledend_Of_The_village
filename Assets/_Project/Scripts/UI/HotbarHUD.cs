@@ -800,31 +800,20 @@ public class HotbarHUD : MonoBehaviour
 
         if (Inventory.Instance != null)
         {
-            var snap = Inventory.Instance.Snapshot();
-            // Urutkan konsisten: Peralatan dulu, lalu Konsumsi, lalu Bahan, lalu Khusus (rapi & stabil!)
-            var ordered = new List<(string id, int count, int priority)>();
-            foreach (var kv in snap)
+            Inventory.Instance.SyncSlotOrder();
+            for (int i = 0; i < SlotCount; i++)
             {
-                if (kv.Value <= 0) continue;
-                var def = ItemDatabase.Get(kv.Key);
-                int prio = def != null ? GetCategoryOrder(def.category) : 3;
-                ordered.Add((kv.Key, kv.Value, prio));
-            }
-            ordered.Sort((a, b) =>
-            {
-                int c = a.priority.CompareTo(b.priority);
-                return c != 0 ? c : string.CompareOrdinal(a.id, b.id);
-            });
-
-            int fill = Mathf.Min(SlotCount, ordered.Count);
-            for (int i = 0; i < fill; i++)
-            {
-                slotItemIds[i] = ordered[i].id;
-                ApplySlotVisual(i, ordered[i].id, ordered[i].count);
-            }
-            for (int i = fill; i < SlotCount; i++)
-            {
-                ApplySlotVisual(i, null, 0);
+                string id = Inventory.Instance.GetSlotItem(i);
+                int cnt = !string.IsNullOrEmpty(id) ? Inventory.Instance.Count(id) : 0;
+                if (!string.IsNullOrEmpty(id) && cnt > 0)
+                {
+                    slotItemIds[i] = id;
+                    ApplySlotVisual(i, id, cnt);
+                }
+                else
+                {
+                    ApplySlotVisual(i, null, 0);
+                }
             }
         }
         else

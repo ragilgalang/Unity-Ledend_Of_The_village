@@ -479,20 +479,39 @@ public class WeatherSystem : MonoBehaviour
         return false;
     }
 
+    private bool IsCameraInsideCave()
+    {
+        Vector3 cp = Camera.main != null ? Camera.main.transform.position
+                   : (playerFollowTr != null ? playerFollowTr.position + Vector3.up * 1.4f : Vector3.zero);
+
+        Vector2 pXZ = new Vector2(cp.x, cp.z);
+        float caveRad = RockyMountainBiomeBuilder.CaveOuterRadius + 22f;
+        if ((pXZ - RockyMountainBiomeBuilder.MountainCenterXZ).sqrMagnitude <= caveRad * caveRad
+            && cp.y < RockyMountainBiomeBuilder.CaveCeilingY + 2.5f)
+            return true;
+
+        if (cp.y < -6.5f && !Eldara.SmoothMinecraftWorldGenerator.IsInsideOceanWater(cp.x, cp.z, 6f))
+            return true;
+
+        return false;
+    }
+
     private void UpdateParticles()
     {
         if (rainParticles == null) EnsureWeatherParticles();
 
         bool desertSuppressed = IsRainSuppressedByDesert();
         bool underwater = IsCameraUnderwater();
+        bool insideCave = IsCameraInsideCave();
+        bool hideRain = underwater || insideCave;
 
         if (rainParticles != null)
         {
             var rRend = rainParticles.GetComponent<ParticleSystemRenderer>();
-            if (rRend != null) rRend.enabled = !underwater;
+            if (rRend != null) rRend.enabled = !hideRain;
 
-            bool shouldRain = !underwater && !desertSuppressed && (currentWeather == WeatherType.Rain || currentWeather == WeatherType.Storm) && intensity > 0.02f;
-            if (underwater)
+            bool shouldRain = !hideRain && !desertSuppressed && (currentWeather == WeatherType.Rain || currentWeather == WeatherType.Storm) && intensity > 0.02f;
+            if (hideRain)
             {
                 if (rainParticles.isPlaying || rainParticles.particleCount > 0)
                     rainParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -580,7 +599,8 @@ public class WeatherSystem : MonoBehaviour
     private void UpdateRainAudio(float dt)
     {
         if (!rainAudioSource) return;
-        bool raining = !IsRainSuppressedByDesert() && (currentWeather == WeatherType.Rain || currentWeather == WeatherType.Storm) && intensity > 0.02f;
+        bool suppressed = IsRainSuppressedByDesert() || IsCameraInsideCave() || IsCameraUnderwater();
+        bool raining = !suppressed && (currentWeather == WeatherType.Rain || currentWeather == WeatherType.Storm) && intensity > 0.02f;
         float baseVol = currentWeather == WeatherType.Storm ? 0.42f : 0.24f;
         if (isPlayerIndoors) baseVol *= 0.36f;
 
@@ -601,6 +621,15 @@ public class WeatherSystem : MonoBehaviour
 
     private void UpdateThunderstorm(float dt)
     {
+        if (IsCameraInsideCave())
+        {
+            lightningFlashAlpha = 0f;
+            pendingThunders.Clear();
+            if (thunderAudioSource != null && thunderAudioSource.isPlaying)
+                thunderAudioSource.Stop();
+            return;
+        }
+
         if (lightningFlashAlpha > 0f)
             lightningFlashAlpha = Mathf.Max(0f, lightningFlashAlpha - dt * 2.8f);
 

@@ -51,8 +51,13 @@ public class InventoryUI : MonoBehaviour
     // Filter Tab Buttons
     private readonly List<(ItemCategory category, Button btn, TextMeshProUGUI text)> tabButtons = new();
 
-    // 24 Slot UI Cache
+    // 24 Slot UI Cache + Drag & Drop Ghost
     private readonly List<InventorySlotUI> slots = new();
+    private GameObject dragGhostGo;
+    private Image dragGhostIcon;
+    private RectTransform dragGhostRt;
+    private int draggingFromSlot = -1;
+    public bool CanDragSlots => currentCategory == ItemCategory.Semua;
 
     // Floating Toast Notification
     private GameObject toastRoot;
@@ -367,27 +372,8 @@ public class InventoryUI : MonoBehaviour
     {
         if (Inventory.Instance == null) return;
 
+        Inventory.Instance.SyncSlotOrder();
         var snapshot = Inventory.Instance.Snapshot();
-        var displayItems = new List<(ItemData def, int count)>();
-
-        foreach (var kv in snapshot)
-        {
-            if (kv.Value <= 0) continue;
-            var def = ItemDatabase.Get(kv.Key);
-            if (def == null) continue;
-
-            if (currentCategory == ItemCategory.Semua || def.category == currentCategory)
-            {
-                displayItems.Add((def, kv.Value));
-            }
-        }
-
-        // Urutkan konsisten agar 9 item pertama cocok persis dengan Hotbar (1-9)
-        displayItems.Sort((a, b) =>
-        {
-            int c = GetCategoryOrder(a.def.category).CompareTo(GetCategoryOrder(b.def.category));
-            return c != 0 ? c : string.CompareOrdinal(a.def.id, b.def.id);
-        });
 
         // Perbarui teks kapasitas
         if (capacityText != null)
@@ -395,16 +381,51 @@ public class InventoryUI : MonoBehaviour
             capacityText.text = $"Kapasitas: <color=#FFD700>{snapshot.Count}</color> / 24 Slot";
         }
 
-        // Tampilkan ke 24 slot grid
-        for (int i = 0; i < slots.Count; i++)
+        string firstValidId = null;
+
+        if (currentCategory == ItemCategory.Semua)
         {
-            if (i < displayItems.Count)
+            // Mode Semua: tampilkan sesuai posisi 24 slot tetap (mendukung Drag & Drop ke slot terisi maupun kosong!)
+            for (int i = 0; i < slots.Count; i++)
             {
-                slots[i].SetItem(displayItems[i].def, displayItems[i].count, displayItems[i].def.id == selectedItemId);
+                string id = Inventory.Instance.GetSlotItem(i);
+                int cnt = !string.IsNullOrEmpty(id) ? Inventory.Instance.Count(id) : 0;
+                var def = !string.IsNullOrEmpty(id) ? ItemDatabase.Get(id) : null;
+                if (def != null && cnt > 0)
+                {
+                    if (firstValidId == null) firstValidId = def.id;
+                    slots[i].SetItem(def, cnt, def.id == selectedItemId);
+                }
+                else
+                {
+                    slots[i].SetEmpty();
+                }
             }
-            else
+        }
+        else
+        {
+            var displayItems = new List<(ItemData def, int count)>();
+            for (int i = 0; i < Inventory.TotalSlots; i++)
             {
-                slots[i].SetEmpty();
+                string id = Inventory.Instance.GetSlotItem(i);
+                if (string.IsNullOrEmpty(id)) continue;
+                int cnt = Inventory.Instance.Count(id);
+                if (cnt <= 0) continue;
+                var def = ItemDatabase.Get(id);
+                if (def != null && def.category == currentCategory)
+                    displayItems.Add((def, cnt));
+            }
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (i < displayItems.Count)
+                {
+                    if (firstValidId == null) firstValidId = displayItems[i].def.id;
+                    slots[i].SetItem(displayItems[i].def, displayItems[i].count, displayItems[i].def.id == selectedItemId);
+                }
+                else
+                {
+                    slots[i].SetEmpty();
+                }
             }
         }
 
@@ -414,13 +435,66 @@ public class InventoryUI : MonoBehaviour
             selectedItemId = null;
         }
 
-        if (string.IsNullOrEmpty(selectedItemId) && displayItems.Count > 0)
+        if (string.IsNullOrEmpty(selectedItemId) && !string.IsNullOrEmpty(firstValidId))
         {
-            selectedItemId = displayItems[0].def.id;
+            selectedItemId = firstValidId;
         }
 
         UpdateDetailInspector();
         RefreshSlotSelectionHighlight();
+    }
+
+    public void BeginSlotDrag(int fromIndex, ItemData item, Vector2 screenPos)
+    {
+        if (!CanDragSlots || item == null) return;
+        draggingFromSlot = fromIndex;
+        SelectItem(item.id);
+        EnsureDragGhost();
+        if (dragGhostIcon != null) dragGhostIcon.sprite = item.GetSprite();
+        if (dragGhostGo != null)
+        {
+            dragGhostGo.SetActive(true);
+            dragGhostGo.transform.SetAsLastSibling();
+        }
+        UpdateSlotDrag(screenPos);
+    }
+
+    public void UpdateSlotDrag(Vector2 screenPos)
+    {
+        if (draggingFromSlot < 0 || dragGhostRt == null) return;
+        dragGhostRt.position = screenPos;
+    }
+
+    public void DropOnSlot(int toIndex)
+    {
+        if (!CanDragSlots || draggingFromSlot < 0 || Inventory.Instance == null) return;
+        if (draggingFromSlot != toIndex)
+        {
+            Inventory.Instance.SwapOrMoveSlots(draggingFromSlot, toIndex);
+        }
+        EndSlotDrag();
+    }
+
+    public void EndSlotDrag()
+    {
+        draggingFromSlot = -1;
+        if (dragGhostGo != null) dragGhostGo.SetActive(false);
+        for (int i = 0; i < slots.Count; i++)
+            slots[i].SetDragDimmed(false);
+    }
+
+    private void EnsureDragGhost()
+    {
+        if (dragGhostGo != null || canvasGo == null) return;
+        dragGhostGo = new GameObject("DragGhostIcon", typeof(RectTransform), typeof(Image));
+        dragGhostGo.transform.SetParent(canvasGo.transform, false);
+        dragGhostRt = dragGhostGo.GetComponent<RectTransform>();
+        dragGhostRt.sizeDelta = new Vector2(78f, 78f);
+        dragGhostIcon = dragGhostGo.GetComponent<Image>();
+        dragGhostIcon.preserveAspect = true;
+        dragGhostIcon.color = new Color(1f, 1f, 1f, 0.90f);
+        dragGhostIcon.raycastTarget = false;
+        dragGhostGo.SetActive(false);
     }
 
     private void RefreshSlotSelectionHighlight()
@@ -929,9 +1003,9 @@ public class InventoryUI : MonoBehaviour
 }
 
 /// <summary>
-/// Komponen Slot Tunggal Membulat di dalam Grid Tas (serasi dengan HotbarHUD).
+/// Komponen Slot Tunggal Membulat di dalam Grid Tas (serasi dengan HotbarHUD + mendukung Drag &amp; Drop).
 /// </summary>
-public class InventorySlotUI : MonoBehaviour
+public class InventorySlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
 {
     private InventoryUI ui;
     private int slotIndex;
@@ -1083,6 +1157,35 @@ public class InventorySlotUI : MonoBehaviour
     {
         if (bgImage != null) bgImage.color = selected ? selectBg : normalBg;
         if (selectionRing != null) selectionRing.enabled = selected;
+    }
+
+    public void SetDragDimmed(bool dimmed)
+    {
+        if (iconImage != null && currentItem != null)
+            iconImage.color = dimmed ? new Color(1f, 1f, 1f, 0.35f) : Color.white;
+    }
+
+    public void OnBeginDrag(PointerEventData eventData)
+    {
+        if (currentItem == null || ui == null || !ui.CanDragSlots) return;
+        SetDragDimmed(true);
+        ui.BeginSlotDrag(slotIndex, currentItem, eventData.position);
+    }
+
+    public void OnDrag(PointerEventData eventData)
+    {
+        if (ui != null) ui.UpdateSlotDrag(eventData.position);
+    }
+
+    public void OnDrop(PointerEventData eventData)
+    {
+        if (ui != null) ui.DropOnSlot(slotIndex);
+    }
+
+    public void OnEndDrag(PointerEventData eventData)
+    {
+        SetDragDimmed(false);
+        if (ui != null) ui.EndSlotDrag();
     }
 
     private void OnClick()

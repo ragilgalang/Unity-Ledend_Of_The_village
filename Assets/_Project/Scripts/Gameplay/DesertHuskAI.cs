@@ -372,6 +372,8 @@ public class DesertHuskAI : HostileMobBase, IDamageable
             patrolStuckTimer = 0f;
     }
 
+    private readonly EldaraSmartMobSteering.SteeringState smartSteer = new EldaraSmartMobSteering.SteeringState();
+
     private void MoveToward(Vector3 targetPos, float speed, float dt)
     {
         Vector3 dir = targetPos - transform.position;
@@ -384,7 +386,7 @@ public class DesertHuskAI : HostileMobBase, IDamageable
 
         Vector3 desired = dir.normalized;
         currentSpeed = Mathf.Lerp(currentSpeed, speed, dt * 7f);
-        Vector3 actualDir = MoveSmoothWithAvoidance(desired, currentSpeed, dt);
+        Vector3 actualDir = EldaraSmartMobSteering.StepGround2D(transform, smartSteer, desired, currentSpeed, dt, 0.56f, 0.95f, playerTr);
         if (actualDir.sqrMagnitude > 0.001f)
         {
             Quaternion look = Quaternion.LookRotation(actualDir, Vector3.up);

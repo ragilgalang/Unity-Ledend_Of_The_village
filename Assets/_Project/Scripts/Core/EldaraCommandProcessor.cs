@@ -49,7 +49,12 @@ public static class EldaraCommandProcessor
         { "cherry",     new Vector3(-350f, 0f,  440f) },
         { "sakura",     new Vector3(-350f, 0f,  440f) },
         { "goblin",     new Vector3(-360f, 0f, -605f) },
-        { "rawagoblin", new Vector3(-360f, 0f, -605f) }
+        { "rawagoblin", new Vector3(-360f, 0f, -605f) },
+        { "mountain",   new Vector3( 495f, 0f,   88f) },
+        { "pegunungan", new Vector3( 495f, 0f,   88f) },
+        { "gunung",     new Vector3( 495f, 0f,   88f) },
+        { "goa",        new Vector3( 580f, -34.2f, 80f) },
+        { "penyihir",   new Vector3( -40f, 0f,  -33f) }
     };
 
     private static readonly string[] GameRuleNames =
@@ -195,7 +200,7 @@ public static class EldaraCommandProcessor
         else if (cmd == "/tp" || cmd == "/teleport" || cmd == "/locate")
         {
             if (argIdx == 1 || (argIdx == 2 && IsSelfSelector(tokens[1])))
-                pool = new[] { "desa", "palegarden", "desert", "oasis", "ocean", "jungle", "cherry", "goblin", "~ ~ ~" };
+                pool = new[] { "desa", "palegarden", "desert", "oasis", "ocean", "jungle", "cherry", "goblin", "pegunungan", "gunung", "mountain", "goa", "penyihir", "~ ~ ~" };
         }
         else if (cmd == "/give")
         {
@@ -497,7 +502,7 @@ public static class EldaraCommandProcessor
         if (parts.Length == idx + 1 && LandmarkCoords.TryGetValue(parts[idx], out Vector3 lm))
         {
             dest = lm;
-            dest.y = SampleSafeGroundY(dest.x, dest.z, 2f) + 0.15f;
+            dest.y = lm.y < -10f ? lm.y : (SampleSafeGroundY(dest.x, dest.z, 2f) + 0.15f);
             label = parts[idx];
         }
         else if (parts.Length >= idx + 3)

@@ -15,9 +15,17 @@ public class Health : MonoBehaviour, IDamageable
 
     public void Damage(float amount)
     {
-        if (IsDead) return;
-        if (EldaraWorldStore.IsCreativeMode && GetComponent<PlayerController>() != null) return;
+        if (IsDead || amount <= 0f) return;
+        bool isPlayer = GetComponent<PlayerController>() != null;
+        if (EldaraWorldStore.IsCreativeMode && isPlayer) return;
+
+        if (isPlayer)
+            amount *= EldaraMagicBuffSystem.GetIncomingDamageMultiplier();
+
         Current = Mathf.Max(0f, Current - amount);
+        if (isPlayer)
+            EldaraPlayerDamageAudio.PlayDamageSfx(Current / Mathf.Max(1f, max));
+
         OnChanged?.Invoke(Current, max);
         if (IsDead) OnDied?.Invoke(this);
     }

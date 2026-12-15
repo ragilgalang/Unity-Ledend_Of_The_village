@@ -299,6 +299,8 @@ public class SwampBogWardenAI : HostileMobBase, IDamageable
         }
     }
 
+    private readonly EldaraSmartMobSteering.SteeringState smartSteer = new EldaraSmartMobSteering.SteeringState();
+
     private void MoveToward(Vector3 target, float speed, float dt)
     {
         Vector3 dir = target - transform.position;
@@ -308,6 +310,31 @@ public class SwampBogWardenAI : HostileMobBase, IDamageable
         dir /= dist;
 
         // Jika sedang patroli mengelilingi kuil, dorong lembut keluar dari zona dalam bangunan (radius < 12.2m) agar tidak menabrak tembok!
+        if (orbitSanctuary && state != AIState.Chase)
+        {
+            Vector3 fromCenter = transform.position - homePosition;
+            fromCenter.y = 0f;
+            float dCenter = fromCenter.magnitude;
+            if (dCenter < 12.2f && dCenter > 0.01f)
+            {
+                dir = (dir + (fromCenter / dCenter) * 1.4f).normalized;
+            }
+        }
+
+        Vector3 actualDir = EldaraSmartMobSteering.StepGround2D(transform, smartSteer, dir, speed, dt, 0.65f, 1.0f, playerTr);
+        if (actualDir.sqrMagnitude > 0.001f)
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(actualDir, Vector3.up), Mathf.Clamp01(dt * 8.5f));
+        currentSpeed = speed;
+    }
+
+    private void LegacySwampMoveUnused(Vector3 target, float speed, float dt)
+    {
+        Vector3 dir = target - transform.position;
+        dir.y = 0f;
+        float dist = dir.magnitude;
+        if (dist < 0.08f) { currentSpeed = 0f; return; }
+        dir /= dist;
+
         if (orbitSanctuary && state != AIState.Chase)
         {
             Vector3 fromCenter = transform.position - homePosition;

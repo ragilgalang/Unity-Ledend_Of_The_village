@@ -17,8 +17,11 @@ public class Inventory : MonoBehaviour
     public event Action<string, int> OnItemUsed;
     public event Action<string, int> OnItemDropped;
 
+    public const int TotalSlots = 24;
+
     readonly Dictionary<string, int> items = new();
     readonly Dictionary<string, float> durabilities = new();
+    readonly string[] slotOrder = new string[TotalSlots];
 
     void Awake()
     {
@@ -62,6 +65,7 @@ public class Inventory : MonoBehaviour
         if (string.IsNullOrEmpty(id) || n <= 0) return;
 
         items[id] = Count(id) + n;
+        SyncSlotOrder();
         OnChanged?.Invoke();
         OnItemAdded?.Invoke(id, n);
 
@@ -78,6 +82,7 @@ public class Inventory : MonoBehaviour
         if (!Has(id, n)) return false;
         items[id] -= n;
         if (items[id] <= 0) items.Remove(id);
+        SyncSlotOrder();
         OnChanged?.Invoke();
         return true;
     }
@@ -103,6 +108,13 @@ public class Inventory : MonoBehaviour
         if (playerHealth == null) playerHealth = FindFirstObjectByType<Health>();
 
         var playerHunger = PlayerHunger.EnsureOnPlayer();
+
+        // Ramuan & Buku Sihir Positif dari Toko Penyihir (selalu bisa dipakai langsung!)
+        if (EldaraMagicBuffSystem.TryConsumeMagicItem(id, pc, playerHealth))
+        {
+            Remove(id, 1);
+            return true;
+        }
 
         bool needsHp     = def.healAmount > 0f && playerHealth != null && playerHealth.Current < playerHealth.max - 0.01f;
         bool needsHunger = def.hungerAmount > 0f && playerHunger != null && !playerHunger.IsFull;
@@ -191,6 +203,53 @@ public class Inventory : MonoBehaviour
         {
             foreach (var kv in durData) durabilities[kv.Key] = Mathf.Clamp01(kv.Value);
         }
+        Array.Clear(slotOrder, 0, slotOrder.Length);
+        SyncSlotOrder();
         OnChanged?.Invoke();
+    }
+
+    public string GetSlotItem(int index)
+    {
+        if (index < 0 || index >= TotalSlots) return null;
+        string id = slotOrder[index];
+        return (!string.IsNullOrEmpty(id) && Count(id) > 0) ? id : null;
+    }
+
+    public void SwapOrMoveSlots(int fromIndex, int toIndex)
+    {
+        if (fromIndex < 0 || fromIndex >= TotalSlots || toIndex < 0 || toIndex >= TotalSlots) return;
+        if (fromIndex == toIndex) return;
+        SyncSlotOrder();
+        (slotOrder[fromIndex], slotOrder[toIndex]) = (slotOrder[toIndex], slotOrder[fromIndex]);
+        OnChanged?.Invoke();
+    }
+
+    public void SyncSlotOrder()
+    {
+        // 1. Bersihkan slot yang item-nya sudah habis atau duplikat
+        var seen = new HashSet<string>();
+        for (int i = 0; i < TotalSlots; i++)
+        {
+            string id = slotOrder[i];
+            if (string.IsNullOrEmpty(id) || Count(id) <= 0 || !seen.Add(id))
+                slotOrder[i] = null;
+        }
+
+        // 2. Masukkan item baru ke slot kosong pertama secara terurut rapi
+        var missing = new List<string>();
+        foreach (var kv in items)
+        {
+            if (kv.Value > 0 && !seen.Contains(kv.Key))
+                missing.Add(kv.Key);
+        }
+        if (missing.Count > 1)
+            missing.Sort(string.CompareOrdinal);
+
+        int mIdx = 0;
+        for (int i = 0; i < TotalSlots && mIdx < missing.Count; i++)
+        {
+            if (string.IsNullOrEmpty(slotOrder[i]))
+                slotOrder[i] = missing[mIdx++];
+        }
     }
 }

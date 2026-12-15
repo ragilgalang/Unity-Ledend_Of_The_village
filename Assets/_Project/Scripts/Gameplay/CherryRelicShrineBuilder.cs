@@ -687,14 +687,19 @@ public class SakuraSamuraiGuardianAI : HostileMobBase, IDamageable
         }
     }
 
+    private readonly EldaraSmartMobSteering.SteeringState smartSteer = new EldaraSmartMobSteering.SteeringState();
+
     private void MoveToward(Vector3 target, float spd, float dt)
     {
         Vector3 dir = target - transform.position; dir.y = 0f;
         if (dir.sqrMagnitude < 0.01f) { currentSpeed = 0f; return; }
         dir.Normalize();
-        transform.position += dir * (spd * dt);
+        Vector3 actualDir = EldaraSmartMobSteering.StepGround2D(transform, smartSteer, dir, spd, dt, 0.58f, 0.95f, playerTr);
         currentSpeed = spd;
-        Face(target, dt, 8.5f);
+        if (actualDir.sqrMagnitude > 0.001f)
+            Face(transform.position + actualDir, dt, 8.5f);
+        else
+            Face(target, dt, 8.5f);
     }
 
     private void Face(Vector3 target, float dt, float rotSpd)

@@ -579,6 +579,8 @@ public class GoblinSpiderAI : HostileMobBase, IDamageable
         UpdateHealthBar();
     }
 
+    private readonly EldaraSmartMobSteering.SteeringState smartSteer = new EldaraSmartMobSteering.SteeringState();
+
     private void MoveToward(Vector3 target, float speed, float dt)
     {
         Vector3 dir = target - transform.position;
@@ -586,8 +588,8 @@ public class GoblinSpiderAI : HostileMobBase, IDamageable
         float d = dir.magnitude;
         if (d < 0.05f) { currentSpeed = 0f; return; }
         dir /= d;
-        FaceTarget(transform.position + dir, dt * 9f);
-        transform.position += dir * (speed * dt);
+        Vector3 actualDir = EldaraSmartMobSteering.StepGround2D(transform, smartSteer, dir, speed, dt, 0.72f, 0.75f, playerTr);
+        FaceTarget(transform.position + (actualDir.sqrMagnitude > 0.001f ? actualDir : dir), dt * 9f);
         currentSpeed = speed;
     }
 

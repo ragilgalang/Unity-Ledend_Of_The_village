@@ -83,6 +83,7 @@ public class GoblinWildAI : HostileMobBase, IDamageable
     private float stuckTimer;
     private Vector3 stuckAnchorPos;
     private Vector3 lastMoveDir;
+    private readonly EldaraSmartMobSteering.SteeringState smartSteer = new EldaraSmartMobSteering.SteeringState();
     private float visualPopY;
     private float visualPopVel;
     private float groundRefreshTimer;
@@ -429,8 +430,9 @@ public class GoblinWildAI : HostileMobBase, IDamageable
         if (currentSpeed > 0.04f && moveDir.sqrMagnitude > 0.01f)
         {
             movedThisFrame = true;
-            Vector3 actualDir = MoveSmoothWithAvoidance(moveDir, currentSpeed, dt, allowWallSlide: true);
-            if (actualDir.sqrMagnitude > 0.01f && (state == AIState.Patrol || state == AIState.Returning || detourTimer > 0.05f))
+            Vector3 actualDir = EldaraSmartMobSteering.StepGround2D(transform, smartSteer, moveDir, currentSpeed, dt,
+                role == GoblinRole.King ? 0.92f : 0.56f, 0.85f, playerTr);
+            if (actualDir.sqrMagnitude > 0.01f)
             {
                 lastMoveDir = Vector3.Slerp(lastMoveDir.sqrMagnitude > 0.01f ? lastMoveDir : actualDir, actualDir, dt * 8f);
                 if (lastMoveDir.sqrMagnitude > 0.01f)
@@ -439,17 +441,13 @@ public class GoblinWildAI : HostileMobBase, IDamageable
                     transform.rotation = Quaternion.RotateTowards(transform.rotation, goal, 260f * dt);
                 }
             }
-            else if (actualDir.sqrMagnitude < 0.001f && !isVillageRaider && state == AIState.Patrol)
+            else if (!isVillageRaider && state == AIState.Patrol)
             {
                 PickPatrolTarget();
             }
         }
 
-        if (hitObstacleRecently || knockbackVel.sqrMagnitude > 0.25f)
-        {
-            ResolveObstaclePenetration();
-            hitObstacleRecently = false;
-        }
+        hitObstacleRecently = false;
 
         if (movedThisFrame || groundRefreshTimer <= 0f)
         {

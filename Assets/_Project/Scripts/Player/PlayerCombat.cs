@@ -268,7 +268,7 @@ public class PlayerCombat : MonoBehaviour
         // Serangan Kritis saat jatuh dari lompatan (Mace memberikan bonus jatuh lebih besar!)
         bool isJumpCrit = cc != null && !cc.isGrounded && cc.velocity.y < -0.5f;
         float critMult = EldaraMinecraftCatalog.IsMace(heldId) ? 2.15f : 1.45f;
-        float finalDmg = isJumpCrit ? baseDmg * critMult : baseDmg;
+        float finalDmg = (isJumpCrit ? baseDmg * critMult : baseDmg) * EldaraMagicBuffSystem.GetAttackDamageMultiplier();
 
         Vector3 center = GetMeleeOrigin();
         Vector3 knockDir = CameraRig.Instance != null
@@ -278,7 +278,34 @@ public class PlayerCombat : MonoBehaviour
         var hitSet = new HashSet<IDamageable>();
         bool landedHit = false;
 
-        foreach (var c in Physics.OverlapSphere(center, radius, EffectiveEnemyMask, QueryTriggerInteraction.Ignore))
+        // 1. Jangkauan serang crosshair 7.5 meter (~6-8 blok Minecraft!) agar nyaman menyerang Kraken & mob besar tanpa harus menempel!
+        Camera aimCam = Camera.main;
+        if (aimCam != null)
+        {
+            Ray aimRay = aimCam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            var rayHits = Physics.SphereCastAll(aimRay, 0.75f, 7.5f, EffectiveEnemyMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < rayHits.Length; i++)
+            {
+                var c = rayHits[i].collider;
+                if (c == null) continue;
+                var target = c.GetComponentInParent<IDamageable>();
+                if (target == null) continue;
+                var comp = target as Component;
+                if (comp != null && (comp.transform.root == transform.root || comp.GetComponentInParent<NpcMover>() != null)) continue;
+
+                if (hitSet.Add(target))
+                {
+                    landedHit = true;
+                    target.TakeDamage(finalDmg);
+                    EldaraGameplayFx.SpawnBurst(rayHits[i].point,
+                        isJumpCrit ? new Color(1f, 0.86f, 0.25f) : new Color(1f, 0.92f, 0.72f),
+                        new Color(0.95f, 0.32f, 0.22f), isJumpCrit ? 16 : 10, 3.8f, 0.08f, 0.9f);
+                }
+            }
+        }
+
+        // 2. Sapuan jarak dekat (OverlapSphere) untuk mob di dekat tubuh pemain
+        foreach (var c in Physics.OverlapSphere(center, Mathf.Max(radius, 2.8f), EffectiveEnemyMask, QueryTriggerInteraction.Ignore))
         {
             var target = c.GetComponentInParent<IDamageable>();
             if (target == null) continue;

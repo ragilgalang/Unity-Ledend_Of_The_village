@@ -274,6 +274,7 @@ public class VillageGuardianGolem : Interactable
     private float deathTimer;
     private float scanTimer;
     private float groundRefreshTimer;
+    private readonly EldaraSmartMobSteering.SteeringState smartSteer = new EldaraSmartMobSteering.SteeringState();
     private int steerSideSign = 1;
     private float steerLockTimer;
     private Vector3 detourDir;
@@ -461,11 +462,10 @@ public class VillageGuardianGolem : Interactable
         }
 
         currentSpeed = Mathf.MoveTowards(currentSpeed, desiredSpeed, dt * 11f);
-        if (detourTimer > 0f) detourTimer = Mathf.Max(0f, detourTimer - dt);
         if (currentSpeed > 0.04f && desiredDir.sqrMagnitude > 0.01f)
         {
-            Vector3 actualMove = MoveSmoothWithAvoidance(desiredDir, currentSpeed, dt);
-            if (detourTimer > 0.05f && actualMove.sqrMagnitude > 0.01f)
+            Vector3 actualMove = EldaraSmartMobSteering.StepGround2D(transform, smartSteer, desiredDir, currentSpeed, dt, 0.92f, 1.25f);
+            if (actualMove.sqrMagnitude > 0.01f)
             {
                 Quaternion goalRot = Quaternion.LookRotation(actualMove.normalized, Vector3.up);
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, goalRot, 260f * dt);
@@ -478,7 +478,6 @@ public class VillageGuardianGolem : Interactable
             SnapToWalkableGround(instant: false);
         }
 
-        ResolveObstaclePenetration();
         UpdateAnimation(dt);
     }
 

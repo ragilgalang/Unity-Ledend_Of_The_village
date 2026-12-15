@@ -4,7 +4,8 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
 {
-    [SerializeField] float walkSpeed = 4f, runSpeed = 7f, turnSpeed = 12f, gravity = -20f;
+    public float walkSpeed = 4f, runSpeed = 7f;
+    [SerializeField] float turnSpeed = 12f, gravity = -20f;
     [SerializeField] float flySpeed = 10.5f, flySprintSpeed = 19.5f, flyVerticalSpeed = 7.5f;
     [SerializeField] Animator anim;
 

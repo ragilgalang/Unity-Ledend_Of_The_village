@@ -684,6 +684,57 @@ public class OceanBiomeEldaraUpgrader : MonoBehaviour
         return s;
     }
 
+    private static GameObject BuildHDWhaleModel(string name, Material backMat, Material bellyMat, Material finMat, Material eyeMat,
+        out Transform tailPivot, out Transform finLPivot, out Transform finRPivot)
+    {
+        var root = new GameObject(name);
+
+        void MakePart(PrimitiveType pt, Transform p, Vector3 lp, Vector3 rot, Vector3 sc, Material m)
+        {
+            var g = GameObject.CreatePrimitive(pt);
+            g.transform.SetParent(p, false);
+            g.transform.localPosition = lp;
+            g.transform.localRotation = Quaternion.Euler(rot);
+            g.transform.localScale = sc;
+            Destroy(g.GetComponent<Collider>());
+            g.GetComponent<Renderer>().sharedMaterial = m;
+        }
+
+        // Badan utama ramping organik (kepala bulat, punggung melengkung, perut putih beralur)
+        MakePart(PrimitiveType.Sphere,  root.transform, new Vector3(0f,  0.18f,  1.2f), Vector3.zero,            new Vector3(2.8f, 2.3f, 6.2f), backMat);
+        MakePart(PrimitiveType.Sphere,  root.transform, new Vector3(0f,  0.10f,  3.4f), new Vector3(6f, 0f, 0f), new Vector3(2.3f, 1.75f, 3.8f), backMat);
+        MakePart(PrimitiveType.Sphere,  root.transform, new Vector3(0f, -0.45f,  1.4f), Vector3.zero,            new Vector3(2.4f, 1.35f, 5.8f), bellyMat);
+        MakePart(PrimitiveType.Sphere,  root.transform, new Vector3(0f,  0.02f, -2.2f), Vector3.zero,            new Vector3(1.9f, 1.55f, 4.4f), backMat);
+
+        // Sirip punggung melengkung HD
+        MakePart(PrimitiveType.Sphere,  root.transform, new Vector3(0f,  1.45f, -0.6f), new Vector3(-28f, 0f, 0f), new Vector3(0.32f, 1.45f, 1.85f), finMat);
+
+        // Sepasang mata gelap mengkilap di kedua sisi kepala
+        MakePart(PrimitiveType.Sphere,  root.transform, new Vector3(-1.12f, 0.12f, 3.65f), Vector3.zero, new Vector3(0.24f, 0.24f, 0.26f), eyeMat);
+        MakePart(PrimitiveType.Sphere,  root.transform, new Vector3( 1.12f, 0.12f, 3.65f), Vector3.zero, new Vector3(0.24f, 0.24f, 0.26f), eyeMat);
+
+        // Sirip dada panjang kiri & kanan (beranimasi mengepak pelan)
+        finLPivot = new GameObject("PectoralFinL").transform;
+        finLPivot.SetParent(root.transform, false);
+        finLPivot.localPosition = new Vector3(-1.25f, -0.35f, 1.45f);
+        MakePart(PrimitiveType.Sphere, finLPivot, new Vector3(-1.45f, -0.15f, -0.45f), new Vector3(8f, 24f, 12f), new Vector3(3.1f, 0.24f, 1.15f), finMat);
+
+        finRPivot = new GameObject("PectoralFinR").transform;
+        finRPivot.SetParent(root.transform, false);
+        finRPivot.localPosition = new Vector3( 1.25f, -0.35f, 1.45f);
+        MakePart(PrimitiveType.Sphere, finRPivot, new Vector3( 1.45f, -0.15f, -0.45f), new Vector3(8f, -24f, -12f), new Vector3(3.1f, 0.24f, 1.15f), finMat);
+
+        // Pangkal ekor + kipas ekor flukes horizontal 2-lobus (beranimasi naik-turun lembut!)
+        tailPivot = new GameObject("TailPivot").transform;
+        tailPivot.SetParent(root.transform, false);
+        tailPivot.localPosition = new Vector3(0f, 0.0f, -4.0f);
+        MakePart(PrimitiveType.Sphere, tailPivot, new Vector3(0f, 0f, -1.2f), Vector3.zero, new Vector3(1.1f, 0.95f, 2.8f), backMat);
+        MakePart(PrimitiveType.Sphere, tailPivot, new Vector3(-1.35f, 0f, -2.55f), new Vector3(0f,  26f, 0f), new Vector3(2.7f, 0.22f, 1.35f), finMat);
+        MakePart(PrimitiveType.Sphere, tailPivot, new Vector3( 1.35f, 0f, -2.55f), new Vector3(0f, -26f, 0f), new Vector3(2.7f, 0.22f, 1.35f), finMat);
+
+        return root;
+    }
+
     private void BuildFauna()
     {
         // 14 Kawanan Ikan Tropis (336 ekor berenang dengan kibasan ekor shader _Swim!)
@@ -745,14 +796,37 @@ public class OceanBiomeEldaraUpgrader : MonoBehaviour
         }
 
         // 3 Paus Raksasa Samudra Dalam (14m)
-        var whaleMesh = FishMesh(14f, 1.9f, 1.8f, new Color(0.16f, 0.27f, 0.42f), new Color(0.65f, 0.72f, 0.78f), new Color(0.14f, 0.23f, 0.36f), true);
-        var whaleMat = Mat(grainTex, 0f, 0.8f, 0f, 0f);
+        // 3 Paus / Ikan Raksasa Samudra HD Organik (dengan sirip dada bergerak, sirip punggung, mata mengkilap, & ekor kipas melambai!)
+        Shader litSh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        var whaleBackMat = new Material(litSh) { name = "M_OceanWhale_Back_HD", enableInstancing = true };
+        if (whaleBackMat.HasProperty("_BaseColor")) whaleBackMat.SetColor("_BaseColor", new Color(0.14f, 0.30f, 0.52f));
+        if (whaleBackMat.HasProperty("_Smoothness")) whaleBackMat.SetFloat("_Smoothness", 0.68f);
+
+        var whaleBellyMat = new Material(litSh) { name = "M_OceanWhale_Belly_HD", enableInstancing = true };
+        if (whaleBellyMat.HasProperty("_BaseColor")) whaleBellyMat.SetColor("_BaseColor", new Color(0.76f, 0.84f, 0.90f));
+        if (whaleBellyMat.HasProperty("_Smoothness")) whaleBellyMat.SetFloat("_Smoothness", 0.55f);
+
+        var whaleFinMat = new Material(litSh) { name = "M_OceanWhale_Fin_HD", enableInstancing = true };
+        if (whaleFinMat.HasProperty("_BaseColor")) whaleFinMat.SetColor("_BaseColor", new Color(0.10f, 0.22f, 0.38f));
+        if (whaleFinMat.HasProperty("_Smoothness")) whaleFinMat.SetFloat("_Smoothness", 0.62f);
+
+        var whaleEyeMat = new Material(litSh) { name = "M_OceanWhale_Eye_HD", enableInstancing = true };
+        if (whaleEyeMat.HasProperty("_BaseColor")) whaleEyeMat.SetColor("_BaseColor", new Color(0.06f, 0.08f, 0.12f));
+        if (whaleEyeMat.HasProperty("_Smoothness")) whaleEyeMat.SetFloat("_Smoothness", 0.96f);
+
         for (int i = 0; i < 3; i++)
         {
-            float wx = -460f - i * 85f, wz = -110f + i * 115f;
-            float wy = Mathf.Lerp(SampleSeabedY(wx, wz) + 5f, seaLevel - 7f, 0.55f);
-            var go = Spawn($"Ocean_Whale_{i:D2}", whaleMesh, whaleMat);
-            AddSwimmer(go, new Vector3(wx, wy, wz), 28f + i * 8f, 2.1f, i * 2.2f, 1.8f).Step(0f);
+            float wx = -475f - i * 85f, wz = -110f + i * 115f;
+            float wy = Mathf.Lerp(SampleSeabedY(wx, wz) + 8f, seaLevel - 8f, 0.55f);
+            var go = BuildHDWhaleModel($"Ocean_Whale_{i:D2}", whaleBackMat, whaleBellyMat, whaleFinMat, whaleEyeMat,
+                out Transform tailPiv, out Transform finLPiv, out Transform finRPiv);
+            go.transform.SetParent(root, false);
+            var sw = AddSwimmer(go, new Vector3(wx, wy, wz), 32f + i * 8f, 2.4f, i * 2.2f, 1.4f);
+            sw.bodyRadius = 3.2f;
+            sw.tailPivot = tailPiv;
+            sw.finLPivot = finLPiv;
+            sw.finRPivot = finRPiv;
+            sw.Step(0f);
         }
 
         // 36 Ubur-ubur Pendar Bioluminesen

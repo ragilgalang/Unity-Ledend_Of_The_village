@@ -871,6 +871,70 @@ public static class ItemDatabase
 
         // Daftarkan seluruh katalog item & perlengkapan lengkap hingga pembaruan v26.66
         EldaraMinecraftCatalog.RegisterAll();
+
+        // ── ORE LANGKA GOA PEGUNUNGAN ──
+        Register(new ItemData
+        {
+            id = "mythril_ore",
+            name = "Bijih Mythril Langka",
+            description = "Ore langka berkilau ungu-perak dari kedalaman Goa Pegunungan Bebatuan. Dapat digunakan untuk membeli Ramuan & Buku Sihir di Rumah Penyihir Desa!",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.86f, 0.34f, 1.00f),
+            iconSymbol = "💎"
+        });
+
+        // ── RAMUAN POSITIF REFERENSI MINECRAFT (TANPA EFEK NEGATIF) ──
+        RegisterMagicPotion("potion_healing",         "Ramuan Penyembuhan",       "Langsung memulihkan +65 HP secara instan.",                                  new Color(1.00f, 0.28f, 0.42f));
+        RegisterMagicPotion("potion_regeneration",    "Ramuan Regenerasi",        "Memulihkan +5 HP/detik secara terus-menerus selama 45 detik.",               new Color(1.00f, 0.48f, 0.78f));
+        RegisterMagicPotion("potion_swiftness",       "Ramuan Kecepatan",         "Meningkatkan kecepatan berjalan & berlari +40% selama 90 detik.",            new Color(0.45f, 0.88f, 1.00f));
+        RegisterMagicPotion("potion_strength",        "Ramuan Kekuatan",          "Meningkatkan damage serangan senjata +45% selama 90 detik.",                 new Color(1.00f, 0.42f, 0.24f));
+        RegisterMagicPotion("potion_leaping",         "Ramuan Lompatan",          "Memberikan dorongan lompatan tinggi selama 90 detik.",                       new Color(0.44f, 0.98f, 0.46f));
+        RegisterMagicPotion("potion_water_breathing", "Ramuan Napas Air",         "Bernapas tak terbatas di dalam air selama 3 menit (gelembung penuh).",       new Color(0.24f, 0.82f, 1.00f));
+        RegisterMagicPotion("potion_night_vision",    "Ramuan Penglihatan Malam", "Menerangi kegelapan gua bawah tanah & malam hari selama 3 menit.",           new Color(0.42f, 0.60f, 1.00f));
+        RegisterMagicPotion("potion_fire_resistance", "Ramuan Tahan Api",         "Melindungi dari panas & api selama 3 menit.",                                new Color(1.00f, 0.66f, 0.18f));
+        RegisterMagicPotion("potion_resistance",      "Ramuan Ketahanan",         "Mengurangi semua kerusakan yang diterima sebesar 35% selama 90 detik.",      new Color(0.72f, 0.56f, 1.00f));
+        RegisterMagicPotion("potion_health_boost",    "Ramuan Vitalitas",         "Memulihkan +45 HP serta mengaktifkan Regenerasi & Ketahanan sementara.",     new Color(1.00f, 0.84f, 0.26f));
+
+        // ── BUKU SIHIR POSITIF REFERENSI MINECRAFT (ENCHANTED BOOKS) ──
+        RegisterMagicBook("book_sharpness",       "Buku Sihir: Sharpness V",       "Mantra ketajaman senjata: +35% damage serangan selama 5 menit.",             new Color(0.86f, 0.42f, 1.00f));
+        RegisterMagicBook("book_protection",      "Buku Sihir: Protection IV",     "Mantra pelindung zirah: -30% damage diterima selama 5 menit.",               new Color(0.54f, 0.76f, 1.00f));
+        RegisterMagicBook("book_efficiency",      "Buku Sihir: Efficiency V",      "Mantra penambang cepat: +50% kecepatan tambang ore selama 5 menit.",         new Color(1.00f, 0.84f, 0.34f));
+        RegisterMagicBook("book_fortune",         "Buku Sihir: Fortune III",       "Mantra keberuntungan: peluang 2× hasil tambang ore selama 5 menit.",         new Color(0.32f, 0.98f, 0.56f));
+        RegisterMagicBook("book_looting",         "Buku Sihir: Looting III",       "Mantra jarahan: +50% bonus XP saat mengalahkan monster selama 5 menit.",     new Color(1.00f, 0.72f, 0.32f));
+        RegisterMagicBook("book_depth_strider",   "Buku Sihir: Depth Strider III", "Mantra penyelam: +45% kecepatan berenang di air selama 5 menit.",            new Color(0.26f, 0.90f, 1.00f));
+        RegisterMagicBook("book_mending",         "Buku Sihir: Mending",           "Mantra pemulihan: memulihkan +14 HP setiap mengalahkan monster (5 menit).",  new Color(0.46f, 1.00f, 0.62f));
+        RegisterMagicBook("book_feather_falling", "Buku Sihir: Feather Falling IV","Mantra bulu ringan: melindungi dari luka jatuh selama 5 menit.",              new Color(0.86f, 0.94f, 1.00f));
+    }
+
+    private static void RegisterMagicPotion(string id, string name, string desc, Color col)
+    {
+        Register(new ItemData
+        {
+            id = id,
+            name = name,
+            description = desc,
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            maxStack = 16,
+            iconColor = col,
+            iconSymbol = "🧪"
+        });
+    }
+
+    private static void RegisterMagicBook(string id, string name, string desc, Color col)
+    {
+        Register(new ItemData
+        {
+            id = id,
+            name = name,
+            description = desc,
+            category = ItemCategory.Konsumsi,
+            isUsable = true,
+            maxStack = 8,
+            iconColor = col,
+            iconSymbol = "📖"
+        });
     }
 
     public static void Register(ItemData item)

@@ -164,7 +164,7 @@ namespace Eldara
             isUnderwaterFogActive     = false;
         }
 
-        private static bool TryGetLakeWaterLevel(float x, float z, out float waterY)
+        public static bool TryGetLakeWaterLevel(float x, float z, out float waterY)
         {
             // 1. Danau Desa Eldara (-62, 0), permukaan air Y = 0.025m
             if (SmoothMinecraftWorldGenerator.SampleVillageLakeNormDist(x, z) <= 1.03f)

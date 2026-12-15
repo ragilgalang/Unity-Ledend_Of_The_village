@@ -106,7 +106,8 @@ public class CameraRig : MonoBehaviour
                 (EldaraCraftingUI.Instance == null || !EldaraCraftingUI.Instance.IsOpen) &&
                 !EldaraCommandConsoleUI.IsAnyOpen &&
                 !EldaraWorldMapUI.IsFullMapOpen &&
-                !MissionDirectionGuideHUD.IsJournalOpen)
+                !MissionDirectionGuideHUD.IsJournalOpen &&
+                !EldaraWitchHouseAndShop.IsShopOpen)
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;

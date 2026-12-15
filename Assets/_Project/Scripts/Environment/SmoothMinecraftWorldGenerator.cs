@@ -153,20 +153,22 @@ namespace Eldara
             Desert,        // Timur & Tenggara
             Ocean,         // Pantai & Laut Barat
             Jungle,        // Timur Laut
-            CherryGrove,   // Utara & Barat Laut
-            GoblinBiome    // Rawa & Benteng Goblin (Selatan Jauh / Barat Daya Jauh)
+            CherryGrove,    // Utara & Barat Laut
+            GoblinBiome,    // Rawa & Benteng Goblin (Selatan Jauh / Barat Daya Jauh)
+            RockyMountains  // Pegunungan Bebatuan & Goa Bawah Tanah Raksasa (Timur Jauh)
         }
 
         public static string GetBiomeDisplayName(BiomeKind biome) => biome switch
         {
-            BiomeKind.Plains        => "Desa Eldara (Plains)",
-            BiomeKind.PaleGarden    => "Taman Pucat (Pale Garden)",
-            BiomeKind.Desert        => "Gurun Pasir (Desert)",
-            BiomeKind.Ocean         => "Samudra & Pantai Karang (Ocean)",
-            BiomeKind.Jungle        => "Hutan Rimba & Bambu (Jungle)",
-            BiomeKind.CherryGrove   => "Hutan Sakura (Cherry Grove)",
-            BiomeKind.GoblinBiome   => "Rawa & Benteng Goblin (Goblin Biome)",
-            _                       => "Alam Eldara"
+            BiomeKind.Plains         => "Desa Eldara (Plains)",
+            BiomeKind.PaleGarden     => "Taman Pucat (Pale Garden)",
+            BiomeKind.Desert         => "Gurun Pasir (Desert)",
+            BiomeKind.Ocean          => "Samudra & Pantai Karang (Ocean)",
+            BiomeKind.Jungle         => "Hutan Rimba & Bambu (Jungle)",
+            BiomeKind.CherryGrove    => "Hutan Sakura (Cherry Grove)",
+            BiomeKind.GoblinBiome    => "Rawa & Benteng Goblin (Goblin Biome)",
+            BiomeKind.RockyMountains => "Pegunungan Bebatuan (Rocky Mountains)",
+            _                        => "Alam Eldara"
         };
 
         public static string GetBiomeDisplayNameAt(float x, float z) => GetBiomeDisplayName(ClassifyBiome(x, z));
@@ -522,6 +524,12 @@ namespace Eldara
             float coastX = GetOceanCoastlineX(z);
             if (x < coastX + 46f && GetOceanZWindow(z) > 0.28f)
                 return BiomeKind.Ocean;
+
+            // 1B. Pegunungan Bebatuan & Goa Raksasa (Timur Jauh sekitar pusat 580, 80)
+            float mtnDx = (wx - 580f) / 185f;
+            float mtnDz = (wz - 80f) / 175f;
+            if (mtnDx * mtnDx + mtnDz * mtnDz <= 1.0f)
+                return BiomeKind.RockyMountains;
 
             // 2. Jungle (Timur Laut — digeser ke timur agar Bioma Cherry Grove di Utara & Barat Laut jauh lebih luas!)
             float jungleWestEdge = Mathf.Lerp(95f, 45f, Smooth01((wz - 95f) / 160f));

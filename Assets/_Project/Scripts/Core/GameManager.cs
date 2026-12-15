@@ -107,8 +107,22 @@ public class GameManager : MonoBehaviour
         over = true;
         if (player) player.inputLocked = true;
         if (gameOverPanel) gameOverPanel.SetActive(true);
-        UnlockCursor(true);
-        Time.timeScale = 0f;
+        // Jika SpawnManager aktif untuk respawn otomatis, jangan bekukan Time.timeScale agar tidak stuck saat hidup ulang!
+        if (Eldara.SpawnManager.Instance == null)
+        {
+            UnlockCursor(true);
+            Time.timeScale = 0f;
+        }
+    }
+
+    public void NotifyPlayerRespawned()
+    {
+        over = false;
+        paused = false;
+        Time.timeScale = 1f;
+        if (gameOverPanel) gameOverPanel.SetActive(false);
+        if (player) player.inputLocked = false;
+        UnlockCursor(false);
     }
 
     void UnlockCursor(bool unlock)

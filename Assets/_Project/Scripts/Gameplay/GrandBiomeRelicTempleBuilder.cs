@@ -400,6 +400,7 @@ public class GrandBiomeRelicTempleBuilder : MonoBehaviour
                 EldaraGameplayFx.SpawnBurst(portalWorldPositions[i] + Vector3.up * 3.0f,
                     new Color(0.32f, 0.96f, 1.00f), new Color(1.00f, 0.84f, 0.26f), 28, 5.2f, 0.14f, 1.0f);
             HotbarHUD.AddExperience(1500f);
+            EldaraCinematicCutscenePlayer.PlayGrandTempleAwakening(transform.position + Vector3.up * 4.2f, portalWorldPositions);
             InventoryUI.ShowToast("<color=#FFE066>★ 7 RELIC BERSATU! RELIC AGUNG ELDARA & 5 PORTAL AGUNG MUNCUL DI SEKELILING KUIL! (+1500 XP) ★</color>");
         }
     }

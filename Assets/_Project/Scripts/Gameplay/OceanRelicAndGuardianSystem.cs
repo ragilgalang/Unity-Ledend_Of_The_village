@@ -288,6 +288,16 @@ public class OceanRelicPickup : Interactable
     public override void Interact(PlayerController player)
     {
         if (collected) return;
+
+        // Kunci Relic Samudra sebelum Boss Kraken Penguasa Samudra dikalahkan!
+        if (OceanKrakenBossAI.ActiveBoss != null && !OceanKrakenBossAI.ActiveBoss.IsMobDead)
+        {
+            EldaraGameplayFx.SpawnBurst(transform.position,
+                new Color(1.00f, 0.24f, 0.32f), new Color(0.22f, 0.88f, 1.00f), 18, 4.0f, 0.12f, 0.6f);
+            InventoryUI.ShowToast("<color=#FF5C6C>☠ SEGEL SAMUDRA TERKUNCI!</color> Kalahkan Boss Kraken Penguasa Samudra terlebih dahulu untuk mengambil Relic ini!");
+            return;
+        }
+
         collected = true;
         PlayerPrefs.SetInt(GetKey(), 1);
         PlayerPrefs.Save();
@@ -479,38 +489,73 @@ public class OceanAbyssalGuardianAI : HostileMobBase, IDamageable
         frameHomeDist = Vector3.Distance(transform.position, homePos);
 
         rootBT?.Evaluate();
-        if (detourTimer > 0f) detourTimer = Mathf.Max(0f, detourTimer - dt);
-        Resolve3DObstaclePenetration();
         ClampInsideOceanWater();
         UpdateSwimAnim(dt);
         UpdateHpBar();
     }
 
+    private float patrolStuckTimer;
+    private Vector3 lastPatrolCheckPos;
+
     private void UpdatePatrol(float dt)
     {
-        if (Vector3.Distance(transform.position, patrolTarget) < 2.2f)
+        patrolStuckTimer += dt;
+        bool stuck = false;
+        if (patrolStuckTimer >= 1.5f)
+        {
+            patrolStuckTimer = 0f;
+            if ((transform.position - lastPatrolCheckPos).sqrMagnitude < 0.8f * 0.8f)
+                stuck = true;
+            lastPatrolCheckPos = transform.position;
+        }
+
+        if (stuck || Vector3.Distance(transform.position, patrolTarget) < 2.6f)
         {
             patrolWait -= dt;
-            if (patrolWait <= 0f)
+            if (stuck || patrolWait <= 0f)
             {
                 float ang = Random.Range(0f, Mathf.PI * 2f);
-                float rad = Random.Range(8f, 18f);
+                // Patroli di perairan terbuka mengelilingi bangunan Relic (radius 16-28m agar tidak terjebak di atap/pilar!)
+                float rad = Random.Range(16f, 28f);
                 float seaLevel = SmoothMinecraftWorldGenerator.OceanSeaLevel;
                 float tx = homePos.x + Mathf.Cos(ang) * rad;
                 float tz = homePos.z + Mathf.Sin(ang) * rad;
                 SmoothMinecraftWorldGenerator.SampleMeshSurface(tx, tz, out float sb, out _);
-                float ty = Random.Range(sb + 2.2f, Mathf.Max(sb + 2.5f, seaLevel - 2.0f));
+                float minTy = Mathf.Max(sb + 2.6f, seaLevel - 22f);
+                float maxTy = Mathf.Max(minTy + 1.0f, seaLevel - 2.6f);
+                float ty = Random.Range(minTy, maxTy);
                 patrolTarget = new Vector3(tx, ty, tz);
-                patrolWait = Random.Range(1.2f, 2.8f);
+                patrolWait = Random.Range(0.9f, 2.2f);
             }
         }
         else
         {
-            SwimToward(patrolTarget, swimSpeed * 0.52f, dt);
+            SwimToward(patrolTarget, swimSpeed * 0.58f, dt);
         }
     }
 
-    // ── Navigasi 3D Bawah Air Anti-Stuck (14 Arah 3D + Naik Lewati Tebing + Anti-Tembus) ──
+    private readonly EldaraSmartMobSteering.SteeringState smartSteer = new EldaraSmartMobSteering.SteeringState();
+
+    private void SwimToward(Vector3 target, float spd, float dt)
+    {
+        Vector3 toTarget = target - transform.position;
+        if (toTarget.sqrMagnitude < 0.04f) return;
+
+        float radius = isElder ? 1.55f : 1.05f;
+        float seaLevel = SmoothMinecraftWorldGenerator.OceanSeaLevel;
+        SmoothMinecraftWorldGenerator.SampleMeshSurface(transform.position.x, transform.position.z, out float seabedY, out _);
+        float minY = seabedY + (isElder ? 2.0f : 1.4f);
+        float maxY = seaLevel - (isElder ? 2.2f : 1.5f);
+
+        Vector3 actualDir = EldaraSmartMobSteering.StepAquatic3D(
+            transform, smartSteer, toTarget.normalized, spd, dt,
+            radius, minY, Mathf.Max(minY + 0.5f, maxY), -250f, playerTr);
+
+        if (actualDir.sqrMagnitude > 0.001f)
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(actualDir, Vector3.up), Mathf.Clamp01(dt * 6.5f));
+    }
+
+    // Legacy buffer fields kept minimal for compatibility
     private Vector3 detourDir3D;
     private float detourTimer;
     private float stuckTimer;
@@ -519,7 +564,7 @@ public class OceanAbyssalGuardianAI : HostileMobBase, IDamageable
     private static readonly RaycastHit[] swimHits = new RaycastHit[16];
     private static readonly Collider[] swimCols = new Collider[16];
 
-    private void SwimToward(Vector3 target, float spd, float dt)
+    private void LegacySwimUnused(Vector3 target, float spd, float dt)
     {
         Vector3 toTarget = target - transform.position;
         if (toTarget.sqrMagnitude < 0.04f) return;
