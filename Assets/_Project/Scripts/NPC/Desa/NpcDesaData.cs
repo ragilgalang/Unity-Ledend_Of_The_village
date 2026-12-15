@@ -78,7 +78,7 @@ public static class NpcDesaKatalog
                 ikat = "#CDBF9C", rambut = "#1D1612", gaya = GayaRambut.Kepang,
                 alas = true, tinggi = 0.92f, lebar = 0.88f },
 
-            new NpcDef { nama = "Pak Lurah", peran = "Kepala desa",
+            new NpcDef { nama = "Pak Hadi", peran = "Sekretaris desa",
                 pakaian = "Baju indigo kusam, sarung cokelat, peci hitam, kumis tipis.",
                 kulit = "#A97A52", baju = "#4A4F66", style = BajuStyle.Panjang, lengan = 2, bawah = Bawah.Kain, wBawah = "#5A4636", fgKain = "#8A7656",
                 ikat = "#2A2A2A", rambut = "#2A2420", gaya = GayaRambut.Pendek, penutup = Penutup.Peci, wPenutup = "#1A1A1A", kumis = "#2A2420",

@@ -16,8 +16,8 @@ public class VillageGuardianManager : MonoBehaviour
 
     public static readonly Vector3[] DefaultGuardPosts =
     {
-        new Vector3( 11.5f, 0f,  -4.5f), // Alun-Alun & Sisi Timur Desa
-        new Vector3( -9.5f, 0f, -19.5f)  // Gerbang Selatan & Pemukiman Barat
+        new Vector3(  7.8f, 0f,  -6.2f), // Alun-Alun & Sisi Timur Desa (ruang terbuka jauh dari tiang lampu)
+        new Vector3( -8.2f, 0f, -18.5f)  // Gerbang Selatan & Pemukiman Barat
     };
 
     private static readonly string[] GuardTitles =
@@ -276,12 +276,18 @@ public class VillageGuardianGolem : Interactable
     private float groundRefreshTimer;
     private int steerSideSign = 1;
     private float steerLockTimer;
+    private Vector3 detourDir;
+    private float detourTimer;
+    private float stuckTimer;
+    private Vector3 stuckAnchorPos;
 
     private GoblinWildAI targetGoblin;
+    private GoblinRavagerAI targetRavager;
     private CapsuleCollider bodyCol;
     private MaterialPropertyBlock flashMpb;
     private static readonly int PropBaseColor = Shader.PropertyToID("_BaseColor");
     private static readonly RaycastHit[] sharedHits = new RaycastHit[16];
+    private static readonly Collider[] sharedCols = new Collider[16];
 
     private Transform visualRoot;
     private Transform torsoPivot;
@@ -300,6 +306,7 @@ public class VillageGuardianGolem : Interactable
     {
         SlotIndex = slotIdx;
         guardianTitle = title;
+        prompt = $"Tekan E untuk periksa / perbaiki {title}";
         homePos = postPos;
         patrolTarget = postPos;
         currentHealth = maxHealth;
@@ -365,7 +372,7 @@ public class VillageGuardianGolem : Interactable
             prompt = $"[E] {guardianTitle} (HP {Mathf.CeilToInt(currentHealth)}/{Mathf.CeilToInt(maxHealth)})";
 
         scanTimer -= dt;
-        if (scanTimer <= 0f || (targetGoblin != null && targetGoblin.IsMobDead))
+        if (scanTimer <= 0f || (targetGoblin != null && targetGoblin.IsMobDead) || (targetRavager != null && targetRavager.IsMobDead))
         {
             scanTimer = 0.45f;
             AcquireBestGoblinTarget();
@@ -374,7 +381,40 @@ public class VillageGuardianGolem : Interactable
         Vector3 desiredDir = Vector3.zero;
         float desiredSpeed = 0f;
 
-        if (targetGoblin != null && !targetGoblin.IsMobDead)
+        if (targetRavager != null && !targetRavager.IsMobDead)
+        {
+            Vector3 toTarget = targetRavager.transform.position - transform.position;
+            toTarget.y = 0f;
+            float dist = toTarget.magnitude;
+
+            if (dist > 0.05f)
+            {
+                Quaternion goal = Quaternion.LookRotation(toTarget / dist, Vector3.up);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, goal, 300f * dt);
+            }
+
+            if (dist <= attackRange + 0.75f)
+            {
+                state = GuardianState.Attack;
+                desiredSpeed = 0f;
+                if (Time.time >= nextAttackTime)
+                {
+                    nextAttackTime = Time.time + attackCooldown;
+                    swingTimer = 0.44f;
+                    targetRavager.TakeDamage(attackDamage * 1.15f);
+                    EldaraGameplayFx.SpawnBurst(targetRavager.transform.position + Vector3.up * 1.35f,
+                        new Color(1.00f, 0.84f, 0.32f), new Color(0.55f, 0.85f, 1.00f), 14, 3.8f, 0.11f, 0.45f);
+                    PlaySpatialClip(GetOrCreateSlamClip(), 0.82f);
+                }
+            }
+            else
+            {
+                state = GuardianState.Chase;
+                desiredDir = dist > 0.01f ? (toTarget / dist) : transform.forward;
+                desiredSpeed = chaseSpeed;
+            }
+        }
+        else if (targetGoblin != null && !targetGoblin.IsMobDead)
         {
             Vector3 toTarget = targetGoblin.transform.position - transform.position;
             toTarget.y = 0f;
@@ -421,9 +461,15 @@ public class VillageGuardianGolem : Interactable
         }
 
         currentSpeed = Mathf.MoveTowards(currentSpeed, desiredSpeed, dt * 11f);
+        if (detourTimer > 0f) detourTimer = Mathf.Max(0f, detourTimer - dt);
         if (currentSpeed > 0.04f && desiredDir.sqrMagnitude > 0.01f)
         {
-            MoveSmoothWithAvoidance(desiredDir, currentSpeed, dt);
+            Vector3 actualMove = MoveSmoothWithAvoidance(desiredDir, currentSpeed, dt);
+            if (detourTimer > 0.05f && actualMove.sqrMagnitude > 0.01f)
+            {
+                Quaternion goalRot = Quaternion.LookRotation(actualMove.normalized, Vector3.up);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, goalRot, 260f * dt);
+            }
             SnapToWalkableGround(instant: false);
         }
         else if (groundRefreshTimer <= 0f)
@@ -432,6 +478,7 @@ public class VillageGuardianGolem : Interactable
             SnapToWalkableGround(instant: false);
         }
 
+        ResolveObstaclePenetration();
         UpdateAnimation(dt);
     }
 
@@ -495,6 +542,29 @@ public class VillageGuardianGolem : Interactable
         }
 
         targetGoblin = best;
+
+        // Cek juga Ravager Penyerbu yang sedang aktif di desa
+        GoblinRavagerAI bestRav = null;
+        float bestRavScore = bestScore;
+        var ravList = GoblinRavagerAI.ActiveRavagers;
+        for (int i = 0; i < ravList.Count; i++)
+        {
+            var rv = ravList[i];
+            if (rv == null || rv.IsMobDead || !rv.gameObject.activeInHierarchy) continue;
+            float dPlazaSq = SqrDistXZ(rv.transform.position, plaza);
+            float dSelf = DistXZ(rv.transform.position, transform.position);
+            if (dPlazaSq <= maxVillageSq || dSelf <= 55f)
+            {
+                float score = dSelf * 0.90f + Mathf.Sqrt(dPlazaSq) * 0.35f;
+                if (score < bestRavScore)
+                {
+                    bestRavScore = score;
+                    bestRav = rv;
+                }
+            }
+        }
+        targetRavager = bestRav;
+        if (targetRavager != null) targetGoblin = null;
     }
 
     private void PerformGolemSlam(GoblinWildAI goblin)
@@ -580,51 +650,154 @@ public class VillageGuardianGolem : Interactable
         patrolWaitTimer = UnityEngine.Random.Range(2.2f, 4.8f);
     }
 
-    private void MoveSmoothWithAvoidance(Vector3 desiredDir, float speed, float dt)
+    private Vector3 MoveSmoothWithAvoidance(Vector3 desiredDir, float speed, float dt)
     {
         desiredDir.y = 0f;
-        if (desiredDir.sqrMagnitude < 0.0001f) return;
+        if (desiredDir.sqrMagnitude < 0.0001f) return Vector3.zero;
         desiredDir.Normalize();
 
         float step = speed * dt;
-        float radius = 0.56f;
+        float radius = 0.74f;
         Vector3 probeOrigin = transform.position + Vector3.up * 0.95f;
 
-        if (TryFindBlockingHit(probeOrigin, radius, desiredDir, step + 0.32f, out RaycastHit hit))
+        // Deteksi stuck: jika Golem tidak maju >= 0.30m selama 0.60 detik, putar arah & cari jalan keluar lebar!
+        stuckTimer += dt;
+        if (stuckTimer >= 0.60f)
+        {
+            Vector3 delta = transform.position - stuckAnchorPos;
+            delta.y = 0f;
+            if (delta.sqrMagnitude < 0.30f * 0.30f)
+            {
+                steerSideSign = -steerSideSign;
+                Vector3 esc = FindClearestDetourDirection(probeOrigin, radius, desiredDir, 2.8f, forceWide: true);
+                if (esc.sqrMagnitude > 0.01f)
+                {
+                    detourDir = esc;
+                    detourTimer = 1.15f;
+                }
+                if (state == GuardianState.Patrol)
+                    PickNextPatrolPoint();
+            }
+            stuckTimer = 0f;
+            stuckAnchorPos = transform.position;
+        }
+
+        const float lookAhead = 2.45f;
+        Vector3 moveDir = desiredDir;
+
+        if (detourTimer > 0f && detourDir.sqrMagnitude > 0.01f)
+        {
+            if (!TryFindBlockingHit(probeOrigin, radius * 1.05f, desiredDir, lookAhead + 0.65f, out _))
+            {
+                detourTimer = 0f;
+                moveDir = desiredDir;
+            }
+            else if (!TryFindBlockingHit(probeOrigin, radius, detourDir, step + 0.72f, out _))
+            {
+                moveDir = detourDir;
+            }
+            else
+            {
+                Vector3 alt = FindClearestDetourDirection(probeOrigin, radius, desiredDir, lookAhead + 0.40f, forceWide: false);
+                if (alt.sqrMagnitude > 0.01f)
+                {
+                    detourDir = alt;
+                    detourTimer = 0.95f;
+                    moveDir = alt;
+                }
+                else
+                {
+                    steerSideSign = -steerSideSign;
+                    detourTimer = 0f;
+                }
+            }
+        }
+        else if (TryFindBlockingHit(probeOrigin, radius, desiredDir, lookAhead, out RaycastHit aheadHit))
+        {
+            Vector3 smartDir = FindClearestDetourDirection(probeOrigin, radius, desiredDir, lookAhead + 0.45f, forceWide: false);
+            if (smartDir.sqrMagnitude > 0.01f)
+            {
+                detourDir = smartDir;
+                detourTimer = aheadHit.distance < 1.3f ? 1.05f : 0.72f;
+                moveDir = smartDir;
+            }
+        }
+
+        if (TryFindBlockingHit(probeOrigin, radius, moveDir, step + 0.34f, out RaycastHit hit))
         {
             Vector3 n = new Vector3(hit.normal.x, 0f, hit.normal.z);
             if (n.sqrMagnitude > 0.001f) n.Normalize();
 
             float safeAdvance = Mathf.Max(0f, hit.distance - 0.14f);
+            Vector3 moved = Vector3.zero;
             if (safeAdvance > 0.005f)
-                transform.position += desiredDir * safeAdvance;
+            {
+                moved = moveDir * safeAdvance;
+                transform.position += moved;
+            }
 
-            Vector3 tangent = Vector3.ProjectOnPlane(desiredDir, n);
-            tangent.y = 0f;
-            if (tangent.sqrMagnitude < 0.08f)
+            if (n.sqrMagnitude > 0.001f)
             {
-                if (steerLockTimer <= 0f)
-                    steerLockTimer = 1.15f;
-                tangent = Vector3.Cross(Vector3.up, n) * steerSideSign;
-            }
-            tangent.Normalize();
+                Vector3 tangent = Vector3.ProjectOnPlane(moveDir, n);
+                tangent.y = 0f;
+                if (tangent.sqrMagnitude < 0.08f)
+                    tangent = Vector3.Cross(Vector3.up, n) * steerSideSign;
+                tangent.Normalize();
 
-            float slideStep = step * 0.88f;
-            if (!TryFindBlockingHit(transform.position + Vector3.up * 0.95f, radius, tangent, slideStep + 0.25f, out _))
-            {
-                transform.position += tangent * slideStep;
+                float slideStep = step * 0.90f;
+                if (!TryFindBlockingHit(transform.position + Vector3.up * 0.95f, radius, tangent, slideStep + 0.28f, out _))
+                {
+                    Vector3 slideVec = tangent * slideStep;
+                    transform.position += slideVec;
+                    detourDir = tangent;
+                    detourTimer = Mathf.Max(detourTimer, 0.75f);
+                    return (moved + slideVec).normalized;
+                }
             }
-            else if (steerLockTimer <= 0f)
-            {
-                steerSideSign = -steerSideSign;
-                steerLockTimer = 1.0f;
-                if (state == GuardianState.Patrol) PickNextPatrolPoint();
-            }
+
+            steerSideSign = -steerSideSign;
+            if (state == GuardianState.Patrol) PickNextPatrolPoint();
+            return moved.sqrMagnitude > 0.0001f ? moved.normalized : Vector3.zero;
         }
-        else
+
+        transform.position += moveDir * step;
+        return moveDir;
+    }
+
+    private Vector3 FindClearestDetourDirection(Vector3 origin, float radius, Vector3 desiredDir, float checkDist, bool forceWide)
+    {
+        float[] baseAngles = forceWide
+            ? new[] { 68f, 96f, 126f, 42f, 152f }
+            : new[] { 32f, 60f, 88f, 116f, 144f };
+
+        Vector3 bestDir = Vector3.zero;
+        float bestScore = -999f;
+
+        for (int i = 0; i < baseAngles.Length; i++)
         {
-            transform.position += desiredDir * step;
+            for (int sideIdx = 0; sideIdx < 2; sideIdx++)
+            {
+                int sign = (sideIdx == 0) ? steerSideSign : -steerSideSign;
+                float ang = baseAngles[i] * sign;
+                Vector3 cand = Quaternion.Euler(0f, ang, 0f) * desiredDir;
+                cand.y = 0f;
+                cand.Normalize();
+
+                bool hit = TryFindBlockingHit(origin, radius, cand, checkDist, out RaycastHit rh);
+                float clearance = hit ? rh.distance : checkDist + 1.5f;
+                if (clearance < 0.85f) continue;
+
+                float align = Vector3.Dot(cand, desiredDir);
+                float sideBias = (sign == steerSideSign) ? 0.24f : 0f;
+                float score = clearance * 1.35f + align * 1.10f + sideBias;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestDir = cand;
+                }
+            }
         }
+        return bestDir;
     }
 
     private bool TryFindBlockingHit(Vector3 origin, float radius, Vector3 dir, float dist, out RaycastHit closestHit)
@@ -652,6 +825,37 @@ public class VillageGuardianGolem : Interactable
             }
         }
         return found;
+    }
+
+    private void ResolveObstaclePenetration()
+    {
+        if (bodyCol == null) return;
+        Vector3 center = transform.position + Vector3.up * 1.15f;
+        int count = Physics.OverlapSphereNonAlloc(center, 0.78f, sharedCols, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            var c = sharedCols[i];
+            if (c == null || c.transform.root == transform.root) continue;
+            if (c.GetComponentInParent<PlayerController>() != null) continue;
+            if (c.GetComponentInParent<GoblinWildAI>() != null) continue;
+            if (c.GetComponentInParent<GoblinRavagerAI>() != null) continue;
+            if (c.GetComponentInParent<VillageGuardianGolem>() != null) continue;
+            if (GoblinWildAI.IsWalkableGroundCollider(c)) continue;
+
+            if (Physics.ComputePenetration(
+                bodyCol, transform.position, transform.rotation,
+                c, c.transform.position, c.transform.rotation,
+                out Vector3 pushDir, out float pushDist))
+            {
+                pushDir.y = 0f;
+                if (pushDir.sqrMagnitude > 0.0001f)
+                {
+                    transform.position += pushDir.normalized * (pushDist + 0.04f);
+                    if (state == GuardianState.Patrol && pushDist > 0.12f)
+                        PickNextPatrolPoint();
+                }
+            }
+        }
     }
 
     private void SnapToWalkableGround(bool instant)

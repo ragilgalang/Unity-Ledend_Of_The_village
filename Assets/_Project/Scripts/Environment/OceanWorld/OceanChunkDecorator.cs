@@ -232,36 +232,10 @@ namespace Eldara.OceanWorld
 
         static void BuildSmoothPalmTree(Transform parent, Vector3 pos, System.Random rng)
         {
-            var grp = new GameObject("IslandPalmTree");
-            grp.transform.SetParent(parent, false);
-            grp.transform.localPosition = pos - Vector3.up * 0.20f;
-
             float yaw = (float)rng.NextDouble() * 360f;
-            grp.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
-
-            float lean = 3.5f + (float)rng.NextDouble() * 5.5f;
-            float segY = 0.95f;
-            Vector3 top = Vector3.zero;
-            for (int i = 0; i < 4; i++)
-            {
-                float rad = Mathf.Lerp(0.24f, 0.15f, i / 3f);
-                Vector3 segPos = top + new Vector3(0f, segY * 0.45f, i * 0.08f);
-                AddPart(grp.transform, capsuleMesh, palmTrunkMat, segPos,
-                    Quaternion.Euler(lean * (i + 1) * 0.40f, 0f, 0f),
-                    new Vector3(rad, segY * 0.72f, rad));
-                top = segPos + new Vector3(0f, segY * 0.42f, 0.07f);
-            }
-
-            // Mahkota daun palem melengkung (6 pelepah)
-            for (int f = 0; f < 6; f++)
-            {
-                float ang = (f / 6f) * Mathf.PI * 2f;
-                Vector3 dir = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
-                AddPart(grp.transform, sphereMesh, palmLeafMat,
-                    top + dir * 1.15f + Vector3.up * 0.15f,
-                    Quaternion.Euler(18f, -ang * Mathf.Rad2Deg + 90f, 0f),
-                    new Vector3(0.65f, 0.16f, 2.25f));
-            }
+            float scale = 0.85f + (float)rng.NextDouble() * 0.32f;
+            int variant = rng.Next(0, 3);
+            BeachCoconutPalmHD.SpawnNewPalmTree(parent, pos - Vector3.up * 0.25f, Quaternion.Euler(0f, yaw, 0f), scale, variant);
         }
 
         static void BuildCoastalRock(Transform parent, Vector3 pos, System.Random rng)

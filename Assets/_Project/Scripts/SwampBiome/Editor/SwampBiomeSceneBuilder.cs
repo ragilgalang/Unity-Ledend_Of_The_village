@@ -27,8 +27,8 @@ public static class SwampBiomeSceneBuilder
         // Jangan pernah auto-build scene SwampBiome 188MB secara diam-diam saat reload Editor.
     }
 
-    [MenuItem("Eldara/Rebuild Swamp Biome (Ukuran Luas 200m Baru)", priority = 1)]
-    [MenuItem("Tools/Swamp Biome/Rebuild Swamp Biome (Ukuran Luas 200m Baru)", priority = 1)]
+    [MenuItem("Eldara/Rebuild Swamp Biome (Ukuran Luas 480m Baru)", priority = 1)]
+    [MenuItem("Tools/Swamp Biome/Rebuild Swamp Biome (Ukuran Luas 480m Baru)", priority = 1)]
     public static void BuildSceneMenu()
     {
         BuildScene(true);

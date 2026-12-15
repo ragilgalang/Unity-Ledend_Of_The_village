@@ -32,11 +32,11 @@ public static partial class SceneSetupTool
             Vector3[] route
         )[]
         {
-            // 1. Tetua / Kepala Desa
-            ("NPC_KepalaDesa",
+            // 1. Bendahara & Saudagar Desa (Kepala Desa resmi hanya 1: Ki Ageng Wiradarma di sebelah Sumur)
+            ("NPC_SaudagarDesa",
              ProceduralNpcBuilder.NpcStyle.Merchant,
              new Vector3(0f, 0.9f, 18.0f), 180f,
-             "Selamat datang, petualang! Desa Eldara di tengah rimba ini membutuhkan bantuanmu. Saat malam tiba, makhluk kegelapan akan menyerang dari balik hutan.",
+             "Selamat datang di Desa Eldara, petualang! Temui Kepala Desa Ki Ageng Wiradarma di dekat Sumur Alun-Alun, dan bersiaplah menghadapi ancaman Goblin Hari ke-8!",
              new Vector3[] {
                  new Vector3(0f, 0.9f,  18.0f),
                  new Vector3(0f, 0.14f, 14.5f),

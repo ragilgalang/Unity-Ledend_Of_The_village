@@ -24,7 +24,9 @@ public class PlayerHeldToolVisual : MonoBehaviour
     private Transform fpLeftArmRoot;   // lengan kiri (tampil saat menarik busur)
     private Transform fpLeftBowSocket; // soket busur di tangan kiri (1st-person)
     private readonly Transform[] fpFingers = new Transform[4];
+    private readonly Transform[] fpFingerTips = new Transform[4];
     private Transform fpThumb;
+    private Transform fpThumbTip;
 
     private GameObject active3pModel;
     private GameObject active1pModel;
@@ -47,6 +49,7 @@ public class PlayerHeldToolVisual : MonoBehaviour
 
     // Shared Materials (selaras dengan palet KiWiraBuilder!)
     private static Material skinMat;
+    private static Material nailMat;
     private static Material sleeveMat;
     private static Material goldTrimMat;
     private static Material bracerCreamMat;
@@ -244,17 +247,32 @@ public class PlayerHeldToolVisual : MonoBehaviour
     private void ApplyFingerCurl(float targetCurl01, float dt)
     {
         float k = 1f - Mathf.Exp(-18f * dt);
-        float targetAngle = Mathf.Lerp(16f, 76f, Mathf.Clamp01(targetCurl01));
+        float c = Mathf.Clamp01(targetCurl01);
+        float baseAngle = Mathf.Lerp(14f, 64f, c);
+        float tipAngle  = Mathf.Lerp(18f, 68f, c);
         for (int i = 0; i < fpFingers.Length; i++)
         {
-            if (fpFingers[i] == null) continue;
-            Quaternion goal = Quaternion.Euler(targetAngle + i * 3f, 0f, 0f);
-            fpFingers[i].localRotation = Quaternion.Slerp(fpFingers[i].localRotation, goal, k);
+            if (fpFingers[i] != null)
+            {
+                Quaternion goal = Quaternion.Euler(baseAngle + i * 3.5f, 0f, 0f);
+                fpFingers[i].localRotation = Quaternion.Slerp(fpFingers[i].localRotation, goal, k);
+            }
+            if (fpFingerTips[i] != null)
+            {
+                Quaternion tipGoal = Quaternion.Euler(tipAngle + i * 2.5f, 0f, 0f);
+                fpFingerTips[i].localRotation = Quaternion.Slerp(fpFingerTips[i].localRotation, tipGoal, k);
+            }
         }
         if (fpThumb != null)
         {
-            Quaternion thumbGoal = Quaternion.Euler(Mathf.Lerp(10f, 44f, targetCurl01), Mathf.Lerp(-24f, -48f, targetCurl01), -18f);
+            // Ibu jari menekuk rapi memeluk sisi dalam genggaman (tidak mencuat ke samping!)
+            Quaternion thumbGoal = Quaternion.Euler(Mathf.Lerp(12f, 38f, c), Mathf.Lerp(18f, 44f, c), Mathf.Lerp(-8f, -26f, c));
             fpThumb.localRotation = Quaternion.Slerp(fpThumb.localRotation, thumbGoal, k);
+        }
+        if (fpThumbTip != null)
+        {
+            Quaternion thumbTipGoal = Quaternion.Euler(Mathf.Lerp(14f, 42f, c), 0f, 0f);
+            fpThumbTip.localRotation = Quaternion.Slerp(fpThumbTip.localRotation, thumbTipGoal, k);
         }
     }
 
@@ -469,45 +487,78 @@ public class PlayerHeldToolVisual : MonoBehaviour
         armGo.transform.localPosition = new Vector3(0.30f, -0.30f, 0.46f);
         fpRightArmRoot = armGo.transform;
 
-        // 1. Lengan baju tunik biru tua di belakang (-Z)
-        Part(PrimitiveType.Capsule, fpRightArmRoot, new Vector3(0.05f, -0.10f, -0.30f), new Vector3(76f, -12f, 0f), new Vector3(0.108f, 0.18f, 0.102f), sleeveMat);
-        // Lis emas batik di tepi lengan baju
-        Part(PrimitiveType.Cylinder, fpRightArmRoot, new Vector3(0.025f, -0.06f, -0.16f), new Vector3(76f, -12f, 0f), new Vector3(0.105f, 0.020f, 0.100f), goldTrimMat);
-        // 2. Pelindung lengan bawah (bracer krem + tali kulit khas Ki Wira)
-        Part(PrimitiveType.Cylinder, fpRightArmRoot, new Vector3(0.012f, -0.032f, -0.08f), new Vector3(76f, -10f, 0f), new Vector3(0.084f, 0.080f, 0.078f), bracerCreamMat);
-        Part(PrimitiveType.Cylinder, fpRightArmRoot, new Vector3(0.016f, -0.042f, -0.115f), new Vector3(76f, -10f, 0f), new Vector3(0.089f, 0.014f, 0.083f), leatherMat);
-        Part(PrimitiveType.Cylinder, fpRightArmRoot, new Vector3(0.008f, -0.022f, -0.045f), new Vector3(76f, -10f, 0f), new Vector3(0.084f, 0.014f, 0.078f), leatherMat);
-        // 3. Pergelangan & telapak tangan mulus realistis
-        Part(PrimitiveType.Capsule, fpRightArmRoot, new Vector3(0.004f, -0.012f, -0.015f), new Vector3(76f, -8f, 0f), new Vector3(0.066f, 0.046f, 0.056f), skinMat);
-        Part(PrimitiveType.Sphere,  fpRightArmRoot, new Vector3(0.00f, 0.002f, 0.036f), new Vector3(0f, 0f, 0f), new Vector3(0.082f, 0.052f, 0.096f), skinMat);
-        // Punggung buku jari halus
-        Part(PrimitiveType.Capsule, fpRightArmRoot, new Vector3(0.00f, 0.014f, 0.074f), new Vector3(0f, 0f, 90f), new Vector3(0.036f, 0.038f, 0.036f), skinMat);
+        // 1. Lengan baju tunik biru tua tenun + manset emas bersih (konsentris tanpa clipping!)
+        Part(PrimitiveType.Capsule,  fpRightArmRoot, new Vector3(0.052f, -0.105f, -0.31f), new Vector3(77f, -11f, 0f), new Vector3(0.104f, 0.175f, 0.098f), sleeveMat);
+        Part(PrimitiveType.Cylinder, fpRightArmRoot, new Vector3(0.028f, -0.062f, -0.185f), new Vector3(77f, -11f, 0f), new Vector3(0.109f, 0.014f, 0.103f), goldTrimMat);
 
-        // 4. Ibu jari (opposable thumb) di sisi dalam kiri telapak
+        // 2. Pelindung lengan bawah HD (balutan linen krem + bracer kulit berjahit + 2 sabuk & gesper kuningan rapi)
+        Part(PrimitiveType.Cylinder, fpRightArmRoot, new Vector3(0.014f, -0.036f, -0.105f), new Vector3(77f, -10f, 0f), new Vector3(0.082f, 0.078f, 0.076f), bracerCreamMat);
+        // Lapisan bracer kulit di bagian tengah lengan bawah (radius lebih besar rapi -> tidak Z-fighting!)
+        Part(PrimitiveType.Cylinder, fpRightArmRoot, new Vector3(0.015f, -0.038f, -0.110f), new Vector3(77f, -10f, 0f), new Vector3(0.088f, 0.048f, 0.082f), leatherMat);
+        // 2 tali pengikat kulit tipis & gesper emas kecil di punggung bracer
+        Part(PrimitiveType.Cylinder, fpRightArmRoot, new Vector3(0.020f, -0.048f, -0.142f), new Vector3(77f, -10f, 0f), new Vector3(0.093f, 0.008f, 0.087f), leatherMat);
+        Part(PrimitiveType.Cylinder, fpRightArmRoot, new Vector3(0.010f, -0.028f, -0.076f), new Vector3(77f, -10f, 0f), new Vector3(0.092f, 0.008f, 0.086f), leatherMat);
+        Part(PrimitiveType.Cube,     fpRightArmRoot, new Vector3(0.018f, -0.006f, -0.140f), new Vector3(-13f, -10f, 0f), new Vector3(0.022f, 0.009f, 0.018f), goldTrimMat);
+        Part(PrimitiveType.Cube,     fpRightArmRoot, new Vector3(0.008f,  0.012f, -0.074f), new Vector3(-13f, -10f, 0f), new Vector3(0.022f, 0.009f, 0.018f), goldTrimMat);
+
+        // 3. Pergelangan & Telapak Tangan Anatomis HD (halus, proporsional, & kontur otot pangkal ibu jari)
+        Part(PrimitiveType.Capsule, fpRightArmRoot, new Vector3(0.004f, -0.012f, -0.018f), new Vector3(78f, -6f, 0f), new Vector3(0.062f, 0.042f, 0.048f), skinMat);
+        // Punggung & inti telapak tangan sedikit pipih alami
+        Part(PrimitiveType.Sphere,  fpRightArmRoot, new Vector3(0.000f,  0.001f,  0.036f), new Vector3(4f, 0f, 0f),   new Vector3(0.080f, 0.042f, 0.092f), skinMat);
+        // Bantalan otot pangkal ibu jari (thenar pad)
+        Part(PrimitiveType.Sphere,  fpRightArmRoot, new Vector3(-0.026f, -0.006f, 0.024f), new Vector3(12f, 18f, 0f), new Vector3(0.042f, 0.034f, 0.056f), skinMat);
+
+        // 4. Ibu Jari 2-Ruas Anatomis (terlipat rapi di sisi dalam telapak + kuku halus, TIDAK mencuat ke samping!)
         var thumbPivot = new GameObject("FP_ThumbPivot");
         thumbPivot.transform.SetParent(fpRightArmRoot, false);
-        thumbPivot.transform.localPosition = new Vector3(-0.040f, 0.004f, 0.036f);
+        thumbPivot.transform.localPosition = new Vector3(-0.036f, -0.004f, 0.038f);
         fpThumb = thumbPivot.transform;
-        Part(PrimitiveType.Capsule, fpThumb, new Vector3(-0.014f, 0.002f, 0.026f), new Vector3(84f, -26f, 0f), new Vector3(0.025f, 0.030f, 0.024f), skinMat);
+        Part(PrimitiveType.Capsule, fpThumb, new Vector3(-0.004f, 0.002f, 0.017f), new Vector3(88f, 14f, 0f), new Vector3(0.021f, 0.020f, 0.019f), skinMat);
 
-        // 5. 4 Jari artikulasi (telunjuk -> kelingking) yang menekuk menggenggam alat/tinju!
-        float[] fingerX = { -0.027f, -0.009f, 0.009f, 0.026f };
-        float[] fingerLen = { 0.034f, 0.038f, 0.035f, 0.028f };
+        var thumbTipGo = new GameObject("FP_ThumbTip");
+        thumbTipGo.transform.SetParent(fpThumb, false);
+        thumbTipGo.transform.localPosition = new Vector3(-0.002f, 0.003f, 0.032f);
+        fpThumbTip = thumbTipGo.transform;
+        Part(PrimitiveType.Capsule, fpThumbTip, new Vector3(0f, 0f, 0.012f), new Vector3(90f, 0f, 0f), new Vector3(0.018f, 0.015f, 0.016f), skinMat);
+        Part(PrimitiveType.Cube,    fpThumbTip, new Vector3(0f, 0.007f, 0.019f), new Vector3(6f, 0f, 0f), new Vector3(0.012f, 0.003f, 0.011f), nailMat);
+
+        // 5. 4 Buku Jari + 4 Jari 2-Ruas Artikulasi (Telunjuk -> Kelingking) lengkap dengan kuku halus!
+        float[] fingerX    = { -0.028f, -0.009f, 0.010f, 0.027f };
+        float[] fingerZ    = {  0.075f,  0.078f, 0.076f, 0.071f };
+        float[] seg1Len    = {  0.022f,  0.025f, 0.023f, 0.019f };
+        float[] seg2Len    = {  0.017f,  0.019f, 0.018f, 0.015f };
+        float[] fingerRad  = {  0.0175f, 0.0180f, 0.0170f, 0.0150f };
+
         for (int i = 0; i < 4; i++)
         {
+            // Buku jari (knuckle) halus
+            Part(PrimitiveType.Sphere, fpRightArmRoot, new Vector3(fingerX[i], 0.010f, fingerZ[i] - 0.002f), Vector3.zero, Vector3.one * (fingerRad[i] * 1.18f), skinMat);
+
             var fPivot = new GameObject("FP_Finger_" + i);
             fPivot.transform.SetParent(fpRightArmRoot, false);
-            fPivot.transform.localPosition = new Vector3(fingerX[i], 0.010f, 0.078f);
+            fPivot.transform.localPosition = new Vector3(fingerX[i], 0.009f, fingerZ[i]);
             fpFingers[i] = fPivot.transform;
 
-            Part(PrimitiveType.Capsule, fPivot.transform, new Vector3(0f, 0f, fingerLen[i] * 0.72f),
-                new Vector3(90f, 0f, 0f), new Vector3(0.020f, fingerLen[i], 0.019f), skinMat);
+            // Ruas pangkal jari (proximal phalanx)
+            Part(PrimitiveType.Capsule, fPivot.transform, new Vector3(0f, 0f, seg1Len[i] * 0.65f),
+                new Vector3(90f, 0f, 0f), new Vector3(fingerRad[i], seg1Len[i], fingerRad[i] * 0.94f), skinMat);
+
+            // Sendi & ruas ujung jari (distal phalanx) + kuku
+            var tipPivot = new GameObject("FP_FingerTip_" + i);
+            tipPivot.transform.SetParent(fPivot.transform, false);
+            tipPivot.transform.localPosition = new Vector3(0f, 0f, seg1Len[i] * 1.32f);
+            fpFingerTips[i] = tipPivot.transform;
+
+            Part(PrimitiveType.Capsule, tipPivot.transform, new Vector3(0f, 0f, seg2Len[i] * 0.58f),
+                new Vector3(90f, 0f, 0f), new Vector3(fingerRad[i] * 0.86f, seg2Len[i], fingerRad[i] * 0.80f), skinMat);
+            Part(PrimitiveType.Cube, tipPivot.transform, new Vector3(0f, fingerRad[i] * 0.36f, seg2Len[i] * 0.92f),
+                new Vector3(4f, 0f, 0f), new Vector3(fingerRad[i] * 0.62f, 0.0025f, seg2Len[i] * 0.56f), nailMat);
         }
 
-        // 6. Soket pegangan alat tepat di tengah telapak tangan!
+        // 6. Soket pegangan alat tepat di tengah genggaman telapak tangan!
         var gripGo = new GameObject("FP_HandGripSocket");
         gripGo.transform.SetParent(fpRightArmRoot, false);
-        gripGo.transform.localPosition = new Vector3(-0.006f, 0.014f, 0.062f);
+        gripGo.transform.localPosition = new Vector3(-0.006f, 0.012f, 0.056f);
         gripGo.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
         fpRightGrip = gripGo.transform;
     }
@@ -519,10 +570,12 @@ public class PlayerHeldToolVisual : MonoBehaviour
         armGo.transform.localPosition = new Vector3(-0.24f, -0.19f, 0.50f);
         fpLeftArmRoot = armGo.transform;
 
-        Part(PrimitiveType.Capsule, fpLeftArmRoot, new Vector3(-0.05f, -0.10f, -0.30f), new Vector3(76f, 12f, 0f), new Vector3(0.106f, 0.18f, 0.100f), sleeveMat);
-        Part(PrimitiveType.Cylinder, fpLeftArmRoot, new Vector3(-0.025f, -0.06f, -0.16f), new Vector3(76f, 12f, 0f), new Vector3(0.102f, 0.020f, 0.098f), goldTrimMat);
-        Part(PrimitiveType.Cylinder, fpLeftArmRoot, new Vector3(-0.012f, -0.032f, -0.08f), new Vector3(76f, 10f, 0f), new Vector3(0.082f, 0.080f, 0.076f), bracerCreamMat);
-        Part(PrimitiveType.Sphere, fpLeftArmRoot, new Vector3(0.00f, 0.002f, 0.034f), Vector3.zero, new Vector3(0.078f, 0.052f, 0.090f), skinMat);
+        Part(PrimitiveType.Capsule,  fpLeftArmRoot, new Vector3(-0.052f, -0.105f, -0.31f), new Vector3(77f, 11f, 0f), new Vector3(0.102f, 0.175f, 0.096f), sleeveMat);
+        Part(PrimitiveType.Cylinder, fpLeftArmRoot, new Vector3(-0.028f, -0.062f, -0.185f), new Vector3(77f, 11f, 0f), new Vector3(0.107f, 0.014f, 0.101f), goldTrimMat);
+        Part(PrimitiveType.Cylinder, fpLeftArmRoot, new Vector3(-0.014f, -0.036f, -0.105f), new Vector3(77f, 10f, 0f), new Vector3(0.080f, 0.078f, 0.074f), bracerCreamMat);
+        Part(PrimitiveType.Cylinder, fpLeftArmRoot, new Vector3(-0.015f, -0.038f, -0.110f), new Vector3(77f, 10f, 0f), new Vector3(0.086f, 0.048f, 0.080f), leatherMat);
+        Part(PrimitiveType.Capsule,  fpLeftArmRoot, new Vector3(-0.004f, -0.012f, -0.018f), new Vector3(78f,  6f, 0f), new Vector3(0.060f, 0.042f, 0.046f), skinMat);
+        Part(PrimitiveType.Sphere,   fpLeftArmRoot, new Vector3( 0.000f,  0.001f,  0.034f), Vector3.zero,              new Vector3(0.076f, 0.042f, 0.088f), skinMat);
 
         var bowSock = new GameObject("FP_LeftBowSocket");
         bowSock.transform.SetParent(fpLeftArmRoot, false);
@@ -671,13 +724,31 @@ public class PlayerHeldToolVisual : MonoBehaviour
             case "sapling_autumn":
             case "sapling_jungle":
             case "sapling_date_palm":
+            case "sapling_palm":
+            case "sapling_sakura":
+            case "sapling_pale_oak":
+            case "sapling_swamp":
+            case "sapling_goblin":
             {
-                Material stemM = itemId == "sapling_birch" ? saplingBirchBarkMat : woodMat;
+                Material stemM = itemId switch
+                {
+                    "sapling_birch"    => saplingBirchBarkMat,
+                    "sapling_sakura"   => EldaraGameplayFx.CreateLitMaterial(new Color(0.26f, 0.15f, 0.14f), 0.18f),
+                    "sapling_pale_oak" => EldaraGameplayFx.CreateLitMaterial(new Color(0.58f, 0.58f, 0.56f), 0.16f),
+                    "sapling_swamp"    => EldaraGameplayFx.CreateLitMaterial(new Color(0.28f, 0.24f, 0.16f), 0.16f),
+                    "sapling_goblin"   => EldaraGameplayFx.CreateLitMaterial(new Color(0.22f, 0.16f, 0.28f), 0.20f),
+                    _                  => woodMat
+                };
                 Material crownM = itemId switch
                 {
                     "sapling_pine"      => saplingPineMat,
                     "sapling_autumn"    => saplingAutumnMat,
                     "sapling_jungle"    => leafMat,
+                    "sapling_sakura"    => EldaraGameplayFx.CreateLitMaterial(new Color(0.98f, 0.64f, 0.80f), 0.26f),
+                    "sapling_pale_oak"  => EldaraGameplayFx.CreateLitMaterial(new Color(0.70f, 0.74f, 0.70f), 0.16f),
+                    "sapling_swamp"     => EldaraGameplayFx.CreateLitMaterial(new Color(0.28f, 0.44f, 0.18f), 0.18f),
+                    "sapling_goblin"    => EldaraGameplayFx.CreateLitMaterial(new Color(0.40f, 0.22f, 0.58f), 0.26f),
+                    "sapling_palm"      => EldaraGameplayFx.CreateLitMaterial(new Color(0.26f, 0.74f, 0.24f), 0.24f),
                     "sapling_date_palm" => saplingOakMat,
                     _                   => saplingOakMat
                 };
@@ -687,6 +758,16 @@ public class PlayerHeldToolVisual : MonoBehaviour
                     Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.25f, 0.03f), Vector3.zero, new Vector3(0.18f, 0.11f, 0.18f), crownM);
                     Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.34f, 0.03f), Vector3.zero, new Vector3(0.13f, 0.11f, 0.13f), crownM);
                     Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.42f, 0.03f), Vector3.zero, new Vector3(0.08f, 0.10f, 0.08f), crownM);
+                }
+                else if (itemId == "sapling_palm" || itemId == "sapling_date_palm")
+                {
+                    for (int f = 0; f < 5; f++)
+                    {
+                        float ang = f * 72f;
+                        Vector3 d = Quaternion.Euler(0f, ang, 0f) * Vector3.forward;
+                        Part(PrimitiveType.Sphere, root.transform, new Vector3(0f, 0.28f, 0.03f) + d * 0.09f,
+                            new Vector3(24f, ang, 0f), new Vector3(0.065f, 0.025f, 0.20f), crownM);
+                    }
                 }
                 else
                 {
@@ -818,13 +899,43 @@ public class PlayerHeldToolVisual : MonoBehaviour
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
+    private static Texture2D MakeHandFabricTex(int sz, Color a, Color b, bool weave)
+    {
+        var t = new Texture2D(sz, sz, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat };
+        var c = new Color[sz * sz];
+        for (int y = 0; y < sz; y++)
+            for (int x = 0; x < sz; x++)
+            {
+                float n = Mathf.PerlinNoise(x * 0.18f + 4f, y * 0.18f + 4f);
+                if (weave)
+                {
+                    float w = ((x % 4 < 2) ^ (y % 4 < 2)) ? 0.12f : -0.08f;
+                    n = Mathf.Clamp01(n * 0.7f + 0.15f + w);
+                }
+                c[y * sz + x] = Color.Lerp(a, b, n);
+            }
+        t.SetPixels(c); t.Apply(true, true);
+        return t;
+    }
+
+    private static Material ApplyTex(Material m, Texture2D tex)
+    {
+        if (m != null && tex != null)
+        {
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            m.mainTexture = tex;
+        }
+        return m;
+    }
+
     private static void EnsureMaterials()
     {
-        if (skinMat == null)        skinMat        = EldaraGameplayFx.CreateLitMaterial(new Color(0.66f, 0.46f, 0.30f), 0.32f);
-        if (sleeveMat == null)      sleeveMat      = EldaraGameplayFx.CreateLitMaterial(new Color(0.20f, 0.28f, 0.43f), 0.14f);
-        if (goldTrimMat == null)    goldTrimMat    = EldaraGameplayFx.CreateLitMaterial(new Color(0.84f, 0.65f, 0.23f), 0.55f, 0.45f);
-        if (bracerCreamMat == null) bracerCreamMat = EldaraGameplayFx.CreateLitMaterial(new Color(0.80f, 0.75f, 0.61f), 0.18f);
-        if (leatherMat == null)     leatherMat     = EldaraGameplayFx.CreateLitMaterial(new Color(0.35f, 0.23f, 0.13f), 0.36f);
+        if (skinMat == null)        skinMat        = ApplyTex(EldaraGameplayFx.CreateLitMaterial(new Color(0.76f, 0.56f, 0.40f), 0.34f), MakeHandFabricTex(128, new Color(0.92f, 0.88f, 0.85f), Color.white, false));
+        if (nailMat == null)        nailMat        = EldaraGameplayFx.CreateLitMaterial(new Color(0.88f, 0.74f, 0.65f), 0.62f);
+        if (sleeveMat == null)      sleeveMat      = ApplyTex(EldaraGameplayFx.CreateLitMaterial(new Color(0.18f, 0.27f, 0.44f), 0.18f), MakeHandFabricTex(128, new Color(0.84f, 0.86f, 0.90f), Color.white, true));
+        if (goldTrimMat == null)    goldTrimMat    = EldaraGameplayFx.CreateLitMaterial(new Color(0.92f, 0.74f, 0.28f), 0.68f, 0.72f);
+        if (bracerCreamMat == null) bracerCreamMat = ApplyTex(EldaraGameplayFx.CreateLitMaterial(new Color(0.84f, 0.79f, 0.66f), 0.20f), MakeHandFabricTex(128, new Color(0.88f, 0.86f, 0.82f), Color.white, true));
+        if (leatherMat == null)     leatherMat     = ApplyTex(EldaraGameplayFx.CreateLitMaterial(new Color(0.36f, 0.22f, 0.12f), 0.42f), MakeHandFabricTex(128, new Color(0.78f, 0.74f, 0.70f), Color.white, false));
         if (woodMat == null)        woodMat        = EldaraGameplayFx.CreateLitMaterial(new Color(0.56f, 0.35f, 0.17f), 0.22f);
         if (ironMat == null)        ironMat        = EldaraGameplayFx.CreateLitMaterial(new Color(0.80f, 0.85f, 0.92f), 0.65f, 0.78f);
         if (crystalMat == null)     crystalMat     = EldaraGameplayFx.CreateLitMaterial(new Color(0.28f, 0.92f, 0.92f), 0.85f, 0.35f);

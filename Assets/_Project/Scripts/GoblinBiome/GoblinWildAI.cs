@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Eldara.AI.BehaviourTree;
 
 /// <summary>
 /// AI Tempur Open-World Goblin HD (bekerja 100% tanpa bergantung NavMesh!) untuk Bioma Goblin:
@@ -27,6 +28,16 @@ public class GoblinWildAI : HostileMobBase, IDamageable
     private AIState state = AIState.Patrol;
 
     public override bool IsMobDead => state == AIState.Dead;
+
+    [Header("Status Behaviour Tree (Debug)")]
+    [SerializeField] private string currentActiveBranch = "PatrolCamp";
+    private BTNode rootBT;
+    private float frameDt;
+    private Transform frameActiveTarget;
+    private VillageGuardianGolem frameGuardianTarget;
+    private bool frameTargetingGuardian;
+    private Vector3 frameMoveDir;
+    private float frameDesiredSpeed;
 
     public override void OnRestoredFromPeaceful()
     {
@@ -67,12 +78,31 @@ public class GoblinWildAI : HostileMobBase, IDamageable
     private float guardianAggroTimer;
     private int steerSideSign = 1;
     private float steerLockTimer;
+    private Vector3 detourDir;
+    private float detourTimer;
+    private float stuckTimer;
+    private Vector3 stuckAnchorPos;
     private Vector3 lastMoveDir;
     private float visualPopY;
     private float visualPopVel;
     private float groundRefreshTimer;
     private bool hitObstacleRecently;
     private static float lastCreativeHitToastTime = -20f;
+
+    public static string GetGoblinKingDefeatedKey()
+    {
+        string wid = EldaraWorldStore.ActiveWorld != null && !string.IsNullOrEmpty(EldaraWorldStore.ActiveWorld.id)
+            ? EldaraWorldStore.ActiveWorld.id : "default";
+        return $"Eldara_GoblinKingDefeated_{wid}";
+    }
+
+    public static bool IsGoblinKingDefeated() => PlayerPrefs.GetInt(GetGoblinKingDefeatedKey(), 0) == 1;
+
+    public static void MarkGoblinKingDefeated()
+    {
+        PlayerPrefs.SetInt(GetGoblinKingDefeatedKey(), 1);
+        PlayerPrefs.Save();
+    }
 
     private static readonly int PropBaseColor = Shader.PropertyToID("_BaseColor");
     private static readonly RaycastHit[] sharedHits = new RaycastHit[16];
@@ -97,6 +127,10 @@ public class GoblinWildAI : HostileMobBase, IDamageable
             case GoblinRole.Shaman:
                 displayName = string.IsNullOrEmpty(customName) ? "Dukun Racun Goblin" : customName;
                 maxHealth = 48f; walkSpeed = 1.9f; chaseSpeed = 3.8f; attackRange = 13.5f; attackDamage = 10f; attackCooldown = 2.15f; detectRadius = 19f; maxChaseDistanceFromPlayer = 26f; leashRadius = 32f;
+                break;
+            case GoblinRole.Archer:
+                displayName = string.IsNullOrEmpty(customName) ? "Pemanah Goblin" : customName;
+                maxHealth = 46f; walkSpeed = 2.2f; chaseSpeed = 4.5f; attackRange = 17.5f; attackDamage = 9f; attackCooldown = 1.85f; detectRadius = 22f; maxChaseDistanceFromPlayer = 30f; leashRadius = 36f;
                 break;
             case GoblinRole.Scout:
                 displayName = string.IsNullOrEmpty(customName) ? "Pengintai Goblin" : customName;
@@ -231,6 +265,7 @@ public class GoblinWildAI : HostileMobBase, IDamageable
         if (swingAnimTimer > 0f) swingAnimTimer = Mathf.Max(0f, swingAnimTimer - dt);
         if (retreatIgnoreTimer > 0f) retreatIgnoreTimer = Mathf.Max(0f, retreatIgnoreTimer - dt);
         if (steerLockTimer > 0f) steerLockTimer = Mathf.Max(0f, steerLockTimer - dt);
+        if (detourTimer > 0f) detourTimer = Mathf.Max(0f, detourTimer - dt);
         if (guardianAggroTimer > 0f) guardianAggroTimer = Mathf.Max(0f, guardianAggroTimer - dt);
         if (groundRefreshTimer > 0f) groundRefreshTimer = Mathf.Max(0f, groundRefreshTimer - dt);
         UpdateVisualPop(dt);
@@ -376,59 +411,18 @@ public class GoblinWildAI : HostileMobBase, IDamageable
             }
         }
 
-        if (!isVillageRaider && state == AIState.Patrol)
-        {
-            Vector3 toP = patrolTarget - transform.position;
-            toP.y = 0f;
-            if (toP.sqrMagnitude < 1.2f)
-            {
-                stateTimer -= dt;
-                if (stateTimer <= 0f) PickPatrolTarget();
-            }
-            else
-            {
-                moveDir = toP.normalized;
-                desiredSpeed = walkSpeed;
-            }
-        }
-        else if ((state == AIState.Chase || state == AIState.Attack) && activeTarget != null)
-        {
-            Vector3 toP = activeTarget.position - transform.position;
-            toP.y = 0f;
-            float dist = toP.magnitude;
-            if (dist > 0.05f)
-            {
-                Quaternion goal = Quaternion.LookRotation(toP / dist, Vector3.up);
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, goal, 320f * dt);
-            }
+        frameDt = dt;
+        frameActiveTarget = activeTarget;
+        frameGuardianTarget = targetingGuardian ? targetGuardian : null;
+        frameTargetingGuardian = targetingGuardian;
+        frameMoveDir = moveDir;
+        frameDesiredSpeed = desiredSpeed;
 
-            if (role == GoblinRole.Shaman)
-            {
-                // Dukun Goblin menjaga jarak ~7-12m dan melempar bola racun
-                if (dist < 6.2f)
-                {
-                    moveDir = -(toP / Mathf.Max(0.1f, dist));
-                    desiredSpeed = chaseSpeed * 0.85f;
-                }
-                else if (dist > attackRange * 0.92f)
-                {
-                    moveDir = toP / Mathf.Max(0.1f, dist);
-                    desiredSpeed = chaseSpeed;
-                }
-                if (dist <= attackRange && Time.time >= nextAttackTime)
-                    PerformAttack(activeTarget, targetingGuardian ? targetGuardian : null);
-            }
-            else
-            {
-                if (dist > attackRange * 0.72f)
-                {
-                    moveDir = toP / Mathf.Max(0.1f, dist);
-                    desiredSpeed = chaseSpeed;
-                }
-                if (dist <= attackRange + 0.25f && Time.time >= nextAttackTime)
-                    PerformAttack(activeTarget, targetingGuardian ? targetGuardian : null);
-            }
-        }
+        if (rootBT == null) BuildBehaviourTree();
+        rootBT.Evaluate();
+
+        moveDir = frameMoveDir;
+        desiredSpeed = frameDesiredSpeed;
 
         bool movedThisFrame = knockbackVel.sqrMagnitude > 0.05f;
         currentSpeed = Mathf.MoveTowards(currentSpeed, desiredSpeed, dt * 10f);
@@ -436,13 +430,13 @@ public class GoblinWildAI : HostileMobBase, IDamageable
         {
             movedThisFrame = true;
             Vector3 actualDir = MoveSmoothWithAvoidance(moveDir, currentSpeed, dt, allowWallSlide: true);
-            if (actualDir.sqrMagnitude > 0.01f && (state == AIState.Patrol || state == AIState.Returning))
+            if (actualDir.sqrMagnitude > 0.01f && (state == AIState.Patrol || state == AIState.Returning || detourTimer > 0.05f))
             {
                 lastMoveDir = Vector3.Slerp(lastMoveDir.sqrMagnitude > 0.01f ? lastMoveDir : actualDir, actualDir, dt * 8f);
                 if (lastMoveDir.sqrMagnitude > 0.01f)
                 {
                     Quaternion goal = Quaternion.LookRotation(lastMoveDir.normalized, Vector3.up);
-                    transform.rotation = Quaternion.RotateTowards(transform.rotation, goal, 210f * dt);
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, goal, 260f * dt);
                 }
             }
             else if (actualDir.sqrMagnitude < 0.001f && !isVillageRaider && state == AIState.Patrol)
@@ -465,6 +459,161 @@ public class GoblinWildAI : HostileMobBase, IDamageable
         UpdateAnimation(dt);
     }
 
+    /// <summary>
+    /// Membangun Behaviour Tree untuk Pasukan Goblin &amp; Raja Goblin (Level 3 - Bioma Goblin &amp; Raid Desa):
+    /// Prioritas 1: Kembali ke markas saat state Returning
+    /// Prioritas 2: Serangan Sihir Tongkat Raja Goblin (saat berada di Bioma Goblin)
+    /// Prioritas 3: Serangan Racun Jarak Jauh Dukun Goblin (Shaman)
+    /// Prioritas 4: Pengejaran &amp; Serangan Jarak Dekat (Warrior / Scout / Raid)
+    /// Prioritas 5: Patroli mengelilingi markas / Bioma Goblin
+    /// </summary>
+    private void BuildBehaviourTree()
+    {
+        var returningSeq = new BTSequence(
+            new BTCondition(() => state == AIState.Returning),
+            new BTAction(() =>
+            {
+                currentActiveBranch = "ReturnToCamp";
+                return NodeState.RUNNING;
+            })
+        );
+
+        var kingMagicSeq = new BTSequence(
+            new BTCondition(() => (state == AIState.Chase || state == AIState.Attack) && frameActiveTarget != null && IsKingMagicMode()),
+            new BTAction(() =>
+            {
+                currentActiveBranch = enragedBoss ? "KingMagic_Phase2FanSpread" : "KingMagic_StaffBolt";
+                ExecuteRangedCombat(18.5f, 5.8f);
+                return NodeState.RUNNING;
+            })
+        );
+
+        var shamanRangedSeq = new BTSequence(
+            new BTCondition(() => (state == AIState.Chase || state == AIState.Attack) && frameActiveTarget != null && role == GoblinRole.Shaman),
+            new BTAction(() =>
+            {
+                currentActiveBranch = "Shaman_PoisonBolt";
+                ExecuteRangedCombat(attackRange, 6.2f);
+                return NodeState.RUNNING;
+            })
+        );
+
+        var meleeCombatSeq = new BTSequence(
+            new BTCondition(() => (state == AIState.Chase || state == AIState.Attack) && frameActiveTarget != null),
+            new BTAction(() =>
+            {
+                currentActiveBranch = isVillageRaider ? "VillageRaid_Melee" : "MeleeChaseAndStrike";
+                Vector3 toP = frameActiveTarget.position - transform.position;
+                toP.y = 0f;
+                float dist = toP.magnitude;
+                if (dist > 0.05f)
+                {
+                    Quaternion goal = Quaternion.LookRotation(toP / dist, Vector3.up);
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, goal, 320f * frameDt);
+                }
+                if (dist > attackRange * 0.72f)
+                {
+                    frameMoveDir = toP / Mathf.Max(0.1f, dist);
+                    frameDesiredSpeed = chaseSpeed;
+                }
+                if (dist <= attackRange + 0.25f && Time.time >= nextAttackTime)
+                    PerformAttack(frameActiveTarget, frameGuardianTarget);
+                return NodeState.RUNNING;
+            })
+        );
+
+        var patrolAct = new BTAction(() =>
+        {
+            currentActiveBranch = "PatrolCamp";
+            if (!isVillageRaider && state == AIState.Patrol)
+            {
+                Vector3 toP = patrolTarget - transform.position;
+                toP.y = 0f;
+                if (toP.sqrMagnitude < 1.2f)
+                {
+                    stateTimer -= frameDt;
+                    if (stateTimer <= 0f) PickPatrolTarget();
+                }
+                else
+                {
+                    frameMoveDir = toP.normalized;
+                    frameDesiredSpeed = walkSpeed;
+                }
+            }
+            return NodeState.RUNNING;
+        });
+
+        rootBT = new BTSelector(returningSeq, kingMagicSeq, shamanRangedSeq, meleeCombatSeq, patrolAct);
+    }
+
+    private void ExecuteRangedCombat(float effectiveRange, float minKeepDist)
+    {
+        Vector3 toP = frameActiveTarget.position - transform.position;
+        toP.y = 0f;
+        float dist = toP.magnitude;
+        if (dist > 0.05f)
+        {
+            Quaternion goal = Quaternion.LookRotation(toP / dist, Vector3.up);
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, goal, 320f * frameDt);
+        }
+        if (dist < minKeepDist)
+        {
+            frameMoveDir = -(toP / Mathf.Max(0.1f, dist));
+            frameDesiredSpeed = chaseSpeed * 0.85f;
+        }
+        else if (dist > effectiveRange * 0.82f)
+        {
+            frameMoveDir = toP / Mathf.Max(0.1f, dist);
+            frameDesiredSpeed = chaseSpeed;
+        }
+        if (dist <= effectiveRange && Time.time >= nextAttackTime)
+            PerformAttack(frameActiveTarget, frameGuardianTarget);
+    }
+
+    private bool IsKingMagicMode()
+    {
+        if (role != GoblinRole.King || isVillageRaider) return false;
+        return Eldara.SmoothMinecraftWorldGenerator.ClassifyBiome(transform.position.x, transform.position.z)
+               == Eldara.SmoothMinecraftWorldGenerator.BiomeKind.GoblinBiome;
+    }
+
+    private Vector3 GetKingStaffOrigin()
+    {
+        if (rig != null && rig.armR != null)
+        {
+            Transform tip = rig.armR.Find("KingStaffTip");
+            if (tip != null) return tip.position;
+            return rig.armR.position + transform.forward * 0.85f + Vector3.up * 0.35f;
+        }
+        return transform.position + Vector3.up * 2.15f + transform.forward * 0.95f;
+    }
+
+    private void CastKingStaffMagic(Vector3 targetPt)
+    {
+        Vector3 origin = GetKingStaffOrigin();
+        Vector3 baseDir = (targetPt - origin).normalized;
+        float dmg = enragedBoss ? attackDamage * 1.22f : attackDamage;
+
+        // Efek ledakan sihir ungu-merah di ujung tongkat Raja Goblin
+        EldaraGameplayFx.SpawnBurst(origin,
+            new Color(0.96f, 0.22f, 0.88f), new Color(1.00f, 0.45f, 0.20f), 14, 3.0f, 0.09f, 0.48f);
+
+        if (enragedBoss)
+        {
+            // Fase 2 (HP <= 50%): 3 proyektil sihir menyebar seperti kipas dari ujung tongkat!
+            float[] spreads = { -14f, 0f, 14f };
+            for (int i = 0; i < spreads.Length; i++)
+            {
+                Vector3 d = Quaternion.Euler(0f, spreads[i], 0f) * baseDir;
+                GoblinKingMagicBolt.Spawn(origin, d, dmg * 0.85f, transform);
+            }
+        }
+        else
+        {
+            GoblinKingMagicBolt.Spawn(origin, baseDir, dmg, transform);
+        }
+    }
+
     private void PerformAttack(Transform activeTarget, VillageGuardianGolem guardianTarget)
     {
         nextAttackTime = Time.time + (enragedBoss ? attackCooldown * 0.72f : attackCooldown);
@@ -472,12 +621,24 @@ public class GoblinWildAI : HostileMobBase, IDamageable
 
         if (guardianTarget != null && guardianTarget.IsAlive)
         {
+            if (IsKingMagicMode())
+            {
+                CastKingStaffMagic(guardianTarget.transform.position + Vector3.up * 1.35f);
+                return;
+            }
             if (role == GoblinRole.Shaman)
             {
                 Vector3 origin = transform.position + Vector3.up * 1.25f + transform.forward * 0.45f;
                 Vector3 targetPt = guardianTarget.transform.position + Vector3.up * 1.35f;
                 GoblinPoisonBolt.Spawn(origin, (targetPt - origin).normalized, attackDamage, transform);
                 EldaraGameplayFx.SpawnBurst(origin, new Color(0.22f, 1.00f, 0.48f), new Color(0.10f, 0.55f, 0.22f), 8, 2.2f, 0.07f, 0.4f);
+                return;
+            }
+            if (role == GoblinRole.Archer)
+            {
+                Vector3 origin = transform.position + Vector3.up * 1.22f + transform.forward * 0.48f;
+                Vector3 targetPt = guardianTarget.transform.position + Vector3.up * 1.40f;
+                GoblinArrowProjectile.Spawn(origin, targetPt, attackDamage, transform);
                 return;
             }
 
@@ -496,6 +657,12 @@ public class GoblinWildAI : HostileMobBase, IDamageable
 
         if (ShouldIgnorePlayer) return;
 
+        if (IsKingMagicMode() && playerTr != null)
+        {
+            CastKingStaffMagic(playerTr.position + Vector3.up * 1.0f);
+            return;
+        }
+
         if (role == GoblinRole.Shaman && playerTr != null)
         {
             Vector3 origin = transform.position + Vector3.up * 1.25f + transform.forward * 0.45f;
@@ -503,6 +670,13 @@ public class GoblinWildAI : HostileMobBase, IDamageable
             Vector3 dir = (targetPt - origin).normalized;
             GoblinPoisonBolt.Spawn(origin, dir, attackDamage, transform);
             EldaraGameplayFx.SpawnBurst(origin, new Color(0.22f, 1.00f, 0.48f), new Color(0.10f, 0.55f, 0.22f), 8, 2.2f, 0.07f, 0.4f);
+            return;
+        }
+        if (role == GoblinRole.Archer && playerTr != null)
+        {
+            Vector3 origin = transform.position + Vector3.up * 1.22f + transform.forward * 0.48f;
+            Vector3 targetPt = playerTr.position + Vector3.up * 1.08f;
+            GoblinArrowProjectile.Spawn(origin, targetPt, attackDamage, transform);
             return;
         }
 
@@ -653,11 +827,20 @@ public class GoblinWildAI : HostileMobBase, IDamageable
         {
             GoblinRole.King   => 150f,
             GoblinRole.Shaman => 32f,
+            GoblinRole.Archer => 28f,
             _                 => 24f
         };
         HotbarHUD.AddExperience(xp);
         EldaraGameplayFx.SpawnBurst(transform.position + Vector3.up * 0.9f,
             new Color(0.32f, 1.00f, 0.44f), new Color(0.96f, 0.90f, 0.34f), role == GoblinRole.King ? 28 : 12, 3.2f, 0.09f, 0.6f);
+
+        if (role == GoblinRole.King && !isVillageRaider)
+        {
+            MarkGoblinKingDefeated();
+            if (GameManager.Instance != null) GameManager.Instance.BossDefeated = true;
+            QuestManager.Instance?.Report(QuestObjective.Type.Kill, "raja_goblin");
+            InventoryUI.ShowToast("<color=#68FF8A>★ Raja Goblin Dikalahkan! Portal Rawa kini TERBUKA! ★</color> (+150 XP)");
+        }
 
         bool allowLoot = EldaraWorldStore.ActiveWorld == null || EldaraWorldStore.ActiveWorld.mobLoot;
         if (allowLoot)
@@ -668,9 +851,14 @@ public class GoblinWildAI : HostileMobBase, IDamageable
                 EldaraWorldDrop.Spawn("goblin_tooth", Random.Range(4, 7), dropPos, Random.insideUnitSphere);
                 EldaraWorldDrop.Spawn("gold_ingot", Random.Range(2, 5), dropPos, Random.insideUnitSphere);
                 EldaraWorldDrop.Spawn("relic_shard", Random.Range(2, 4), dropPos, Random.insideUnitSphere);
-                InventoryUI.ShowToast("<color=#68FF8A>Raja Goblin Dikalahkan!</color> +150 XP &amp; Harta Rampasan!");
-                if (GameManager.Instance != null) GameManager.Instance.BossDefeated = true;
-                QuestManager.Instance?.Report(QuestObjective.Type.Kill, "raja_goblin");
+                if (isVillageRaider)
+                    InventoryUI.ShowToast("<color=#68FF8A>Panglima Goblin Dikalahkan!</color> +150 XP & Harta Rampasan!");
+            }
+            else if (role == GoblinRole.Archer)
+            {
+                EldaraWorldDrop.Spawn("arrow", Random.Range(2, 5), dropPos, Random.insideUnitSphere);
+                EldaraWorldDrop.Spawn("goblin_tooth", Random.Range(1, 3), dropPos, Random.insideUnitSphere);
+                QuestManager.Instance?.Report(QuestObjective.Type.Kill, "goblin");
             }
             else if (role == GoblinRole.Shaman)
             {
@@ -743,51 +931,165 @@ public class GoblinWildAI : HostileMobBase, IDamageable
         float radius = bodyCol != null ? Mathf.Clamp(bodyCol.radius, 0.34f, 0.62f) : 0.42f;
         Vector3 probeOrigin = transform.position + Vector3.up * 0.85f;
 
-        if (TryFindSolidObstacleHit(probeOrigin, radius, desiredDir, step + 0.34f, out RaycastHit hit))
+        if (!allowWallSlide)
+        {
+            if (TryFindSolidObstacleHit(probeOrigin, radius, desiredDir, step + 0.34f, out RaycastHit kHit))
+            {
+                hitObstacleRecently = true;
+                float safeAdv = Mathf.Max(0f, kHit.distance - 0.14f);
+                if (safeAdv > 0.004f) transform.position += desiredDir * safeAdv;
+                return safeAdv > 0.004f ? desiredDir : Vector3.zero;
+            }
+            transform.position += desiredDir * step;
+            return desiredDir;
+        }
+
+        // Deteksi stuck: jika gagal maju >= 0.28m selama 0.55 detik, ganti sisi & cari jalur memutar lebar!
+        stuckTimer += dt;
+        if (stuckTimer >= 0.55f)
+        {
+            Vector3 delta = transform.position - stuckAnchorPos;
+            delta.y = 0f;
+            if (delta.sqrMagnitude < 0.28f * 0.28f)
+            {
+                steerSideSign = -steerSideSign;
+                Vector3 escapeDir = FindClearestDetourDirection(probeOrigin, radius, desiredDir, 2.5f, forceWide: true);
+                if (escapeDir.sqrMagnitude > 0.01f)
+                {
+                    detourDir = escapeDir;
+                    detourTimer = 1.05f;
+                }
+                if (state == AIState.Patrol && !isVillageRaider)
+                    PickPatrolTarget();
+            }
+            stuckTimer = 0f;
+            stuckAnchorPos = transform.position;
+        }
+
+        const float lookAhead = 2.05f;
+        Vector3 moveDir = desiredDir;
+
+        // Jika sedang dalam mode memutar menghindari tembok/tiang, cek apakah jalur langsung sudah terbuka lebar
+        if (detourTimer > 0f && detourDir.sqrMagnitude > 0.01f)
+        {
+            if (!TryFindSolidObstacleHit(probeOrigin, radius * 1.05f, desiredDir, lookAhead + 0.55f, out _))
+            {
+                detourTimer = 0f;
+                moveDir = desiredDir;
+            }
+            else if (!TryFindSolidObstacleHit(probeOrigin, radius, detourDir, step + 0.65f, out _))
+            {
+                moveDir = detourDir;
+            }
+            else
+            {
+                // Jalur memutar juga terhalang -> evaluasi ulang 10 arah kipas untuk cari celah terbuka!
+                Vector3 alt = FindClearestDetourDirection(probeOrigin, radius, desiredDir, lookAhead + 0.35f, forceWide: false);
+                if (alt.sqrMagnitude > 0.01f)
+                {
+                    detourDir = alt;
+                    detourTimer = 0.85f;
+                    moveDir = alt;
+                }
+                else
+                {
+                    steerSideSign = -steerSideSign;
+                    detourTimer = 0f;
+                }
+            }
+        }
+        else if (TryFindSolidObstacleHit(probeOrigin, radius, desiredDir, lookAhead, out RaycastHit aheadHit))
+        {
+            // Terlihat tembok/tiang/rumah di depan -> pikirkan jalur memutar terbaik sebelum menabrak!
+            hitObstacleRecently = true;
+            Vector3 smartDir = FindClearestDetourDirection(probeOrigin, radius, desiredDir, lookAhead + 0.45f, forceWide: false);
+            if (smartDir.sqrMagnitude > 0.01f)
+            {
+                detourDir = smartDir;
+                detourTimer = aheadHit.distance < 1.1f ? 0.95f : 0.65f;
+                moveDir = smartDir;
+            }
+        }
+
+        // Langkah akhir dengan pengaman tabrakan jarak dekat + wall-slide halus
+        if (TryFindSolidObstacleHit(probeOrigin, radius, moveDir, step + 0.32f, out RaycastHit closeHit))
         {
             hitObstacleRecently = true;
-            Vector3 n = new Vector3(hit.normal.x, 0f, hit.normal.z);
+            Vector3 n = new Vector3(closeHit.normal.x, 0f, closeHit.normal.z);
             if (n.sqrMagnitude > 0.001f) n.Normalize();
 
-            float safeAdvance = Mathf.Max(0f, hit.distance - 0.14f);
+            float safeAdvance = Mathf.Max(0f, closeHit.distance - 0.14f);
             Vector3 moved = Vector3.zero;
             if (safeAdvance > 0.004f)
             {
-                moved = desiredDir * safeAdvance;
+                moved = moveDir * safeAdvance;
                 transform.position += moved;
             }
 
-            if (!allowWallSlide || n.sqrMagnitude < 0.001f)
-                return moved;
-
-            Vector3 tangent = Vector3.ProjectOnPlane(desiredDir, n);
-            tangent.y = 0f;
-            if (tangent.sqrMagnitude < 0.08f)
+            if (n.sqrMagnitude > 0.001f)
             {
-                if (steerLockTimer <= 0f)
-                    steerLockTimer = 1.15f;
-                tangent = Vector3.Cross(Vector3.up, n) * steerSideSign;
-            }
-            tangent.Normalize();
+                Vector3 tangent = Vector3.ProjectOnPlane(moveDir, n);
+                tangent.y = 0f;
+                if (tangent.sqrMagnitude < 0.08f)
+                    tangent = Vector3.Cross(Vector3.up, n) * steerSideSign;
+                tangent.Normalize();
 
-            float slideStep = step * 0.88f;
-            if (!TryFindSolidObstacleHit(transform.position + Vector3.up * 0.85f, radius, tangent, slideStep + 0.24f, out _))
-            {
-                Vector3 slideVec = tangent * slideStep;
-                transform.position += slideVec;
-                return (moved + slideVec).normalized;
+                float slideStep = step * 0.90f;
+                if (!TryFindSolidObstacleHit(transform.position + Vector3.up * 0.85f, radius, tangent, slideStep + 0.24f, out _))
+                {
+                    Vector3 slideVec = tangent * slideStep;
+                    transform.position += slideVec;
+                    detourDir = tangent;
+                    detourTimer = Mathf.Max(detourTimer, 0.70f);
+                    return (moved + slideVec).normalized;
+                }
             }
 
-            if (steerLockTimer <= 0f)
-            {
-                steerSideSign = -steerSideSign;
-                steerLockTimer = 1.0f;
-            }
+            steerSideSign = -steerSideSign;
             return moved.sqrMagnitude > 0.0001f ? moved.normalized : Vector3.zero;
         }
 
-        transform.position += desiredDir * step;
-        return desiredDir;
+        transform.position += moveDir * step;
+        return moveDir;
+    }
+
+    /// <summary>
+    /// Memindai 10 sudut kipas di kiri &amp; kanan untuk memilih jalur terbuka paling cerdas menghindari tembok/tiang/rumah.
+    /// </summary>
+    private Vector3 FindClearestDetourDirection(Vector3 origin, float radius, Vector3 desiredDir, float checkDist, bool forceWide)
+    {
+        float[] baseAngles = forceWide
+            ? new[] { 65f, 95f, 125f, 40f, 150f }
+            : new[] { 30f, 58f, 86f, 114f, 142f };
+
+        Vector3 bestDir = Vector3.zero;
+        float bestScore = -999f;
+
+        for (int i = 0; i < baseAngles.Length; i++)
+        {
+            for (int sideIdx = 0; sideIdx < 2; sideIdx++)
+            {
+                int sign = (sideIdx == 0) ? steerSideSign : -steerSideSign;
+                float ang = baseAngles[i] * sign;
+                Vector3 cand = Quaternion.Euler(0f, ang, 0f) * desiredDir;
+                cand.y = 0f;
+                cand.Normalize();
+
+                bool hit = TryFindSolidObstacleHit(origin, radius, cand, checkDist, out RaycastHit rh);
+                float clearance = hit ? rh.distance : checkDist + 1.4f;
+                if (clearance < 0.72f) continue;
+
+                float align = Vector3.Dot(cand, desiredDir);
+                float sideBias = (sign == steerSideSign) ? 0.22f : 0f;
+                float score = clearance * 1.35f + align * 1.15f + sideBias;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestDir = cand;
+                }
+            }
+        }
+        return bestDir;
     }
 
     private bool TryFindSolidObstacleHit(Vector3 origin, float radius, Vector3 dir, float dist, out RaycastHit closestHit)
@@ -856,12 +1158,16 @@ public class GoblinWildAI : HostileMobBase, IDamageable
                 nm.Contains("tree") || nm.Contains("pohon") || nm.Contains("trunk") || nm.Contains("canopy") ||
                 nm.Contains("foliage") || nm.Contains("bamboo") || nm.Contains("fence") || nm.Contains("pagar") ||
                 nm.Contains("pillar") || nm.Contains("tiang") || nm.Contains("chimney") || nm.Contains("balcony") ||
-                nm.Contains("cactus") || nm.Contains("boulder") || nm.Contains("goblin"))
+                nm.Contains("cactus") || nm.Contains("boulder") || nm.Contains("goblin") ||
+                nm.Contains("ceiling") || nm.Contains("plafon") || nm.Contains("dome") ||
+                nm.Contains("obelisk") || nm.Contains("altar") || nm.Contains("chest") ||
+                nm.Contains("brazier") || nm.Contains("shrine"))
                 return false;
 
             if (nm.Contains("chunk") || nm.Contains("terrain") || nm.Contains("ground") || nm.Contains("road") ||
                 nm.Contains("path") || nm.Contains("bridge") || nm.Contains("soil") || nm.Contains("grass") ||
-                nm.Contains("sand") || nm.Contains("plank"))
+                nm.Contains("sand") || nm.Contains("plank") || nm.Contains("floor") || nm.Contains("plaza") ||
+                nm.Contains("dais") || nm.Contains("step") || nm.Contains("tier"))
                 hasGroundKeyword = true;
         }
         return hasGroundKeyword;
@@ -1101,6 +1407,138 @@ public class GoblinPoisonBolt : MonoBehaviour
                 {
                     EldaraGameplayFx.SpawnBurst(hit.point, new Color(0.24f, 1.00f, 0.45f), new Color(0.10f, 0.45f, 0.18f), 10, 2.5f, 0.08f, 0.5f);
                 }
+                Destroy(gameObject);
+                return;
+            }
+        }
+        transform.position = next;
+    }
+
+    private static float DistancePointToSegmentSqr(Vector3 p, Vector3 a, Vector3 b)
+    {
+        Vector3 ab = b - a;
+        float lenSq = ab.sqrMagnitude;
+        if (lenSq < 1e-6f) return (p - a).sqrMagnitude;
+        float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / lenSq);
+        Vector3 proj = a + ab * t;
+        return (p - proj).sqrMagnitude;
+    }
+}
+
+/// <summary>
+/// Proyektil sihir merah-ungu kerajaan yang ditembakkan dari ujung tongkat Raja Goblin di Bioma Goblin.
+/// Dilengkapi cahaya PointLight berpendar, cincin energi berputar, &amp; ledakan sihir saat mengenai target.
+/// </summary>
+public class GoblinKingMagicBolt : MonoBehaviour
+{
+    private Vector3 velocity;
+    private float damage;
+    private float life = 3.8f;
+    private Transform shooter;
+    private Transform cachedPlayerTr;
+    private Health cachedPlayerHealth;
+    private Transform ringPivot;
+
+    public static void Spawn(Vector3 origin, Vector3 dir, float dmg, Transform owner)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        go.name = "GoblinKing_MagicBolt";
+        go.transform.position = origin;
+        go.transform.localScale = Vector3.one * 0.42f;
+        Destroy(go.GetComponent<Collider>());
+
+        var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        var mat = new Material(sh);
+        Color arcane = new Color(0.94f, 0.18f, 0.86f, 1f);
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", arcane);
+        mat.EnableKeyword("_EMISSION");
+        if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", arcane * 3.4f);
+        go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+
+        // Cincin sihir emas-ungu berputar mengelilingi bola sihir
+        var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        ring.name = "MagicRing";
+        ring.transform.SetParent(go.transform, false);
+        ring.transform.localScale = new Vector3(1.65f, 0.08f, 1.65f);
+        Destroy(ring.GetComponent<Collider>());
+        var rMat = new Material(sh);
+        Color rim = new Color(1.00f, 0.42f, 0.18f, 1f);
+        if (rMat.HasProperty("_BaseColor")) rMat.SetColor("_BaseColor", rim);
+        rMat.EnableKeyword("_EMISSION");
+        if (rMat.HasProperty("_EmissionColor")) rMat.SetColor("_EmissionColor", rim * 2.8f);
+        ring.GetComponent<MeshRenderer>().sharedMaterial = rMat;
+
+        var l = go.AddComponent<Light>();
+        l.type = LightType.Point;
+        l.color = arcane;
+        l.intensity = 2.6f;
+        l.range = 8f;
+        l.shadows = LightShadows.None;
+
+        var bolt = go.AddComponent<GoblinKingMagicBolt>();
+        bolt.velocity = dir.normalized * 16.5f;
+        bolt.damage = dmg;
+        bolt.shooter = owner;
+        bolt.ringPivot = ring.transform;
+
+        var pc = FindFirstObjectByType<PlayerController>();
+        if (pc != null)
+        {
+            bolt.cachedPlayerTr = pc.transform;
+            bolt.cachedPlayerHealth = pc.GetComponent<Health>() ?? pc.GetComponentInChildren<Health>() ?? pc.GetComponentInParent<Health>();
+        }
+    }
+
+    private void Update()
+    {
+        float dt = Time.deltaTime;
+        life -= dt;
+        if (life <= 0f) { Destroy(gameObject); return; }
+
+        if (ringPivot != null) ringPivot.Rotate(240f * dt, 380f * dt, 180f * dt, Space.Self);
+
+        Vector3 prev = transform.position;
+        Vector3 next = prev + velocity * dt;
+        Vector3 step = next - prev;
+        float stepLen = step.magnitude;
+
+        if (cachedPlayerTr != null && !EldaraWorldStore.ShouldIgnorePlayerHostility)
+        {
+            Vector3 torso = cachedPlayerTr.position + Vector3.up * 1.0f;
+            float distSq = DistancePointToSegmentSqr(torso, prev, next);
+            if (distSq <= 1.05f * 1.05f)
+            {
+                GoblinWildAI.ApplyDamageToPlayer(cachedPlayerHealth, torso, damage, isPoison: false);
+                EldaraGameplayFx.SpawnBurst(torso, new Color(0.96f, 0.20f, 0.86f), new Color(1.00f, 0.55f, 0.18f), 16, 3.4f, 0.10f, 0.6f);
+                Destroy(gameObject);
+                return;
+            }
+        }
+
+        if (stepLen > 0.001f && Physics.SphereCast(prev, 0.28f, step / stepLen, out RaycastHit hit, stepLen + 0.14f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider != null && (shooter == null || hit.collider.transform.root != shooter.root) &&
+                hit.collider.GetComponentInParent<GoblinWildAI>() == null)
+            {
+                var gGolem = hit.collider.GetComponentInParent<VillageGuardianGolem>();
+                if (gGolem != null)
+                {
+                    gGolem.TakeGoblinDamage(damage, hit.point);
+                    EldaraGameplayFx.SpawnBurst(hit.point, new Color(0.96f, 0.20f, 0.86f), new Color(1.00f, 0.55f, 0.18f), 14, 3.0f, 0.09f, 0.55f);
+                    Destroy(gameObject);
+                    return;
+                }
+
+                var pc = hit.collider.GetComponentInParent<PlayerController>();
+                if (pc != null)
+                {
+                    if (!EldaraWorldStore.ShouldIgnorePlayerHostility)
+                    {
+                        var pHealth = hit.collider.GetComponentInParent<Health>() ?? pc.GetComponent<Health>();
+                        GoblinWildAI.ApplyDamageToPlayer(pHealth, hit.point, damage, isPoison: false);
+                    }
+                }
+                EldaraGameplayFx.SpawnBurst(hit.point, new Color(0.96f, 0.20f, 0.86f), new Color(1.00f, 0.55f, 0.18f), 14, 3.0f, 0.09f, 0.55f);
                 Destroy(gameObject);
                 return;
             }

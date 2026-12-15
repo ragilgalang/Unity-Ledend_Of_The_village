@@ -13,8 +13,10 @@ public class SwampBiomeGenerator : MonoBehaviour
     [Header("Ukuran map")]
     public int seed = 11;
     public bool generateOnStart = true;
-    [Tooltip("Panjang sisi map dalam meter. 70 = ukuran lama, 200 = sekitar 3x lebih luas, 400 = sangat luas.")]
-    public float worldSize = 200f;
+    [Tooltip("Panjang sisi map dalam meter. 70 = ukuran lama, 200 = sedang, 480 = sangat luas (~5.7x lebih luas).")]
+    public float worldSize = 480f;
+    [Tooltip("Ukuran minimal map saat runtime agar scene lama (200m) otomatis meluas.")]
+    public float minExpandedWorldSize = 480f;
     [Tooltip("0 = otomatis mengikuti worldSize (maks 400).")]
     public int terrainResolution = 0;
     [Tooltip("Tinggi pegunungan/bukit di tepi map agar rawa terasa 'terkurung'.")]
@@ -54,12 +56,13 @@ public class SwampBiomeGenerator : MonoBehaviour
         pools.Add(new Vector3(-3f, -5f, 4f));
         pools.Add(new Vector3(5f, -6f, 3.5f));
         float a = AreaScale;
-        int extra = Mathf.RoundToInt(6f * (a * a - 1f));
-        float lim = worldSize * .42f;
+        int extra = Mathf.Min(Mathf.RoundToInt(6f * (a * a - 1f)), 120);
+        float lim = worldSize * .44f;
         for (int i = 0, tries = 0; i < extra && tries < extra * 20; tries++)
         {
             float x = R(-lim, lim), z = R(-lim, lim);
             if (Mathf.Sqrt(x * x + z * z) < 14f) continue;   // jaga area tengah tetap seperti desain awal
+            if (IsInsideSanctuary(x, z, 28f)) continue;      // jaga pelataran Kuil Relic Rawa tetap kering
             pools.Add(new Vector3(x, z, R(3f, 6.5f)));
             i++;
         }
@@ -77,6 +80,8 @@ public class SwampBiomeGenerator : MonoBehaviour
     [ContextMenu("Generate")]
     public void Generate()
     {
+        if (worldSize < minExpandedWorldSize)
+            worldSize = minExpandedWorldSize;
         Clear();
         Random.InitState(seed);
         root = new GameObject("SwampBiome").transform;
@@ -108,6 +113,7 @@ public class SwampBiomeGenerator : MonoBehaviour
         BuildFerns();
         BuildMushrooms();
         BuildGoblinHut();
+        SwampRelicSanctuaryBuilder.BuildInSwamp(root, this);
         BuildParticles();
         SetupCamera();
     }
@@ -138,6 +144,13 @@ public class SwampBiomeGenerator : MonoBehaviour
         return m;
     }
 
+    static bool IsInsideSanctuary(float x, float z, float radius)
+    {
+        float dx = x - SwampRelicSanctuaryBuilder.SanctuaryPosXZ.x;
+        float dz = z - SwampRelicSanctuaryBuilder.SanctuaryPosXZ.y;
+        return dx * dx + dz * dz < radius * radius;
+    }
+
     public float Height(float x, float z)
     {
         float h = 0.35f + Mathf.Sin(x * .35f) * Mathf.Cos(z * .3f) * .25f
@@ -153,6 +166,17 @@ public class SwampBiomeGenerator : MonoBehaviour
         h += (Mathf.PerlinNoise(x * .03f + 50f, z * .03f + 50f) - .5f) * 2.5f * SS(dist / (edge * .5f));
         // dinding bukit di tepi map
         h += rimHeight * SS((dist - edge * .55f) / (edge * .45f));
+
+        // Ratakan teras kering untuk Kuil Suci Relic Rawa Purba di (95, -135)
+        float sdx = x - SwampRelicSanctuaryBuilder.SanctuaryPosXZ.x;
+        float sdz = z - SwampRelicSanctuaryBuilder.SanctuaryPosXZ.y;
+        float sDist = Mathf.Sqrt(sdx * sdx + sdz * sdz);
+        float flatR = SwampRelicSanctuaryBuilder.SanctuaryClearRadius;
+        if (sDist < flatR + 12f)
+        {
+            float blend = 1f - SS((sDist - flatR) / 12f);
+            h = Mathf.Lerp(h, SwampRelicSanctuaryBuilder.SanctuaryFloorY, blend);
+        }
         return h;
     }
 
@@ -472,7 +496,7 @@ public class SwampBiomeGenerator : MonoBehaviour
     void BuildTree(Vector3 basePos, float r, float sd)
     {
         float by = Height(basePos.x, basePos.z);
-        var holder = new GameObject("Tree").transform;
+        var holder = new GameObject("Swamp_Willow_Tree").transform;
         holder.SetParent(root, false);
 
         var ctrl = new Vector3[11];
@@ -505,7 +529,7 @@ public class SwampBiomeGenerator : MonoBehaviour
     void BuildForest()
     {
         float a = AreaScale;
-        int n = Mathf.RoundToInt(extraTreesPer70 * (a * a - 1f));
+        int n = Mathf.Min(Mathf.RoundToInt(extraTreesPer70 * (a * a - 1f)), 110);
         float lim = worldSize * .45f;
         int made = 0, tries = 0;
         while (made < n && tries < n * 25)
@@ -513,6 +537,7 @@ public class SwampBiomeGenerator : MonoBehaviour
             tries++;
             float x = R(-lim, lim), z = R(-lim, lim);
             if (Mathf.Sqrt(x * x + z * z) < 22f) continue;       // pusat dibiarkan lapang
+            if (IsInsideSanctuary(x, z, 26f)) continue;          // jangan tumbuh di dalam Kuil Relic Rawa
             if (Height(x, z) < .15f) continue;                   // jangan tumbuh di air
             BuildTree(new Vector3(x, 0, z), R(1.8f, 2.8f), R(0f, 20f));
             made++;
@@ -527,11 +552,12 @@ public class SwampBiomeGenerator : MonoBehaviour
 
     void BuildVines()
     {
-        int vineCount = Mathf.RoundToInt(22f * AreaScale * AreaScale);
-        float vl = Mathf.Max(11f, worldSize * .3f);
+        int vineCount = Mathf.Min(Mathf.RoundToInt(22f * AreaScale * AreaScale), 340);
+        float vl = Mathf.Max(11f, worldSize * .40f);
         for (int i = 0; i < vineCount; i++)
         {
             float x = R(-vl, vl), z = R(-vl, vl), top = R(19f, 22f), bot = R(6f, 14f);
+            if (IsInsideSanctuary(x, z, 20f)) continue;
             var c = new[] { V(x, top, z), V(x + R(-.4f, .4f), (top + bot) / 2f, z + R(-.4f, .4f)), V(x + R(-.5f, .5f), bot, z) };
             Obj("Vine", Tube(Spline(c, 8), .1f, 5, (t, u) => 1f - .5f * t), vineMat, null, false);
         }
@@ -549,11 +575,12 @@ public class SwampBiomeGenerator : MonoBehaviour
         };
         var groups = new List<CombineInstance>[3];
         for (int g = 0; g < 3; g++) groups[g] = new List<CombineInstance>();
-        int leafCount = Mathf.RoundToInt(canopyLeaves * Mathf.Pow(AreaScale, 1.6f));
-        float cl = Mathf.Max(28f, worldSize * .4f);
+        int leafCount = Mathf.Min(Mathf.RoundToInt(canopyLeaves * Mathf.Pow(AreaScale, 1.6f)), 1800);
+        float cl = Mathf.Max(28f, worldSize * .44f);
         for (int i = 0; i < leafCount; i++)
         {
             float x = R(-cl, cl), z = R(-cl, cl);
+            if (IsInsideSanctuary(x, z, 20f)) continue;
             var pos = new Vector3(x, R(19f, 25f) + Mathf.Sin(x * .3f) * .8f, z);
             float sx = R(3f, 6f);
             var scale = new Vector3(sx, R(1f, 2f), sx * R(.8f, 1.2f)) * 2f;
@@ -572,12 +599,12 @@ public class SwampBiomeGenerator : MonoBehaviour
 
     void BuildRocks()
     {
-        int rc = Mathf.RoundToInt(rockCount * AreaScale * AreaScale);
-        float rl = Mathf.Max(14f, worldSize * .4f);
+        int rc = Mathf.Min(Mathf.RoundToInt(rockCount * AreaScale * AreaScale), 360);
+        float rl = Mathf.Max(14f, worldSize * .43f);
         for (int i = 0; i < rc + 4; i++)
         {
             float x, z, r;
-            if (i < rc) { x = R(-rl, rl); z = R(-rl, rl); r = R(.4f, 1.5f); }
+            if (i < rc) { x = R(-rl, rl); z = R(-rl, rl); r = R(.4f, 1.5f); if (IsInsideSanctuary(x, z, 22f)) continue; }
             else
             {
                 var fixedPos = new[] { new Vector3(-2.2f, 1.6f, 1.1f), new Vector3(2.4f, .8f, .8f), new Vector3(-5f, -.5f, 1.4f), new Vector3(6f, 1f, 1.1f) };
@@ -611,13 +638,13 @@ public class SwampBiomeGenerator : MonoBehaviour
         var verts = new List<Vector3>();
         var tris = new List<int>();
         int placed = 0, tries = 0;
-        int fc = Mathf.RoundToInt(fernClusters * AreaScale * AreaScale);
-        float fl = Mathf.Max(14f, worldSize * .4f);
+        int fc = Mathf.Min(Mathf.RoundToInt(fernClusters * AreaScale * AreaScale), 1400);
+        float fl = Mathf.Max(14f, worldSize * .43f);
         while (placed < fc && tries < fc * 12)
         {
             tries++;
             float x = R(-fl, fl), z = R(-fl, fl), y = Height(x, z);
-            if (y < .1f) continue;
+            if (y < .1f || IsInsideSanctuary(x, z, 19f)) continue;
             placed++;
             int k = Random.Range(6, 10);
             for (int i = 0; i < k; i++)
@@ -667,8 +694,8 @@ public class SwampBiomeGenerator : MonoBehaviour
         MakeMushroom(-4.5f, 2.5f, 1.3f, true);
         MakeMushroom(5f, 2.5f, 1.1f, true);
         MakeMushroom(-.5f, -3.5f, 1f, true);
-        float a = AreaScale, ml = Mathf.Max(13f, worldSize * .4f);
-        int sm = Mathf.RoundToInt(smallMushrooms * a * a);
+        float a = AreaScale, ml = Mathf.Max(13f, worldSize * .43f);
+        int sm = Mathf.Min(Mathf.RoundToInt(smallMushrooms * a * a), 420);
         for (int i = 0; i < sm; i++)
         {
             float x = R(-ml, ml), z = R(-ml, ml);
@@ -676,7 +703,7 @@ public class SwampBiomeGenerator : MonoBehaviour
             MakeMushroom(x, z, R(.3f, .8f), false);
         }
         // jamur raksasa bercahaya tambahan di seluruh map sebagai "penunjuk" arah
-        int glow = Mathf.RoundToInt(extraGlowMushroomsPer70 * (a * a - 1f));
+        int glow = Mathf.Min(Mathf.RoundToInt(extraGlowMushroomsPer70 * (a * a - 1f)), 48);
         for (int i = 0, tries = 0; i < glow && tries < glow * 20; tries++)
         {
             float x = R(-ml, ml), z = R(-ml, ml);
@@ -805,9 +832,9 @@ public class SwampBiomeGenerator : MonoBehaviour
         main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
         main.startColor = new Color(.65f, .78f, .72f, .12f);
         float A2 = AreaScale * AreaScale;
-        main.maxParticles = Mathf.RoundToInt(120f * A2);
+        main.maxParticles = Mathf.Min(Mathf.RoundToInt(120f * A2), 1200);
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        var em = ps.emission; em.rateOverTime = 7f * A2;
+        var em = ps.emission; em.rateOverTime = Mathf.Min(7f * A2, 70f);
         var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box;
         sh.scale = new Vector3(Mathf.Max(36f, worldSize * .8f), 1.2f, Mathf.Max(30f, worldSize * .8f));
         var col = ps.colorOverLifetime; col.enabled = true;
@@ -830,9 +857,9 @@ public class SwampBiomeGenerator : MonoBehaviour
         m2.startSpeed = .15f;
         m2.startSize = new ParticleSystem.MinMaxCurve(.12f, .3f);
         m2.startColor = new Color(.6f, 1f, .85f, .9f);
-        m2.maxParticles = Mathf.RoundToInt(350f * A2);
+        m2.maxParticles = Mathf.Min(Mathf.RoundToInt(350f * A2), 2800);
         m2.simulationSpace = ParticleSystemSimulationSpace.World;
-        var e2 = ps2.emission; e2.rateOverTime = 30f * A2;
+        var e2 = ps2.emission; e2.rateOverTime = Mathf.Min(30f * A2, 220f);
         var s2 = ps2.shape; s2.shapeType = ParticleSystemShapeType.Box;
         s2.scale = new Vector3(Mathf.Max(28f, worldSize * .7f), 8f, Mathf.Max(22f, worldSize * .7f));
         var vel = ps2.velocityOverLifetime;

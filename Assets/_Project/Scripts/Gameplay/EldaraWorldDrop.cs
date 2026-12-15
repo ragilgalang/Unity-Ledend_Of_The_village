@@ -207,19 +207,49 @@ public class EldaraWorldDrop : MonoBehaviour
             case "sapling_autumn":
             case "sapling_jungle":
             case "sapling_date_palm":
+            case "sapling_palm":
+            case "sapling_sakura":
+            case "sapling_pale_oak":
+            case "sapling_swamp":
+            case "sapling_goblin":
             {
-                Material bark = itemId == "sapling_birch" ? barkWhiteMat : stemMat;
+                Material bark = itemId switch
+                {
+                    "sapling_birch"    => barkWhiteMat,
+                    "sapling_sakura"   => EldaraGameplayFx.CreateLitMaterial(new Color(0.26f, 0.15f, 0.14f), 0.18f),
+                    "sapling_pale_oak" => EldaraGameplayFx.CreateLitMaterial(new Color(0.58f, 0.58f, 0.56f), 0.16f),
+                    "sapling_swamp"    => EldaraGameplayFx.CreateLitMaterial(new Color(0.28f, 0.24f, 0.16f), 0.16f),
+                    "sapling_goblin"   => EldaraGameplayFx.CreateLitMaterial(new Color(0.22f, 0.16f, 0.28f), 0.20f),
+                    _                  => stemMat
+                };
                 Material leaf = itemId switch
                 {
-                    "sapling_pine"   => pineLeafMat,
-                    "sapling_autumn" => autumnLeafMat,
-                    _                => oakLeafMat
+                    "sapling_pine"      => pineLeafMat,
+                    "sapling_autumn"    => autumnLeafMat,
+                    "sapling_jungle"    => EldaraGameplayFx.CreateLitMaterial(new Color(0.13f, 0.50f, 0.15f), 0.20f),
+                    "sapling_sakura"    => EldaraGameplayFx.CreateLitMaterial(new Color(0.98f, 0.64f, 0.80f), 0.26f),
+                    "sapling_pale_oak"  => EldaraGameplayFx.CreateLitMaterial(new Color(0.70f, 0.74f, 0.70f), 0.16f),
+                    "sapling_swamp"     => EldaraGameplayFx.CreateLitMaterial(new Color(0.28f, 0.44f, 0.18f), 0.18f),
+                    "sapling_goblin"    => EldaraGameplayFx.CreateLitMaterial(new Color(0.40f, 0.22f, 0.58f), 0.26f),
+                    "sapling_palm"      => EldaraGameplayFx.CreateLitMaterial(new Color(0.26f, 0.74f, 0.24f), 0.24f),
+                    "sapling_date_palm" => EldaraGameplayFx.CreateLitMaterial(new Color(0.32f, 0.72f, 0.24f), 0.24f),
+                    _                   => oakLeafMat
                 };
                 Prim(PrimitiveType.Cylinder, visualRoot, new Vector3(0f, -0.06f, 0f), Vector3.zero, new Vector3(0.06f, 0.16f, 0.06f), bark);
                 if (itemId == "sapling_pine")
                 {
                     Prim(PrimitiveType.Sphere, visualRoot, new Vector3(0f, 0.06f, 0f), Vector3.zero, new Vector3(0.24f, 0.14f, 0.24f), leaf);
                     Prim(PrimitiveType.Sphere, visualRoot, new Vector3(0f, 0.16f, 0f), Vector3.zero, new Vector3(0.16f, 0.14f, 0.16f), leaf);
+                }
+                else if (itemId == "sapling_palm" || itemId == "sapling_date_palm")
+                {
+                    for (int f = 0; f < 4; f++)
+                    {
+                        float ang = f * 90f;
+                        Vector3 d = Quaternion.Euler(0f, ang, 0f) * Vector3.forward;
+                        Prim(PrimitiveType.Sphere, visualRoot, new Vector3(0f, 0.11f, 0f) + d * 0.10f,
+                            new Vector3(22f, ang, 0f), new Vector3(0.08f, 0.035f, 0.22f), leaf);
+                    }
                 }
                 else
                 {

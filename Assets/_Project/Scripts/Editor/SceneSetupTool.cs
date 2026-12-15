@@ -136,6 +136,12 @@ public static partial class SceneSetupTool
         SetupEnemySpawners();
         SetupHUD(playerInteractor, playerHealth);
         Eldara.EditorTools.SmoothMinecraftWorldSetupTool.BuildSmoothMinecraftWorld(saveScene: false);
+
+        // Terapkan Upgrade HD Rumah Desa (tata letak rapi anti-tumpang tindih), Jalan Mozaik, 26 Lentera HD, & Pohon Kelapa Pantai HD langsung di Edit Mode!
+        EldaraVillageHouseHDUpgrader.BuildAllNowInEditor();
+        EldaraVillageRoadsAndLightsHD.BuildAllNowInEditor();
+        BeachCoconutPalmHD.UpgradeAllNowInEditor();
+
         ChunkRenderDistance.ApplyToEntireWorldMenu();
 
         // Pastikan MainMenu dan SampleScene terdaftar di Build Settings & Play Mode selalu mulai dari MainMenu

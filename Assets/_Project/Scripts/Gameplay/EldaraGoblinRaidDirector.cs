@@ -48,7 +48,14 @@ public class EldaraGoblinRaidDirector : MonoBehaviour
 
     private InjuredGuardActor woundedGuard;
     private readonly List<GoblinWildAI> activeRaiders = new List<GoblinWildAI>();
+    private readonly List<GoblinRavagerAI> activeRavagers = new List<GoblinRavagerAI>();
     private readonly List<GoblinWildAI> scoutPursuers = new List<GoblinWildAI>();
+
+    public void RegisterExtraRaider(GoblinWildAI g)
+    {
+        if (g != null && !activeRaiders.Contains(g))
+            activeRaiders.Add(g);
+    }
 
     // Audio
     private AudioSource fxAudioSource;
@@ -215,7 +222,7 @@ public class EldaraGoblinRaidDirector : MonoBehaviour
         if (phase == RaidPhase.WaveActive)
         {
             PruneDeadRaiders();
-            if (activeRaiders.Count == 0)
+            if (activeRaiders.Count == 0 && activeRavagers.Count == 0)
             {
                 if (currentWave < TotalWaves)
                 {
@@ -582,28 +589,33 @@ public class EldaraGoblinRaidDirector : MonoBehaviour
         };
 
         var specs = new List<(GoblinRole role, string customName, float hpOverride)>();
+        int ravagerCount = 0;
         if (currentWave == 1)
         {
-            for (int i = 0; i < 5; i++) specs.Add((GoblinRole.Warrior, "Penyerbu Goblin", -1f));
-            for (int i = 0; i < 3; i++) specs.Add((GoblinRole.Scout,   "Pengintai Serbu", -1f));
-            InventoryUI.ShowToast("<color=#FF5E5E>GELOMBANG 1/3:</color> Pasukan depan Goblin menyerbu Alun-Alun Desa!");
+            for (int i = 0; i < 4; i++) specs.Add((GoblinRole.Warrior, "Penyerbu Goblin", -1f));
+            for (int i = 0; i < 2; i++) specs.Add((GoblinRole.Archer,  "Pemanah Serbu Goblin", -1f));
+            for (int i = 0; i < 2; i++) specs.Add((GoblinRole.Scout,   "Pengintai Serbu", -1f));
+            InventoryUI.ShowToast("<color=#FF5E5E>GELOMBANG 1/3:</color> Pasukan depan & Pemanah Goblin menyerbu Alun-Alun Desa!");
         }
         else if (currentWave == 2)
         {
-            for (int i = 0; i < 5; i++) specs.Add((GoblinRole.Warrior, "Penyerbu Goblin", 65f));
-            for (int i = 0; i < 3; i++) specs.Add((GoblinRole.Shaman,  "Dukun Racun Serbu", -1f));
-            for (int i = 0; i < 2; i++) specs.Add((GoblinRole.Scout,   "Pengintai Serbu", -1f));
-            InventoryUI.ShowToast("<color=#FF5E5E>GELOMBANG 2/3:</color> Dukun Racun Goblin bergabung dalam pengepungan!");
+            for (int i = 0; i < 4; i++) specs.Add((GoblinRole.Warrior, "Penyerbu Goblin", 65f));
+            for (int i = 0; i < 3; i++) specs.Add((GoblinRole.Archer,  "Pemanah Serbu Goblin", 52f));
+            for (int i = 0; i < 2; i++) specs.Add((GoblinRole.Shaman,  "Dukun Racun Serbu", -1f));
+            ravagerCount = 1;
+            InventoryUI.ShowToast("<color=#FF5E5E>GELOMBANG 2/3:</color> Ravager Penyerbu ditunggangi Pemanah Goblin ikut menerjang desa!");
         }
         else
         {
-            for (int i = 0; i < 5; i++) specs.Add((GoblinRole.Warrior, "Garda Elit Goblin", 72f));
-            for (int i = 0; i < 3; i++) specs.Add((GoblinRole.Shaman,  "Dukun Racun Serbu", -1f));
-            specs.Add((GoblinRole.King, "Panglima Penyerbu Goblin", 190f));
-            InventoryUI.ShowToast("<color=#FF3B3B>GELOMBANG AKHIR 3/3:</color> Panglima Penyerbu Goblin turun langsung ke medan tempur!");
+            // Raja Goblin TIDAK ikut menyerbu desa (tetap berkuasa di Biome Goblin); gelombang akhir dipimpin Ravager & Garda Elit!
+            for (int i = 0; i < 5; i++) specs.Add((GoblinRole.Warrior, "Garda Elit Goblin", 76f));
+            for (int i = 0; i < 3; i++) specs.Add((GoblinRole.Archer,  "Pemanah Elit Goblin", 58f));
+            for (int i = 0; i < 3; i++) specs.Add((GoblinRole.Shaman,  "Dukun Racun Serbu", 58f));
+            ravagerCount = 2;
+            InventoryUI.ShowToast("<color=#FF3B3B>GELOMBANG AKHIR 3/3:</color> 2 Ravager Penyerbu (ditunggangi Pemanah Goblin) & Garda Elit menyerang!");
         }
 
-        currentWaveInitialCount = specs.Count;
+        currentWaveInitialCount = specs.Count + ravagerCount;
 
         for (int i = 0; i < specs.Count; i++)
         {
@@ -623,6 +635,23 @@ public class EldaraGoblinRaidDirector : MonoBehaviour
                 EldaraGameplayFx.SpawnBurst(spawnPos + Vector3.up * 0.9f,
                     new Color(0.95f, 0.26f, 0.20f), new Color(0.24f, 0.90f, 0.36f), 10, 2.8f, 0.09f, 0.5f);
                 activeRaiders.Add(g);
+            }
+        }
+
+        // Spawn Ravager Penyerbu (ditunggangi Goblin Pemanah)
+        for (int r = 0; r < ravagerCount; r++)
+        {
+            Vector3 anchor = approaches[(r * 2) % approaches.Length];
+            Vector3 spawnPos = FindSafeApproachPoint(anchor);
+            Vector3 lookToPlaza = VillagePlazaPos - spawnPos;
+            lookToPlaza.y = 0f;
+            float yaw = lookToPlaza.sqrMagnitude > 0.01f ? Quaternion.LookRotation(lookToPlaza).eulerAngles.y : 0f;
+            var rav = GoblinRavagerAI.Spawn(spawnPos, yaw, VillagePlazaPos);
+            if (rav != null)
+            {
+                EldaraGameplayFx.SpawnBurst(spawnPos + Vector3.up * 1.4f,
+                    new Color(1.00f, 0.42f, 0.16f), new Color(0.55f, 0.58f, 0.65f), 22, 4.2f, 0.13f, 0.7f);
+                activeRavagers.Add(rav);
             }
         }
     }
@@ -679,6 +708,12 @@ public class EldaraGoblinRaidDirector : MonoBehaviour
             var r = activeRaiders[i];
             if (r == null || r.IsMobDead)
                 activeRaiders.RemoveAt(i);
+        }
+        for (int i = activeRavagers.Count - 1; i >= 0; i--)
+        {
+            var rv = activeRavagers[i];
+            if (rv == null || rv.IsMobDead)
+                activeRavagers.RemoveAt(i);
         }
     }
 
@@ -1076,6 +1111,10 @@ public class EldaraGoblinRaidDirector : MonoBehaviour
             if (activeRaiders[i] != null) Destroy(activeRaiders[i].gameObject);
         activeRaiders.Clear();
 
+        for (int i = 0; i < activeRavagers.Count; i++)
+            if (activeRavagers[i] != null) Destroy(activeRavagers[i].gameObject);
+        activeRavagers.Clear();
+
         for (int i = 0; i < scoutPursuers.Count; i++)
             if (scoutPursuers[i] != null) Destroy(scoutPursuers[i].gameObject);
         scoutPursuers.Clear();
@@ -1228,9 +1267,9 @@ public class EldaraGoblinRaidDirector : MonoBehaviour
                 }
                 else
                 {
-                    int rem = activeRaiders.Count;
+                    int rem = activeRaiders.Count + activeRavagers.Count;
                     int golemCount = VillageGuardianManager.GetActiveGuardianCount();
-                    sub = $"Gelombang {Mathf.Max(1, currentWave)}/{TotalWaves}  •  Sisa Goblin: {rem}  •  Golem Penjaga: {golemCount}";
+                    sub = $"Gelombang {Mathf.Max(1, currentWave)}/{TotalWaves}  •  Sisa Musuh: {rem}  •  Golem Penjaga: {golemCount}";
                     barFill = Mathf.Clamp01(rem / (float)Mathf.Max(1, currentWaveInitialCount));
                 }
             }

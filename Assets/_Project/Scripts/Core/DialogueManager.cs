@@ -203,12 +203,14 @@ public class DialogueManager : MonoBehaviour
         float elapsed = 0f;
         while (elapsed < musicFadeSeconds)
         {
+            if (!musicSource) { musicFadeRoutine = null; yield break; }
             elapsed += Time.unscaledDeltaTime;
             float t = musicFadeSeconds > 0f ? Mathf.Clamp01(elapsed / musicFadeSeconds) : 1f;
             musicSource.volume = Mathf.Lerp(start, target, t);
             yield return null;
         }
 
+        if (!musicSource) { musicFadeRoutine = null; yield break; }
         musicSource.volume = target;
         if (stopAtEnd) musicSource.Stop();
         musicFadeRoutine = null;

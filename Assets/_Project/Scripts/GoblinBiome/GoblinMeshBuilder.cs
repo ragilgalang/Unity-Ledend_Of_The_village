@@ -6,7 +6,8 @@ public enum GoblinRole
     Warrior,
     Scout,
     Shaman,
-    King
+    King,
+    Archer
 }
 
 public sealed class GoblinRigRefs
@@ -43,6 +44,7 @@ public static class GoblinMeshBuilder
             GoblinRole.King    => 1.72f,
             GoblinRole.Warrior => 1.06f,
             GoblinRole.Shaman  => 1.02f,
+            GoblinRole.Archer  => 0.98f,
             _                  => 0.94f
         };
 
@@ -57,6 +59,7 @@ public static class GoblinMeshBuilder
         {
             GoblinRole.King    => new Color(0.22f, 0.42f, 0.18f),
             GoblinRole.Shaman  => new Color(0.18f, 0.44f, 0.32f),
+            GoblinRole.Archer  => new Color(0.26f, 0.46f, 0.22f),
             GoblinRole.Scout   => new Color(0.32f, 0.50f, 0.20f),
             _                  => variant % 2 == 0 ? new Color(0.27f, 0.48f, 0.19f) : new Color(0.34f, 0.46f, 0.22f)
         };
@@ -144,6 +147,22 @@ public static class GoblinMeshBuilder
             for (int s = -1; s <= 1; s += 2)
                 Part(PrimitiveType.Capsule, refs.headPivot, new Vector3(s * 0.15f, 0.34f, 0.06f), new Vector3(-18f, 0f, s * -32f), new Vector3(0.038f, 0.13f, 0.038f), boneMat);
         }
+        else if (role == GoblinRole.Archer)
+        {
+            // Busur Perang Melengkung + Tali Busur + Anak Panah Siap Lepas di tangan kiri + Tabung Panah (Quiver) di punggung
+            Part(PrimitiveType.Capsule,  refs.armL, new Vector3(0.02f, -0.32f, 0.36f), new Vector3(18f, 0f, 0f),  new Vector3(0.042f, 0.24f, 0.042f), woodMat);
+            Part(PrimitiveType.Capsule,  refs.armL, new Vector3(0.02f, -0.10f, 0.30f), new Vector3(-34f, 0f, 0f), new Vector3(0.036f, 0.20f, 0.036f), woodMat);
+            Part(PrimitiveType.Capsule,  refs.armL, new Vector3(0.02f, -0.54f, 0.30f), new Vector3(34f, 0f, 0f),  new Vector3(0.036f, 0.20f, 0.036f), woodMat);
+            // Tali busur tegang
+            Part(PrimitiveType.Cylinder, refs.armL, new Vector3(0.02f, -0.32f, 0.20f), Vector3.zero,              new Vector3(0.012f, 0.34f, 0.012f), boneMat);
+            // Anak panah terpasang di busur
+            Part(PrimitiveType.Cylinder, refs.armL, new Vector3(0.02f, -0.32f, 0.40f), new Vector3(90f, 0f, 0f),  new Vector3(0.018f, 0.28f, 0.018f), woodMat);
+            Part(PrimitiveType.Cube,     refs.armL, new Vector3(0.02f, -0.32f, 0.68f), new Vector3(45f, 0f, 0f),  new Vector3(0.038f, 0.045f, 0.085f), ironMat);
+            // Tabung anak panah (Quiver) menyilang di punggung
+            Part(PrimitiveType.Cylinder, refs.bodyPivot, new Vector3(0.10f, 0.24f, -0.22f), new Vector3(16f, 0f, -24f), new Vector3(0.11f, 0.26f, 0.11f), leatherMat);
+            Part(PrimitiveType.Cylinder, refs.bodyPivot, new Vector3(0.18f, 0.46f, -0.26f), new Vector3(16f, 0f, -24f), new Vector3(0.022f, 0.10f, 0.022f), boneMat);
+            Part(PrimitiveType.Cylinder, refs.bodyPivot, new Vector3(0.12f, 0.48f, -0.28f), new Vector3(16f, 0f, -20f), new Vector3(0.022f, 0.10f, 0.022f), boneMat);
+        }
         else if (role == GoblinRole.Scout)
         {
             // Tudung kulit pengintai
@@ -160,10 +179,17 @@ public static class GoblinMeshBuilder
         // Senjata di Tangan Kanan (ArmR) & Perisai di Tangan Kiri (ArmL)
         if (role == GoblinRole.King)
         {
-            // Kapak Perang Obsidian Raksasa Raja Goblin
-            Part(PrimitiveType.Cylinder, refs.armR, new Vector3(0f, -0.44f, 0.28f), new Vector3(72f, 0f, 0f), new Vector3(0.055f, 0.52f, 0.055f), woodMat);
-            Part(PrimitiveType.Cube, refs.armR, new Vector3(0f, -0.32f, 0.68f), new Vector3(72f, 0f, 0f), new Vector3(0.05f, 0.26f, 0.42f), ironMat);
-            Part(PrimitiveType.Cube, refs.armR, new Vector3(0f, -0.32f, 0.72f), new Vector3(72f, 0f, 0f), new Vector3(0.06f, 0.10f, 0.16f), crystalMat);
+            // Tongkat Sihir Kerajaan Raja Goblin (batang kayu-emas + cakar mahkota + kristal sihir merah-ungu menyala)
+            Material kingMagicMat = GetOrCreateEmissiveMat("Gob_KingStaff_Orb", new Color(0.92f, 0.18f, 0.85f), 3.0f);
+            Part(PrimitiveType.Cylinder, refs.armR, new Vector3(0f, -0.32f, 0.28f), new Vector3(54f, 0f, 0f), new Vector3(0.052f, 0.64f, 0.052f), woodMat);
+            Part(PrimitiveType.Cylinder, refs.armR, new Vector3(0f, -0.02f, 0.64f), new Vector3(54f, 0f, 0f), new Vector3(0.088f, 0.09f, 0.088f), goldMat);
+            Part(PrimitiveType.Capsule,  refs.armR, new Vector3(-0.09f, 0.06f, 0.72f), new Vector3(36f, 0f, 24f),  new Vector3(0.036f, 0.14f, 0.036f), goldMat);
+            Part(PrimitiveType.Capsule,  refs.armR, new Vector3( 0.09f, 0.06f, 0.72f), new Vector3(36f, 0f, -24f), new Vector3(0.036f, 0.14f, 0.036f), goldMat);
+            Part(PrimitiveType.Sphere,   refs.armR, new Vector3(0f, 0.12f, 0.80f), Vector3.zero, new Vector3(0.20f, 0.24f, 0.20f), kingMagicMat);
+
+            var tip = new GameObject("KingStaffTip").transform;
+            tip.SetParent(refs.armR, false);
+            tip.localPosition = new Vector3(0f, 0.12f, 0.84f);
         }
         else if (role == GoblinRole.Shaman)
         {
@@ -172,6 +198,22 @@ public static class GoblinMeshBuilder
             Part(PrimitiveType.Sphere, refs.armR, new Vector3(0f, -0.02f, 0.62f), Vector3.zero, new Vector3(0.16f, 0.20f, 0.16f), crystalMat);
             Part(PrimitiveType.Capsule, refs.armR, new Vector3(-0.07f, -0.06f, 0.56f), new Vector3(15f, 0f, 25f), new Vector3(0.03f, 0.12f, 0.03f), boneMat);
             Part(PrimitiveType.Capsule, refs.armR, new Vector3( 0.07f, -0.06f, 0.56f), new Vector3(15f, 0f, -25f), new Vector3(0.03f, 0.12f, 0.03f), boneMat);
+        }
+        else if (role == GoblinRole.Archer)
+        {
+            // Busur Perang Melengkung + Tali Busur + Anak Panah Siap Lepas di tangan kiri + Tabung Panah (Quiver) di punggung
+            Part(PrimitiveType.Capsule,  refs.armL, new Vector3(0.02f, -0.32f, 0.36f), new Vector3(18f, 0f, 0f),  new Vector3(0.042f, 0.24f, 0.042f), woodMat);
+            Part(PrimitiveType.Capsule,  refs.armL, new Vector3(0.02f, -0.10f, 0.30f), new Vector3(-34f, 0f, 0f), new Vector3(0.036f, 0.20f, 0.036f), woodMat);
+            Part(PrimitiveType.Capsule,  refs.armL, new Vector3(0.02f, -0.54f, 0.30f), new Vector3(34f, 0f, 0f),  new Vector3(0.036f, 0.20f, 0.036f), woodMat);
+            // Tali busur tegang
+            Part(PrimitiveType.Cylinder, refs.armL, new Vector3(0.02f, -0.32f, 0.20f), Vector3.zero,              new Vector3(0.012f, 0.34f, 0.012f), boneMat);
+            // Anak panah terpasang di busur
+            Part(PrimitiveType.Cylinder, refs.armL, new Vector3(0.02f, -0.32f, 0.40f), new Vector3(90f, 0f, 0f),  new Vector3(0.018f, 0.28f, 0.018f), woodMat);
+            Part(PrimitiveType.Cube,     refs.armL, new Vector3(0.02f, -0.32f, 0.68f), new Vector3(45f, 0f, 0f),  new Vector3(0.038f, 0.045f, 0.085f), ironMat);
+            // Tabung anak panah (Quiver) menyilang di punggung
+            Part(PrimitiveType.Cylinder, refs.bodyPivot, new Vector3(0.10f, 0.24f, -0.22f), new Vector3(16f, 0f, -24f), new Vector3(0.11f, 0.26f, 0.11f), leatherMat);
+            Part(PrimitiveType.Cylinder, refs.bodyPivot, new Vector3(0.18f, 0.46f, -0.26f), new Vector3(16f, 0f, -24f), new Vector3(0.022f, 0.10f, 0.022f), boneMat);
+            Part(PrimitiveType.Cylinder, refs.bodyPivot, new Vector3(0.12f, 0.48f, -0.28f), new Vector3(16f, 0f, -20f), new Vector3(0.022f, 0.10f, 0.022f), boneMat);
         }
         else if (role == GoblinRole.Scout)
         {

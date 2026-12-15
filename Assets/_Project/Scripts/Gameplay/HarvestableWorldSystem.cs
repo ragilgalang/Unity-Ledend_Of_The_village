@@ -16,7 +16,7 @@ public class HarvestableWorldSystem : MonoBehaviour
 {
     public static HarvestableWorldSystem Instance { get; private set; }
 
-    public enum HarvestKind { None, Tree, Rock, Bush, MatureCrop, CocoaPod, Sapling, Watermelon }
+    public enum HarvestKind { None, Tree, Rock, Bush, MatureCrop, CocoaPod, Sapling, Watermelon, Sand }
 
     public bool HasTarget { get; private set; }
     public bool IsActivelyHarvesting { get; private set; }
@@ -361,6 +361,20 @@ public class HarvestableWorldSystem : MonoBehaviour
                 return true;
             }
 
+            if (n.Contains("desert_sand_mound"))
+            {
+                targetRoot = cur;
+                kind = HarvestKind.Sand;
+                return true;
+            }
+
+            if (n.Contains("_stone_boulder") || n.Contains("_copperore_vein") || n.Contains("_ironore_vein") || n.Contains("_coalore_vein") || n.Contains("_goldore_vein") || n.Contains("_emeraldore_vein") || n.Contains("_diamondore_vein") || n.Contains("_lapisore_vein"))
+            {
+                targetRoot = cur;
+                kind = HarvestKind.Rock;
+                return true;
+            }
+
             if (n.StartsWith("boulder") || n.Contains("naturalboulder") || n.Contains("ore") ||
                 n.Contains("bijih") || n.Contains("hoodoo") || n.Contains("icespike") || n.Contains("crystal") ||
                 (n.Contains("rock") && !n.Contains("trim") && !n.Contains("curb")))
@@ -404,31 +418,36 @@ public class HarvestableWorldSystem : MonoBehaviour
 
     private static float GetHarvestDuration(Transform target, HarvestKind kind, string heldId)
     {
+        if (EldaraWorldStore.IsCreativeMode) return 0.14f;
+
         switch (kind)
         {
             case HarvestKind.Tree:
                 if (target != null && target.name.ToLowerInvariant().Contains("bamboo"))
-                    return 0.45f;
+                    return 0.42f;
                 return EldaraMinecraftCatalog.IsAxe(heldId)
                     ? EldaraMinecraftCatalog.GetAxeChopDuration(heldId)
-                    : 3.0f;
+                    : 2.85f;
 
             case HarvestKind.CocoaPod:
                 return 0.14f;
 
             case HarvestKind.Sapling:
-                return 0.22f;
+                return 0.20f;
 
             case HarvestKind.Watermelon:
-                return 0.22f;
+                return 0.20f;
 
             case HarvestKind.Rock:
                 return EldaraMinecraftCatalog.IsPickaxe(heldId)
                     ? EldaraMinecraftCatalog.GetPickaxeMineDuration(heldId)
-                    : 3.4f;
+                    : 4.2f;
+
+            case HarvestKind.Sand:
+                return EldaraMinecraftCatalog.IsShovel(heldId) ? 0.34f : 1.05f;
 
             case HarvestKind.Bush:
-                return 0.32f;
+                return 0.30f;
 
             case HarvestKind.MatureCrop:
                 return 0.14f;
@@ -444,10 +463,10 @@ public class HarvestableWorldSystem : MonoBehaviour
         switch (kind)
         {
             case HarvestKind.Tree:
+                if (n.Contains("goblin_cursed")) return "Pohon Kutukan Goblin";
                 if (n.Contains("bamboo"))   return "Rumpun Bambu Rimba";
                 if (n.Contains("gianttree") || n.Contains("ancientgiant")) return "Pohon Rimba Raksasa";
                 if (n.Contains("midtree") || n.Contains("jungle")) return "Pohon Rimba";
-                if (n.Contains("goblin_swamp")) return "Pohon Rawa Purba";
                 if (n.Contains("datepalm")) return "Pohon Kurma Gurun";
                 if (n.Contains("palm"))     return "Pohon Kelapa Pantai";
                 if (n.Contains("cherry"))   return "Pohon Sakura";
@@ -476,9 +495,20 @@ public class HarvestableWorldSystem : MonoBehaviour
             }
 
             case HarvestKind.Rock:
-                if (n.Contains("toxiccrystal")) return "Kristal Racun Goblin";
-                if (n.Contains("ore")) return "Urat Bijih Mineral";
+                if (n.Contains("_copperore")) return "Urat Bijih Tembaga";
+                if (n.Contains("_ironore"))   return "Urat Bijih Besi";
+                if (n.Contains("_coalore"))   return "Urat Batu Bara";
+                if (n.Contains("_goldore"))    return "Urat Bijih Emas";
+                if (n.Contains("_emeraldore")) return "Urat Bijih Zamrud";
+                if (n.Contains("_diamondore")) return "Urat Bijih Berlian";
+                if (n.Contains("_lapisore"))   return "Urat Lapis Lazuli";
+                if (n.Contains("_stone_boulder")) return "Batu Tambang";
+                if (n.Contains("toxiccrystal"))     return "Kristal Racun Goblin";
+                if (n.Contains("ore"))              return "Urat Bijih Mineral";
                 return "Batu Gunung Eldara";
+
+            case HarvestKind.Sand:
+                return "Gundukan Pasir Gurun";
 
             case HarvestKind.Bush:
                 if (n.Contains("desertscrub")) return "Semak Kering Gurun";
@@ -497,14 +527,24 @@ public class HarvestableWorldSystem : MonoBehaviour
         switch (kind)
         {
             case HarvestKind.Tree:
-                return EldaraMinecraftCatalog.IsAxe(heldId)
-                    ? "[Tahan Klik Kiri] Tebang dengan Kapak (Cepat!)"
-                    : "[Tahan Klik Kiri] Tebang Pohon (Pakai Kapak 3x lebih cepat)";
+                if (EldaraMinecraftCatalog.IsAxe(heldId))
+                {
+                    int axeTier = EldaraMinecraftCatalog.GetTierRank(heldId);
+                    return axeTier >= 3
+                        ? "[Tahan Klik Kiri] Tebang dengan Kapak (Cepat + Bonus Kayu!)"
+                        : "[Tahan Klik Kiri] Tebang dengan Kapak (Cepat!)";
+                }
+                return "[Tahan Klik Kiri] Tebang Pohon (Tangan kosong lambat • Buat Kapak di Meja Kerajinan)";
 
             case HarvestKind.Rock:
-                return EldaraMinecraftCatalog.IsPickaxe(heldId)
-                    ? "[Tahan Klik Kiri] Tambang Batu, Tembaga & Bijih Besi"
-                    : "[Tahan Klik Kiri] Pecahkan Batu (Pakai Beliung untuk Bijih Tembaga, Besi & Emas)";
+                if (!EldaraMinecraftCatalog.IsPickaxe(heldId))
+                    return "[Butuh Beliung] Tangan kosong tidak menghasilkan batu/bijih — buat Beliung Kayu dulu!";
+                int pickTier = EldaraMinecraftCatalog.GetTierRank(heldId);
+                if (pickTier <= 1) return "[Beliung Kayu] Tambang Batu & Batu Bara (Upgrade Beliung Batu untuk Besi/Tembaga)";
+                if (pickTier == 2) return "[Beliung Batu] Tambang Batu, Bara, Tembaga & Bijih Besi";
+                if (pickTier == 3) return "[Beliung Tembaga] Tambang Tembaga, Besi & Bijih Emas";
+                if (pickTier <= 5) return "[Beliung Besi/Emas] Tambang Emas, Berlian & Kristal Eldara";
+                return "[Beliung Puncak] Tambang Cepat + Bonus Berlian & Kristal Eldara!";
 
             case HarvestKind.Bush:
                 return "[Klik Kiri] Cari Benih Gandum & Daun Obat";
@@ -520,6 +560,11 @@ public class HarvestableWorldSystem : MonoBehaviour
 
             case HarvestKind.MatureCrop:
                 return "[Klik Kiri / E] Panen Gandum";
+
+            case HarvestKind.Sand:
+                return EldaraMinecraftCatalog.IsShovel(heldId)
+                    ? "[Tahan Klik Kiri] Gali Pasir Gurun dengan Sekop (Cepat!)"
+                    : "[Tahan Klik Kiri] Ambil Pasir Gurun (Pakai Sekop 3x lebih cepat)";
 
             default:
                 return "";
@@ -556,6 +601,12 @@ public class HarvestableWorldSystem : MonoBehaviour
             EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.StoneMine, 0.68f);
             EldaraGameplayFx.SpawnBurst(hitPt, new Color(0.76f, 0.78f, 0.84f), new Color(1.00f, 0.86f, 0.42f), 12, 3.6f, 0.07f, 1.4f);
             if (target != null && harvestProgress < 1f) StartCoroutine(ShakeTransformRoutine(target, 0.14f, 1.5f));
+        }
+        else if (kind == HarvestKind.Sand)
+        {
+            EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.SoilTill, 0.62f);
+            EldaraGameplayFx.SpawnBurst(hitPt, new Color(0.95f, 0.84f, 0.54f), new Color(0.76f, 0.64f, 0.36f), 12, 2.5f, 0.08f, 1.0f);
+            if (target != null && harvestProgress < 1f) StartCoroutine(ShakeTransformRoutine(target, 0.14f, 2.0f));
         }
         else if (kind == HarvestKind.Bush || kind == HarvestKind.Sapling || kind == HarvestKind.Watermelon)
         {
@@ -603,12 +654,15 @@ public class HarvestableWorldSystem : MonoBehaviour
             // Simpan template mesh/material pohon SEBELUM pohon ditebang agar Sapling dapat tumbuh kembali menjadi pohon asli!
             PlantedSapling.CacheTemplateFromTree(target);
 
-            PlantedSapling.TreeSpecies species = PlantedSapling.ParseSpecies(target.name);
+            PlantedSapling.TreeSpecies species = PlantedSapling.ParseSpecies(target);
             string saplingId = PlantedSapling.GetSaplingItemId(species);
 
             bool isBamboo = species == PlantedSapling.TreeSpecies.Bamboo;
             bool isGiantJungle = target.name.ToLowerInvariant().Contains("giant");
-            int woodQty    = isBamboo ? Random.Range(4, 8) : (isGiantJungle ? Random.Range(6, 10) : Random.Range(3, 6));
+            bool hasAxe = EldaraMinecraftCatalog.IsAxe(heldId);
+            int axeTier = hasAxe ? EldaraMinecraftCatalog.GetTierRank(heldId) : 0;
+            int axeBonus = (!isBamboo && axeTier >= 5) ? 2 : ((!isBamboo && axeTier >= 3) ? 1 : 0);
+            int woodQty    = (isBamboo ? Random.Range(4, 8) : (isGiantJungle ? Random.Range(6, 10) : Random.Range(3, 6))) + axeBonus;
             int saplingQty = isBamboo ? 0 : (Random.value < 0.25f ? 2 : 1);
 
             // Khusus pohon Oak: peluang kecil (~10%) menjatuhkan 1 Apel Segar — tidak terlalu sering seperti Minecraft!
@@ -631,8 +685,11 @@ public class HarvestableWorldSystem : MonoBehaviour
             // Pohon Kurma Gurun menjatuhkan Buah Kurma (2-5 buah) + Sapling Kurma!
             int dateQty = species == PlantedSapling.TreeSpecies.DatePalm ? Random.Range(2, 6) : 0;
 
-            if (EldaraMinecraftCatalog.IsAxe(heldId) && Inventory.Instance != null)
-                Inventory.Instance.DamageDurability(heldId, 0.015f);
+            if (hasAxe && Inventory.Instance != null)
+            {
+                float wear = axeTier >= 6 ? 0.008f : (axeTier >= 4 ? 0.011f : 0.015f);
+                Inventory.Instance.DamageDurability(heldId, wear);
+            }
 
             if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(isBamboo ? 0.25f : 0.55f);
 
@@ -647,21 +704,78 @@ public class HarvestableWorldSystem : MonoBehaviour
         else if (kind == HarvestKind.Rock)
         {
             bool hasPick = EldaraMinecraftCatalog.IsPickaxe(heldId);
-            int pickTier = EldaraMinecraftCatalog.GetTierRank(heldId);
-            bool crystalPick = pickTier >= 6;
+            int pickTier = hasPick ? EldaraMinecraftCatalog.GetTierRank(heldId) : 0;
+            bool crystalOrTopPick = pickTier >= 6;
             var caveOrePickup = target.GetComponentInParent<ResourcePickup>();
 
-            int stoneQty = hasPick ? Random.Range(3, 5) : Random.Range(2, 4);
-            int addedStone = caveOrePickup != null ? Mathf.Max(1, stoneQty - 1) : stoneQty;
-            int copperQty = hasPick && Random.value < (crystalPick ? 0.65f : 0.45f) ? Random.Range(1, 3) : 0;
-            int ironQty   = hasPick && Random.value < (crystalPick ? 0.75f : 0.55f) ? Random.Range(1, 3) : 0;
-            int goldQty   = hasPick && pickTier >= 3 && Random.value < (crystalPick ? 0.30f : 0.18f) ? 1 : 0;
+            // Jalur menambang ala Minecraft (+ sentuhan Tembaga & Kristal Eldara):
+            // - Tangan kosong (tanpa Beliung) tidak menghasilkan batu/bijih kecuali di Mode Kreatif!
+            if (!hasPick && !EldaraWorldStore.IsCreativeMode)
+            {
+                if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.45f);
+                EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.RockBreak, 0.65f);
+                EldaraGameplayFx.SpawnBurst(hitPt,
+                    new Color(0.58f, 0.60f, 0.66f), new Color(0.32f, 0.34f, 0.40f), 14, 3.0f, 0.09f, 1.2f);
+                InventoryUI.ShowToast("<color=#FFB85C>Butuh Beliung Kayu!</color> Memecah batu dengan tangan kosong tidak menghasilkan batu atau bijih.");
+                StartCoroutine(HideAndRegrowPropRoutine(target, regrowDelay: 120f));
+                return;
+            }
+
+            int effectiveTier = EldaraWorldStore.IsCreativeMode ? Mathf.Max(pickTier, 6) : pickTier;
+            string rockName = target.name.ToLowerInvariant();
+            bool isDesertCopperVein = rockName.Contains("_copperore");
+            bool isDesertIronVein   = rockName.Contains("_ironore");
+            bool isCoalVein         = rockName.Contains("_coalore");
+            bool isGoldVein         = rockName.Contains("_goldore");
+            bool isEmeraldVein      = rockName.Contains("_emeraldore");
+            bool isDiamondVein      = rockName.Contains("_diamondore");
+            bool isLapisVein        = rockName.Contains("_lapisore");
+            bool isDesertStone      = rockName.Contains("_stone_boulder");
+
+            bool isDedicatedOreVein = isDesertCopperVein || isDesertIronVein || isCoalVein || isGoldVein || isEmeraldVein || isDiamondVein || isLapisVein;
+            int addedStone = (caveOrePickup != null || isDedicatedOreVein) ? Random.Range(1, 3) : Random.Range(3, 5);
+
+            // Tier 1 (Kayu): Batu + Batu Bara (dijamin melimpah pada Urat Batu Bara di Plains!)
+            int coalQty    = isCoalVein
+                ? Random.Range(3, 6)
+                : (!isDedicatedOreVein && Random.value < (effectiveTier >= 2 ? 0.58f : 0.48f) ? Random.Range(1, 3) : 0);
+            // Tier 2 (Batu): + Bijih Tembaga, Bijih Besi, & Lapis Lazuli
+            int copperQty  = isDesertCopperVein
+                ? (effectiveTier >= 2 ? Random.Range(2, 5) : 0)
+                : (effectiveTier >= 2 && !isDedicatedOreVein && Random.value < (effectiveTier >= 3 ? 0.62f : 0.44f) ? Random.Range(1, 3) : 0);
+            int ironQty    = isDesertIronVein
+                ? (effectiveTier >= 2 ? Random.Range(2, 5) : 0)
+                : (effectiveTier >= 2 && !isDedicatedOreVein && Random.value < (effectiveTier >= 3 ? 0.62f : 0.42f) ? Random.Range(1, 3) : 0);
+            int lapisQty   = isLapisVein
+                ? (effectiveTier >= 2 ? Random.Range(3, 7) : 0)
+                : 0;
+            // Tier 3 (Tembaga Eldara / Besi): + Bijih Emas & Zamrud
+            int goldQty    = isGoldVein
+                ? (effectiveTier >= 3 ? Random.Range(2, 5) : 0)
+                : (effectiveTier >= 3 && !isDedicatedOreVein && Random.value < (effectiveTier >= 4 ? 0.34f : 0.20f) ? Random.Range(1, 2) : 0);
+            int emeraldQty = isEmeraldVein
+                ? (effectiveTier >= 3 ? Random.Range(1, 4) : 0)
+                : 0;
+            // Tier 4+ (Besi / Emas / Berlian / Kristal / Netherite): + Berlian & Kristal Eldara
+            int diamondQty = isDiamondVein
+                ? (effectiveTier >= 4 ? Random.Range(1, 3) : 0)
+                : (effectiveTier >= 4 && !isDedicatedOreVein && Random.value < (crystalOrTopPick ? 0.24f : 0.12f) ? 1 : 0);
+            int crystalQty = effectiveTier >= 4 && !isDedicatedOreVein && Random.value < (crystalOrTopPick ? 0.30f : 0.14f) ? 1 : 0;
+
+            if ((isDesertCopperVein || isDesertIronVein || isLapisVein) && effectiveTier < 2)
+                InventoryUI.ShowToast("<color=#FFB85C>Butuh Beliung Batu!</color> Upgrade ke Beliung Batu agar bisa menambang Tembaga, Besi, & Lapis Lazuli.");
+            else if ((isGoldVein || isEmeraldVein) && effectiveTier < 3)
+                InventoryUI.ShowToast("<color=#52F29A>Butuh Beliung Tembaga / Besi!</color> Upgrade beliung agar bisa menambang Emas & Zamrud.");
+            else if (isDiamondVein && effectiveTier < 4)
+                InventoryUI.ShowToast("<color=#64E8FF>Butuh Beliung Besi ke atas!</color> Upgrade beliung agar bisa menambang Bijih Berlian.");
+
+            float regrowTime = isDiamondVein ? 170f : (isEmeraldVein ? 150f : (isGoldVein ? 140f : (isLapisVein ? 125f : (isDesertCopperVein ? 110f : (isDesertIronVein ? 120f : (isCoalVein ? 90f : (isDesertStone ? 95f : 180f)))))));
 
             if (Inventory.Instance != null)
             {
                 if (caveOrePickup != null && !string.IsNullOrEmpty(caveOrePickup.itemId))
                 {
-                    int veinQty = caveOrePickup.amount + (hasPick ? 1 : 0) + (crystalPick ? 1 : 0);
+                    int veinQty = caveOrePickup.amount + (hasPick ? 1 : 0) + (crystalOrTopPick ? 1 : 0);
                     Inventory.Instance.Add(caveOrePickup.itemId, veinQty);
                     Inventory.Instance.Add("stone", addedStone);
                     if (QuestManager.Instance != null)
@@ -670,24 +784,51 @@ public class HarvestableWorldSystem : MonoBehaviour
                 else
                 {
                     Inventory.Instance.Add("stone", addedStone);
-                    if (copperQty > 0) Inventory.Instance.Add("copper_ore", copperQty);
-                    if (ironQty > 0)   Inventory.Instance.Add("iron_ore", ironQty);
-                    if (goldQty > 0)   Inventory.Instance.Add("gold_ore", goldQty);
+                    if (coalQty > 0)    Inventory.Instance.Add("coal", coalQty);
+                    if (copperQty > 0)  Inventory.Instance.Add("copper_ore", copperQty);
+                    if (ironQty > 0)    Inventory.Instance.Add("iron_ore", ironQty);
+                    if (lapisQty > 0)   Inventory.Instance.Add("lapis_lazuli", lapisQty);
+                    if (goldQty > 0)    Inventory.Instance.Add("gold_ore", goldQty);
+                    if (emeraldQty > 0) Inventory.Instance.Add("emerald", emeraldQty);
+                    if (diamondQty > 0) Inventory.Instance.Add("diamond", diamondQty);
+                    if (crystalQty > 0) Inventory.Instance.Add("crystal_ore", crystalQty);
                 }
-                if (hasPick) Inventory.Instance.DamageDurability(heldId, crystalPick ? 0.010f : 0.016f);
+                if (hasPick)
+                {
+                    float wear = crystalOrTopPick ? 0.008f : (effectiveTier >= 4 ? 0.012f : 0.016f);
+                    Inventory.Instance.DamageDurability(heldId, wear);
+                }
             }
             if (QuestManager.Instance != null)
             {
                 QuestManager.Instance.Report(QuestObjective.Type.Collect, "stone", addedStone);
                 if (caveOrePickup == null && ironQty > 0) QuestManager.Instance.Report(QuestObjective.Type.Collect, "iron_ore", ironQty);
             }
-            if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.60f);
+            if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.55f);
 
             EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.RockBreak, 0.76f);
             EldaraGameplayFx.SpawnBurst(hitPt,
                 new Color(0.58f, 0.60f, 0.66f), new Color(0.32f, 0.34f, 0.40f), 22, 4.2f, 0.11f, 1.5f);
 
-            StartCoroutine(HideAndRegrowPropRoutine(target, regrowDelay: 180f));
+            StartCoroutine(HideAndRegrowPropRoutine(target, regrowDelay: regrowTime));
+        }
+        else if (kind == HarvestKind.Sand)
+        {
+            bool hasShovel = EldaraMinecraftCatalog.IsShovel(heldId);
+            int sandQty = hasShovel ? Random.Range(3, 6) : Random.Range(2, 4);
+
+            if (Inventory.Instance != null)
+            {
+                Inventory.Instance.Add("sand", sandQty);
+                if (hasShovel) Inventory.Instance.DamageDurability(heldId, 0.010f);
+            }
+            if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.25f);
+
+            EldaraGameplayFx.PlaySfx(EldaraGameplayFx.SfxType.SoilTill, 0.72f);
+            EldaraGameplayFx.SpawnBurst(hitPt,
+                new Color(0.95f, 0.84f, 0.54f), new Color(0.76f, 0.64f, 0.36f), 20, 3.2f, 0.09f, 1.1f);
+
+            StartCoroutine(HideAndRegrowPropRoutine(target, regrowDelay: 75f));
         }
         else if (kind == HarvestKind.Bush)
         {

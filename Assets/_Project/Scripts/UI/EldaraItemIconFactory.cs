@@ -918,6 +918,11 @@ public static class EldaraItemIconFactory
             case "sapling_birch":    DrawSapling(buf, size, 2); break;
             case "sapling_autumn":   DrawSapling(buf, size, 3); break;
             case "sapling_jungle":    DrawSapling(buf, size, 4); break;
+            case "sapling_sakura":    DrawSapling(buf, size, 5); break;
+            case "sapling_pale_oak":  DrawSapling(buf, size, 6); break;
+            case "sapling_swamp":     DrawSapling(buf, size, 7); break;
+            case "sapling_goblin":    DrawSapling(buf, size, 8); break;
+            case "sapling_palm":      DrawTropicalPalmSapling(buf, size); break;
             case "sapling_date_palm": DrawDatePalmSapling(buf, size); break;
             case "date_fruit":        DrawDateFruit(buf, size); break;
             case "cocoa_beans":       DrawCocoaBeans(buf, size); break;
@@ -943,6 +948,7 @@ public static class EldaraItemIconFactory
             case "paper":            DrawPaper(buf, size); break;
             case "book":             DrawBook(buf, size); break;
             case "stone":            DrawStoneCluster(buf, size, false); break;
+            case "sand":             DrawCubeBlock(buf, size, new Color(0.96f, 0.86f, 0.58f), new Color(0.76f, 0.64f, 0.36f), false); break;
             case "iron_ore":         DrawStoneCluster(buf, size, true); break;
             case "copper_ore":       DrawStoneCluster(buf, size, true, new Color(0.96f, 0.54f, 0.24f), new Color(0.22f, 0.68f, 0.54f)); break;
             case "coal":             DrawStoneCluster(buf, size, true, new Color(0.26f, 0.27f, 0.30f), new Color(0.08f, 0.08f, 0.10f)); break;
@@ -950,6 +956,9 @@ public static class EldaraItemIconFactory
             case "gold_ore":         DrawStoneCluster(buf, size, true, new Color(1.00f, 0.86f, 0.28f), new Color(0.68f, 0.48f, 0.08f)); break;
             case "diamond":          DrawCrystalShard(buf, size, new Color(0.30f, 0.92f, 1.00f)); break;
             case "emerald":          DrawCrystalShard(buf, size, new Color(0.22f, 0.90f, 0.44f)); break;
+            case "lapis_lazuli":     DrawCrystalShard(buf, size, new Color(0.18f, 0.42f, 0.96f)); break;
+            case "cobweb":           DrawDustPile(buf, size, new Color(0.95f, 0.96f, 0.98f), new Color(0.68f, 0.72f, 0.78f)); break;
+            case "spider_eye":       DrawOrb(buf, size, new Color(0.92f, 0.16f, 0.24f), new Color(0.42f, 0.04f, 0.12f)); break;
             case "quartz_crystal":   DrawCrystalShard(buf, size, new Color(0.96f, 0.94f, 0.90f)); break;
             case "breeze_rod":       DrawRod(buf, size, new Color(0.72f, 0.90f, 1.00f), new Color(0.32f, 0.54f, 0.84f)); break;
             case "wind_charge":      DrawOrb(buf, size, new Color(0.84f, 0.95f, 1.00f), new Color(0.40f, 0.64f, 0.88f)); break;
@@ -972,6 +981,15 @@ public static class EldaraItemIconFactory
             case "milk_bucket":      DrawMilkBucket(buf, size); break;
             case "goblin_tooth":     DrawGoblinTooth(buf, size); break;
             case "relic_shard":      DrawCrystalShard(buf, size, new Color(0.82f, 0.36f, 0.98f)); break;
+            case "relic_desert":     DrawCrystalShard(buf, size, new Color(1.00f, 0.78f, 0.14f)); break;
+            case "relic_swamp":      DrawCrystalShard(buf, size, new Color(0.18f, 0.94f, 0.76f)); break;
+            case "relic_goblin":     DrawCrystalShard(buf, size, new Color(0.94f, 0.22f, 0.86f)); break;
+            case "relic_jungle":     DrawCrystalShard(buf, size, new Color(0.28f, 0.96f, 0.42f)); break;
+            case "relic_sakura":     DrawCrystalShard(buf, size, new Color(1.00f, 0.54f, 0.80f)); break;
+            case "relic_ocean":      DrawCrystalShard(buf, size, new Color(0.18f, 0.90f, 1.00f)); break;
+            case "relic_pale":       DrawCrystalShard(buf, size, new Color(1.00f, 0.54f, 0.14f)); break;
+            case "relic_eldara_grand": DrawCrystalShard(buf, size, new Color(1.00f, 0.88f, 0.26f)); break;
+            case "turtle_scute":     DrawCrystalShard(buf, size, new Color(0.26f, 0.76f, 0.42f)); break;
             case "crystal":
             case "crystal_ore":      DrawCrystalShard(buf, size, new Color(0.70f, 0.36f, 0.96f)); break;
             case "raw_beef":         DrawMeatCut(buf, size, new Color(0.86f, 0.22f, 0.22f), new Color(0.56f, 0.10f, 0.12f), new Color(0.98f, 0.86f, 0.82f)); break;
@@ -1379,16 +1397,36 @@ public static class EldaraItemIconFactory
 
     private static void DrawSapling(Color[] buf, int s, int species)
     {
-        // species: 0=Oak, 1=Pine, 2=Birch, 3=AutumnOak, 4=Jungle
-        Color soilLight = new Color(0.48f, 0.32f, 0.18f);
-        Color soilDark  = new Color(0.24f, 0.15f, 0.08f);
+        // species: 0=Oak, 1=Pine, 2=Birch, 3=AutumnOak, 4=Jungle, 5=Sakura, 6=PaleOak, 7=Swamp, 8=Goblin
+        Color soilLight = species == 6 ? new Color(0.54f, 0.56f, 0.54f)
+                        : species == 7 ? new Color(0.32f, 0.34f, 0.20f)
+                        : species == 8 ? new Color(0.30f, 0.22f, 0.36f)
+                        : new Color(0.48f, 0.32f, 0.18f);
+        Color soilDark  = species == 6 ? new Color(0.28f, 0.30f, 0.30f)
+                        : species == 7 ? new Color(0.14f, 0.17f, 0.10f)
+                        : species == 8 ? new Color(0.14f, 0.09f, 0.18f)
+                        : new Color(0.24f, 0.15f, 0.08f);
 
-        Color barkLight = species == 2 ? new Color(0.92f, 0.91f, 0.88f)
-                        : species == 4 ? new Color(0.42f, 0.30f, 0.18f)
-                        : new Color(0.60f, 0.38f, 0.20f);
-        Color barkDark  = species == 2 ? new Color(0.48f, 0.48f, 0.50f)
-                        : species == 4 ? new Color(0.20f, 0.14f, 0.08f)
-                        : new Color(0.30f, 0.17f, 0.08f);
+        Color barkLight = species switch
+        {
+            2 => new Color(0.92f, 0.91f, 0.88f),
+            4 => new Color(0.42f, 0.30f, 0.18f),
+            5 => new Color(0.36f, 0.20f, 0.19f),
+            6 => new Color(0.72f, 0.72f, 0.70f),
+            7 => new Color(0.36f, 0.32f, 0.22f),
+            8 => new Color(0.32f, 0.22f, 0.38f),
+            _ => new Color(0.60f, 0.38f, 0.20f)
+        };
+        Color barkDark  = species switch
+        {
+            2 => new Color(0.48f, 0.48f, 0.50f),
+            4 => new Color(0.20f, 0.14f, 0.08f),
+            5 => new Color(0.16f, 0.08f, 0.08f),
+            6 => new Color(0.36f, 0.37f, 0.36f),
+            7 => new Color(0.16f, 0.14f, 0.09f),
+            8 => new Color(0.13f, 0.08f, 0.17f),
+            _ => new Color(0.30f, 0.17f, 0.08f)
+        };
 
         Color leafHi = species switch
         {
@@ -1396,6 +1434,10 @@ public static class EldaraItemIconFactory
             2 => new Color(0.58f, 0.92f, 0.38f),
             3 => new Color(1.00f, 0.70f, 0.22f),
             4 => new Color(0.24f, 0.82f, 0.28f),
+            5 => new Color(1.00f, 0.78f, 0.89f),
+            6 => new Color(0.84f, 0.87f, 0.84f),
+            7 => new Color(0.42f, 0.60f, 0.24f),
+            8 => new Color(0.58f, 0.34f, 0.82f),
             _ => new Color(0.42f, 0.88f, 0.32f)
         };
         Color leafLo = species switch
@@ -1404,6 +1446,10 @@ public static class EldaraItemIconFactory
             2 => new Color(0.20f, 0.54f, 0.16f),
             3 => new Color(0.62f, 0.24f, 0.06f),
             4 => new Color(0.06f, 0.40f, 0.11f),
+            5 => new Color(0.82f, 0.36f, 0.58f),
+            6 => new Color(0.46f, 0.50f, 0.48f),
+            7 => new Color(0.15f, 0.28f, 0.10f),
+            8 => new Color(0.20f, 0.09f, 0.34f),
             _ => new Color(0.14f, 0.46f, 0.14f)
         };
 
@@ -1431,6 +1477,34 @@ public static class EldaraItemIconFactory
             PaintShadedEllipse(buf, s, new Vector2( 0.26f, 0.22f), new Vector2(0.30f, 0.20f), -0.15f, leafHi, leafLo);
             PaintShadedEllipse(buf, s, new Vector2( 0.00f, 0.38f), new Vector2(0.40f, 0.24f),  0.00f, leafHi * 1.06f, leafLo);
         }
+        else if (species == 5)
+        {
+            // Sakura: tajuk kelopak bunga merah muda mekar + kelopak berguguran
+            PaintRadialGlow(buf, s, new Vector2(0f, 0.24f), 0.62f, new Color(1f, 0.62f, 0.80f, 0.22f));
+            PaintShadedCircle(buf, s, new Vector2(-0.28f, 0.20f), 0.24f, leafHi, leafLo);
+            PaintShadedCircle(buf, s, new Vector2( 0.28f, 0.14f), 0.22f, leafHi, leafLo);
+            PaintShadedCircle(buf, s, new Vector2( 0.00f, 0.38f), 0.30f, new Color(1f, 0.88f, 0.94f), leafLo);
+            PaintShadedCircle(buf, s, new Vector2(-0.36f, -0.22f), 0.055f, new Color(1f, 0.82f, 0.92f), leafLo);
+            PaintShadedCircle(buf, s, new Vector2( 0.38f, -0.14f), 0.050f, new Color(1f, 0.82f, 0.92f), leafLo);
+        }
+        else if (species == 6 || species == 7)
+        {
+            // Pale Oak & Swamp Willow: tajuk melebar + sulur lumut / sulur rawa menggantung
+            PaintShadedEllipse(buf, s, new Vector2(-0.24f, 0.22f), new Vector2(0.28f, 0.20f),  0.10f, leafHi, leafLo);
+            PaintShadedEllipse(buf, s, new Vector2( 0.26f, 0.20f), new Vector2(0.28f, 0.20f), -0.10f, leafHi, leafLo);
+            PaintShadedEllipse(buf, s, new Vector2( 0.00f, 0.38f), new Vector2(0.38f, 0.24f),  0.00f, leafHi * 1.04f, leafLo);
+            PaintShadedCapsule(buf, s, new Vector2(-0.32f, 0.14f), new Vector2(-0.34f, -0.24f), 0.045f, leafHi, leafLo);
+            PaintShadedCapsule(buf, s, new Vector2( 0.32f, 0.12f), new Vector2( 0.35f, -0.22f), 0.042f, leafHi, leafLo);
+            PaintShadedCapsule(buf, s, new Vector2( 0.12f, 0.10f), new Vector2( 0.14f, -0.16f), 0.036f, leafHi, leafLo);
+        }
+        else if (species == 8)
+        {
+            // Goblin Cursed Tree: tajuk ungu gelap + pendaran spora hijau-zamrud beracun
+            PaintRadialGlow(buf, s, new Vector2(0f, 0.26f), 0.65f, new Color(0.28f, 0.92f, 0.48f, 0.22f));
+            PaintShadedCircle(buf, s, new Vector2(-0.26f, 0.18f), 0.24f, leafHi, leafLo);
+            PaintShadedCircle(buf, s, new Vector2( 0.26f, 0.16f), 0.22f, leafHi, leafLo);
+            PaintShadedCircle(buf, s, new Vector2( 0.00f, 0.38f), 0.28f, new Color(0.32f, 0.90f, 0.50f), new Color(0.18f, 0.10f, 0.32f));
+        }
         else
         {
             // Oak / Birch / Autumn: 4 gumpalan daun rimbun + tunas pucuk bercahaya
@@ -1440,6 +1514,31 @@ public static class EldaraItemIconFactory
             PaintShadedEllipse(buf, s, new Vector2(-0.18f, 0.48f), new Vector2(0.14f, 0.08f), -0.4f,
                 Color.Lerp(leafHi, Color.white, 0.38f), leafHi);
         }
+    }
+
+    private static void DrawTropicalPalmSapling(Color[] buf, int s)
+    {
+        Color stemHi = new Color(0.62f, 0.44f, 0.24f);
+        Color stemLo = new Color(0.32f, 0.20f, 0.10f);
+        Color frondHi = new Color(0.34f, 0.86f, 0.32f);
+        Color frondLo = new Color(0.10f, 0.48f, 0.16f);
+        Color cocoHi = new Color(0.54f, 0.34f, 0.16f);
+        Color cocoLo = new Color(0.24f, 0.14f, 0.06f);
+
+        // Gundukan pasir pantai + batang kelapa melengkung
+        PaintShadedEllipse(buf, s, new Vector2(0f, -0.62f), new Vector2(0.44f, 0.14f), 0f, new Color(0.86f, 0.78f, 0.54f), new Color(0.56f, 0.48f, 0.28f));
+        PaintCurvedArc(buf, s, new Vector2(-0.04f, -0.58f), new Vector2(-0.10f, -0.14f), new Vector2(0.04f, 0.20f), 0.082f, stemHi, stemLo);
+
+        // 5 pelepah daun kelapa melengkung lebar
+        PaintShadedEllipse(buf, s, new Vector2(-0.34f,  0.26f), new Vector2(0.38f, 0.11f),  0.46f, frondHi, frondLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.36f,  0.28f), new Vector2(0.38f, 0.11f), -0.42f, frondHi, frondLo);
+        PaintShadedEllipse(buf, s, new Vector2(-0.20f,  0.50f), new Vector2(0.32f, 0.10f),  0.90f, frondHi, frondLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.24f,  0.52f), new Vector2(0.32f, 0.10f), -0.86f, frondHi, frondLo);
+        PaintShadedEllipse(buf, s, new Vector2( 0.03f,  0.56f), new Vector2(0.12f, 0.28f),  0.04f, frondHi, frondLo);
+
+        // 2 buah kelapa mungil di pangkal pelepah
+        PaintShadedCircle(buf, s, new Vector2(-0.07f, 0.10f), 0.095f, cocoHi, cocoLo);
+        PaintShadedCircle(buf, s, new Vector2( 0.10f, 0.12f), 0.090f, cocoHi, cocoLo);
     }
 
     private static void DrawCocoaBeans(Color[] buf, int s)

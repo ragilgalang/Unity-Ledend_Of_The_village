@@ -173,6 +173,16 @@ public class FarmPlot : Interactable
             }
         }
 
+        // Hujan otomatis menyiram & melembapkan lahan kebun (kecuali di bioma Desert)
+        if (!IsWatered && WeatherSystem.Instance != null &&
+            (WeatherSystem.Instance.Current == WeatherSystem.WeatherType.Rain ||
+             WeatherSystem.Instance.Current == WeatherSystem.WeatherType.Storm) &&
+            WeatherSystem.Instance.Intensity > 0.25f &&
+            Eldara.SmoothMinecraftWorldGenerator.ClassifyBiome(transform.position.x, transform.position.z) != Eldara.SmoothMinecraftWorldGenerator.BiomeKind.Desert)
+        {
+            SetWatered(true, withFx: false);
+        }
+
         // Goyang lembut mengikuti angin (menghormati pengaturan Shader & Gerak Alam!)
         if (NatureShaderSettings.IsMotionEnabled && cropRoot != null && cropRoot.gameObject.activeSelf)
         {
@@ -190,19 +200,15 @@ public class FarmPlot : Interactable
 
     public void CheckNearbyWater()
     {
-        // Otomatis subur/lembap jika dibangun di dekat air, danau, sungai, atau sumur (<= 7.5m)
-        if (transform.position.y <= 0.35f)
+        // Otomatis subur/lembap jika dibangun di dekat air, danau, oasis, sungai, atau sumur (<= 8.0m)
+        var cols = Physics.OverlapSphere(transform.position, 8.0f, ~0, QueryTriggerInteraction.Collide);
+        for (int i = 0; i < cols.Length; i++)
         {
-            // Cek collider air atau objek bernama Water / Lake / River / Well
-            var cols = Physics.OverlapSphere(transform.position, 7.5f, ~0, QueryTriggerInteraction.Collide);
-            for (int i = 0; i < cols.Length; i++)
+            string n = cols[i].name.ToLowerInvariant();
+            if (n.Contains("water") || n.Contains("lake") || n.Contains("oasis") || n.Contains("river") || n.Contains("well") || n.Contains("sumur") || cols[i].gameObject.layer == 4)
             {
-                string n = cols[i].name.ToLowerInvariant();
-                if (n.Contains("water") || n.Contains("lake") || n.Contains("river") || n.Contains("well") || n.Contains("sumur") || cols[i].gameObject.layer == 4)
-                {
-                    SetWatered(true, withFx: false);
-                    return;
-                }
+                SetWatered(true, withFx: false);
+                return;
             }
         }
     }
@@ -268,8 +274,13 @@ public class FarmPlot : Interactable
             return false;
         }
 
-        int wheatQty = Random.Range(2, 5);
+        string heldId = HotbarHUD.Instance != null ? HotbarHUD.Instance.SelectedItemId : null;
+        int hoeTier = EldaraMinecraftCatalog.IsHoe(heldId) ? EldaraMinecraftCatalog.GetTierRank(heldId) : 0;
+        int hoeBonus = hoeTier >= 3 ? 1 : 0;
+
+        int wheatQty = Random.Range(2, 5) + hoeBonus;
         int seedQty  = Random.Range(1, 4);
+        HotbarHUD.AddExperience(5f);
 
         HasCrop = false;
         GrowthStage = 0;

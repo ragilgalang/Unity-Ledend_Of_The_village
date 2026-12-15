@@ -67,6 +67,15 @@ public class NpcMover : MonoBehaviour
     private Vector3 staffBaseLocalPos;
     private bool hasStaffBasePos = false;
 
+    // ── Logika Masuk Rumah Saat Malam (Night Shelter AI) ──
+    private enum ShelterState { DayPatrol, GoingToPorch, EnteringHouse, SleepingInside, ExitingHouse }
+    private ShelterState shelterState = ShelterState.DayPatrol;
+    private VillageHouseHome assignedHome;
+    private int homeSlotIndex = 0;
+    private int avoidSideSign = 1;
+    private float nightCheckTimer = 0f;
+    private static readonly RaycastHit[] npcHits = new RaycastHit[12];
+
     void Start()
     {
         var playerObj = GameObject.FindWithTag("Player");
@@ -144,6 +153,10 @@ public class NpcMover : MonoBehaviour
         isMovingThisFrame = false;
         CheckPlayerProximity();
 
+        // ── 1. LOGIKA MASUK RUMAH SAAT MALAM & KELUAR SAAT PAGI ──
+        if (UpdateNightShelterRoutine())
+            return;
+
         if (isPlayerNear && pauseWhenPlayerNear)
         {
             FacePlayer();
@@ -193,14 +206,169 @@ public class NpcMover : MonoBehaviour
         Quaternion targetRot = Quaternion.LookRotation(moveDir);
         transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, turnSpeed * Time.deltaTime);
 
-        // Langkah maju
-        transform.position += moveDir * (moveSpeed * Time.deltaTime);
+        // Langkah maju dengan penghindaran rintangan halus agar warga tidak menabrak tembok rumah/tiang
+        Vector3 safeDir = ComputeObstacleAvoidDir(moveDir, moveSpeed * Time.deltaTime);
+        transform.position += safeDir * (moveSpeed * Time.deltaTime);
 
         ClampToGround();
         isMovingThisFrame = true;
 
         if (!useHumanoidRig) AnimateWalk();
         else UpdateHumanoidCycles(true);
+    }
+
+    private bool UpdateNightShelterRoutine()
+    {
+        bool isNight = DayNightCycle.Instance != null &&
+                       (DayNightCycle.Instance.Hour >= 18.0f || DayNightCycle.Instance.Hour < 5.75f);
+
+        if (isNight)
+        {
+            if (assignedHome == null && Time.time >= nightCheckTimer)
+            {
+                nightCheckTimer = Time.time + 1.5f;
+                assignedHome = VillageHouseHome.ClaimNearestHome(this, out homeSlotIndex);
+                if (assignedHome != null && shelterState == ShelterState.DayPatrol)
+                    shelterState = ShelterState.GoingToPorch;
+            }
+            if (assignedHome != null && shelterState == ShelterState.DayPatrol)
+                shelterState = ShelterState.GoingToPorch;
+        }
+        else
+        {
+            if (shelterState == ShelterState.SleepingInside || shelterState == ShelterState.EnteringHouse)
+                shelterState = ShelterState.ExitingHouse;
+            else if (shelterState == ShelterState.GoingToPorch)
+                shelterState = ShelterState.DayPatrol;
+        }
+
+        if (shelterState == ShelterState.DayPatrol || assignedHome == null)
+            return false;
+
+        float dt = Time.deltaTime;
+        float briskSpeed = moveSpeed * 1.45f;
+
+        if (shelterState == ShelterState.GoingToPorch)
+        {
+            Vector3 target = assignedHome.PorchEntryPos;
+            Vector3 toTarget = target - transform.position;
+            toTarget.y = 0f;
+            if (toTarget.magnitude <= 0.85f)
+            {
+                shelterState = ShelterState.EnteringHouse;
+                return true;
+            }
+
+            Vector3 dir = ComputeObstacleAvoidDir(toTarget.normalized, briskSpeed * dt);
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), turnSpeed * dt);
+            transform.position += dir * (briskSpeed * dt);
+            ClampToGround();
+            isMovingThisFrame = true;
+            if (!useHumanoidRig) AnimateWalk(); else UpdateHumanoidCycles(true);
+            return true;
+        }
+
+        if (shelterState == ShelterState.EnteringHouse)
+        {
+            Vector3 restPos = assignedHome.GetInteriorRestPos(homeSlotIndex);
+            Vector3 toRest = restPos - transform.position;
+            toRest.y = 0f;
+            if (toRest.magnitude <= 0.45f)
+            {
+                Vector3 p = transform.position;
+                p.y = assignedHome.FloorY;
+                transform.position = p;
+                shelterState = ShelterState.SleepingInside;
+                if (!useHumanoidRig) AnimateIdle(false); else UpdateHumanoidCycles(false);
+                return true;
+            }
+
+            Vector3 dir = toRest.normalized;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), turnSpeed * dt);
+            Vector3 next = transform.position + dir * (briskSpeed * dt);
+            next.y = Mathf.Lerp(next.y, assignedHome.FloorY, Mathf.Clamp01(dt * 8f));
+            transform.position = next;
+            isMovingThisFrame = true;
+            if (!useHumanoidRig) AnimateWalk(); else UpdateHumanoidCycles(true);
+            return true;
+        }
+
+        if (shelterState == ShelterState.SleepingInside)
+        {
+            // Beristirahat tenang di dalam rumah sepanjang malam
+            Vector3 p = transform.position;
+            p.y = Mathf.Lerp(p.y, assignedHome.FloorY, Mathf.Clamp01(dt * 8f));
+            transform.position = p;
+            if (isPlayerNear) FacePlayer();
+            if (!useHumanoidRig) AnimateIdle(isPlayerNear); else UpdateHumanoidCycles(false);
+            return true;
+        }
+
+        if (shelterState == ShelterState.ExitingHouse)
+        {
+            Vector3 porch = assignedHome.PorchEntryPos;
+            Vector3 toPorch = porch - transform.position;
+            toPorch.y = 0f;
+            if (toPorch.magnitude <= 0.75f)
+            {
+                shelterState = ShelterState.DayPatrol;
+                isWaiting = false;
+                return false;
+            }
+
+            Vector3 dir = toPorch.normalized;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), turnSpeed * dt);
+            transform.position += dir * (moveSpeed * 1.15f * dt);
+            ClampToGround();
+            isMovingThisFrame = true;
+            if (!useHumanoidRig) AnimateWalk(); else UpdateHumanoidCycles(true);
+            return true;
+        }
+
+        return false;
+    }
+
+    private Vector3 ComputeObstacleAvoidDir(Vector3 desiredDir, float step)
+    {
+        desiredDir.y = 0f;
+        if (desiredDir.sqrMagnitude < 0.0001f) return transform.forward;
+        desiredDir.Normalize();
+
+        Vector3 origin = transform.position + Vector3.up * 0.9f;
+        if (!IsBlockedAhead(origin, desiredDir, step + 1.15f))
+            return desiredDir;
+
+        float[] angles = { 35f, 65f, 95f, 125f };
+        for (int i = 0; i < angles.Length; i++)
+        {
+            for (int s = 0; s < 2; s++)
+            {
+                int sign = (s == 0) ? avoidSideSign : -avoidSideSign;
+                Vector3 cand = Quaternion.Euler(0f, angles[i] * sign, 0f) * desiredDir;
+                if (!IsBlockedAhead(origin, cand, step + 1.15f))
+                {
+                    avoidSideSign = sign;
+                    return cand.normalized;
+                }
+            }
+        }
+        avoidSideSign = -avoidSideSign;
+        return desiredDir;
+    }
+
+    private bool IsBlockedAhead(Vector3 origin, Vector3 dir, float dist)
+    {
+        int cnt = Physics.SphereCastNonAlloc(origin, 0.34f, dir, npcHits, dist, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < cnt; i++)
+        {
+            var c = npcHits[i].collider;
+            if (c == null || c.transform.root == transform.root) continue;
+            if (c.GetComponentInParent<PlayerController>() != null) continue;
+            if (c.GetComponentInParent<NpcMover>() != null) continue;
+            if (npcHits[i].normal.y >= 0.65f) continue;
+            return true;
+        }
+        return false;
     }
 
     void UpdateHumanoidCycles(bool moving)

@@ -148,25 +148,25 @@ namespace Eldara
 
         public enum BiomeKind
         {
-            Plains,      // Inti Desa Eldara saja
-            PaleGarden,  // Barat Daya & Selatan
-            Desert,      // Timur & Tenggara
-            Ocean,       // Pantai & Laut Barat
-            Jungle,      // Timur Laut
-            CherryGrove, // Utara & Barat Laut
-            GoblinBiome  // Rawa & Benteng Goblin (Selatan Jauh / Barat Daya Jauh)
+            Plains,        // Inti Desa Eldara saja
+            PaleGarden,    // Barat Daya & Selatan
+            Desert,        // Timur & Tenggara
+            Ocean,         // Pantai & Laut Barat
+            Jungle,        // Timur Laut
+            CherryGrove,   // Utara & Barat Laut
+            GoblinBiome    // Rawa & Benteng Goblin (Selatan Jauh / Barat Daya Jauh)
         }
 
         public static string GetBiomeDisplayName(BiomeKind biome) => biome switch
         {
-            BiomeKind.Plains      => "Desa Eldara (Plains)",
-            BiomeKind.PaleGarden  => "Taman Pucat (Pale Garden)",
-            BiomeKind.Desert      => "Gurun Pasir (Desert)",
-            BiomeKind.Ocean       => "Samudra & Pantai Karang (Ocean)",
-            BiomeKind.Jungle      => "Hutan Rimba & Bambu (Jungle)",
-            BiomeKind.CherryGrove => "Hutan Sakura (Cherry Grove)",
-            BiomeKind.GoblinBiome => "Rawa & Benteng Goblin (Goblin Biome)",
-            _                     => "Alam Eldara"
+            BiomeKind.Plains        => "Desa Eldara (Plains)",
+            BiomeKind.PaleGarden    => "Taman Pucat (Pale Garden)",
+            BiomeKind.Desert        => "Gurun Pasir (Desert)",
+            BiomeKind.Ocean         => "Samudra & Pantai Karang (Ocean)",
+            BiomeKind.Jungle        => "Hutan Rimba & Bambu (Jungle)",
+            BiomeKind.CherryGrove   => "Hutan Sakura (Cherry Grove)",
+            BiomeKind.GoblinBiome   => "Rawa & Benteng Goblin (Goblin Biome)",
+            _                       => "Alam Eldara"
         };
 
         public static string GetBiomeDisplayNameAt(float x, float z) => GetBiomeDisplayName(ClassifyBiome(x, z));
@@ -351,7 +351,7 @@ namespace Eldara
             float coastDist     = coastX - x; // < 0 di daratan pantai, 0 di bibir air, > 0 ke arah samudra luas!
             float beachFlatten  = Smooth01((coastDist + 72f) / 88f) * oceanZWin;
             float openSeaMask   = Smooth01((coastDist + 2f) / 42f) * oceanZWin;
-            float deepSeaT      = Smooth01(Mathf.Max(0f, coastDist) / 185f) * oceanZWin;
+            float deepSeaT      = Smooth01(Mathf.Max(0f, coastDist) / 140f) * oceanZWin;
 
             float landH = rollingHills * (1f - 0.40f * desertMask)
                         + northHills
@@ -393,20 +393,44 @@ namespace Eldara
             }
             landH = Mathf.Max(landH, peakContribution + rollingHills * 0.22f);
 
-            // Bingkai pegunungan cakrawala di tepi dunia — 100% DIHAPUS di sisi Samudra Barat agar laut terbuka tak berujung!
+            // Dunia tak terbatas (gaya Minecraft): tidak ada tembok gunung pembatas di tepi ±900m
             float edgeDist = Mathf.Max(Mathf.Abs(x), Mathf.Abs(z));
-            float westOpenHorizon = Smooth01((-x - 420f) / 160f) * oceanZWin;
-            float rimFactor = Smooth01((edgeDist - (WorldHalfSize - 85f)) / 75f) * (1f - westOpenHorizon);
-            landH += rimFactor * (22f + softRidge * 24f);
+            bool isOutsideCore = edgeDist > WorldHalfSize - 24f;
+            float infiniteOuterBlend = Smooth01((edgeDist - (WorldHalfSize - 60f)) / 60f);
 
-            // 6. Pahat Pantai Pasir Landai -> Terumbu Karang Dangkal -> Palung Samudra Dalam (-13.5m)
+            // 6. Pahat Pantai Pasir Landai -> Terumbu Karang Dangkal -> Palung Samudra Dalam (-52.0m)
             float beachBerm   = Mathf.Lerp(2.35f, OceanSeaLevel + 0.12f, Smooth01((coastDist + 56f) / 56f))
                               + (fbm * 0.5f + 0.5f) * 0.70f * (1f - openSeaMask);
-            float seabedRip   = (fbm * 0.95f + (softRidge - 0.5f) * 1.1f) * (0.35f + 0.65f * deepSeaT);
-            float oceanFloorY = Mathf.Lerp(OceanSeaLevel - 0.35f, -13.5f, Mathf.Pow(deepSeaT, 0.78f)) + seabedRip;
-            float coastalTarget = Mathf.Lerp(beachBerm, oceanFloorY, Smooth01((coastDist + 6f) / 22f));
+            float seabedRip   = (fbm * 1.65f + (softRidge - 0.5f) * 2.15f) * (0.35f + 0.85f * deepSeaT);
+            float oceanFloorY = Mathf.Lerp(OceanSeaLevel - 1.15f, -52.0f, Mathf.Pow(deepSeaT, 0.65f)) + seabedRip;
+            float coastalTarget = Mathf.Lerp(beachBerm, oceanFloorY, Smooth01((coastDist + 6f) / 18f));
 
             float rawH = Mathf.Lerp(landH, coastalTarget, beachFlatten);
+
+            // Di luar wilayah inti (±900m), bentuk kontur dunia tak terbatas mengikuti bioma yang berulang
+            if (isOutsideCore)
+            {
+                float infOceanN = Mathf.PerlinNoise(8110f + x * 0.0011f, 1930f + z * 0.0011f);
+                float infTempN  = Mathf.PerlinNoise(4210f + x * 0.00145f, 7620f + z * 0.00145f);
+                float infHills  = (fbm * 0.5f + 0.5f) * 16f + softRidge * 14f;
+                float infH;
+                if (infOceanN < 0.28f)
+                {
+                    float dT = Smooth01((0.28f - infOceanN) / 0.22f);
+                    infH = Mathf.Lerp(OceanSeaLevel + 0.5f, -44.0f, Mathf.Pow(dT, 0.72f)) + fbm * 2.4f;
+                }
+                else if (infTempN > 0.58f)
+                {
+                    // Gurun / Rimba berbukit
+                    infH = 4.5f + infHills * 0.92f;
+                }
+                else
+                {
+                    // Dataran / Sakura / Taman Pucat / Rawa
+                    infH = 3.2f + infHills * 0.78f;
+                }
+                rawH = Mathf.Lerp(rawH, infH, infiniteOuterBlend);
+            }
 
             // Pulau karang tropis kecil di tengah Samudra Barat agar cakrawala laut makin hidup
             if (openSeaMask > 0.25f)
@@ -418,8 +442,8 @@ namespace Eldara
                     if (id < isl.radius * 1.65f)
                     {
                         float it = 1f - Smooth01(id / (isl.radius * 1.65f));
-                        float dome = Mathf.Pow(it, 1.35f) * (isl.peakHeight + 7.5f) + (fbm * 0.6f) * it;
-                        rawH = Mathf.Max(rawH, -7.2f + dome);
+                        float dome = Mathf.Pow(it, 1.35f) * (isl.peakHeight + 16.5f) + (fbm * 0.6f) * it;
+                        rawH = Mathf.Max(rawH, -16.2f + dome);
                     }
                 }
             }
@@ -472,18 +496,35 @@ namespace Eldara
         {
             if (IsInsideFlatVillageCore(x, z)) return BiomeKind.Plains;
 
+            // Di luar wilayah inti ±900m: bioma berulang tak terbatas menggunakan multi-noise ala Minecraft!
+            if (Mathf.Abs(x) > WorldHalfSize || Mathf.Abs(z) > WorldHalfSize)
+            {
+                float infOcean = Mathf.PerlinNoise(8110f + x * 0.0011f, 1930f + z * 0.0011f);
+                if (infOcean < 0.30f) return BiomeKind.Ocean;
+
+                float infTemp  = Mathf.PerlinNoise(4210f + x * 0.00145f, 7620f + z * 0.00145f);
+                float infMoist = Mathf.PerlinNoise(3170f + x * 0.00145f, 5410f + z * 0.00145f);
+
+                if (infTemp > 0.60f && infMoist < 0.44f) return BiomeKind.Desert;
+                if (infTemp > 0.55f && infMoist >= 0.44f) return BiomeKind.Jungle;
+                if (infTemp < 0.43f && infMoist >= 0.40f) return BiomeKind.CherryGrove;
+                if (infTemp < 0.36f && infMoist < 0.40f)  return BiomeKind.PaleGarden;
+                if (infTemp >= 0.36f && infTemp <= 0.44f && infMoist > 0.68f) return BiomeKind.GoblinBiome;
+                return BiomeKind.Plains;
+            }
+
             float warp = (Mathf.PerlinNoise(9100f + x * 0.0045f, 9400f + z * 0.0045f) - 0.5f) * 60f;
             float wx = x + warp;
             float wz = z - warp * 0.7f;
 
-            // Zona 5 Bioma Eksklusif mengelilingi Desa Eldara:
+            // Zona Bioma Eksklusif mengelilingi Desa Eldara:
             // 1. Ocean (Pantai Pasir & Samudra Luas Barat — mengikuti garis pantai organik!)
             float coastX = GetOceanCoastlineX(z);
             if (x < coastX + 46f && GetOceanZWindow(z) > 0.28f)
                 return BiomeKind.Ocean;
 
-            // 2. Jungle (Diperluas: Timur Laut, Utara-Tengah, & Timur Tengah-Selatan!)
-            float jungleWestEdge = Mathf.Lerp(16f, -135f, Smooth01((wz - 95f) / 150f));
+            // 2. Jungle (Timur Laut — digeser ke timur agar Bioma Cherry Grove di Utara & Barat Laut jauh lebih luas!)
+            float jungleWestEdge = Mathf.Lerp(95f, 45f, Smooth01((wz - 95f) / 160f));
             if (wx > jungleWestEdge && wz > -95f)
                 return BiomeKind.Jungle;
 
@@ -499,8 +540,8 @@ namespace Eldara
             if (wz < -78f)
                 return BiomeKind.PaleGarden;
 
-            // 5. Cherry Grove (Utara & Barat Laut)
-            if (wz > 78f || wx < -105f)
+            // 5. Cherry Grove (Utara, Utara-Tengah & Barat Laut — diperluas!)
+            if (wz > 68f || wx < -95f)
                 return BiomeKind.CherryGrove;
 
             return BiomeKind.Plains;
@@ -578,8 +619,8 @@ namespace Eldara
                 Color wetShoreSand = new Color(0.74f, 0.66f, 0.46f);
                 Color reefTurqBed  = new Color(0.28f, 0.58f, 0.56f);
                 float wetT  = Smooth01((OceanSeaLevel + 0.55f - y) / 1.15f);
-                float reefT = Smooth01((OceanSeaLevel - 0.85f - y) / 3.4f);
-                float deepT = Smooth01((OceanSeaLevel - 4.2f - y) / 6.5f);
+                float reefT = Smooth01((OceanSeaLevel - 1.2f - y) / 6.0f);
+                float deepT = Smooth01((OceanSeaLevel - 8.5f - y) / 16.0f);
                 Color sandOrBed = Color.Lerp(dryBeachSand, wetShoreSand, wetT);
                 sandOrBed = Color.Lerp(sandOrBed, reefTurqBed, reefT * 0.65f);
                 sandOrBed = Color.Lerp(sandOrBed, oceanBed, deepT);
@@ -902,6 +943,72 @@ namespace Eldara
             }
 
             return modified;
+        }
+
+        /// <summary>
+        /// Membangun 1 mesh chunk terrain secara dinamis untuk wilayah dunia tak terbatas di luar ±900m.
+        /// </summary>
+        public static Mesh BuildInfiniteChunkMesh(float startX, float startZ, float chunkSpan, int quads, out float minY)
+        {
+            int vertsPerLine = quads + 1;
+            int vertCount = vertsPerLine * vertsPerLine;
+            float step = chunkSpan / quads;
+
+            var verts  = new Vector3[vertCount];
+            var norms  = new Vector3[vertCount];
+            var uvs    = new Vector2[vertCount];
+            var uv2s   = new Vector2[vertCount];
+            var colors = new Color[vertCount];
+            var tris   = new int[quads * quads * 6];
+
+            minY = float.MaxValue;
+            int vi = 0;
+            for (int iz = 0; iz <= quads; iz++)
+            {
+                float wz = startZ + iz * step;
+                for (int ix = 0; ix <= quads; ix++)
+                {
+                    float wx = startX + ix * step;
+                    float wy = SampleHeight(wx, wz);
+                    if (wy < minY) minY = wy;
+
+                    verts[vi]  = new Vector3(wx, wy, wz);
+                    norms[vi]  = SampleNormal(wx, wz);
+                    uvs[vi]    = new Vector2(wx * 0.07f, wz * 0.07f);
+                    colors[vi] = SampleBiomeVertexColor(wx, wz, wy, out float nonGrass, out float matType);
+                    uv2s[vi]   = new Vector2(nonGrass, matType);
+                    vi++;
+                }
+            }
+
+            int ti = 0;
+            for (int iz = 0; iz < quads; iz++)
+            {
+                for (int ix = 0; ix < quads; ix++)
+                {
+                    int i00 = iz * vertsPerLine + ix;
+                    int i10 = i00 + 1;
+                    int i01 = i00 + vertsPerLine;
+                    int i11 = i01 + 1;
+
+                    tris[ti++] = i00; tris[ti++] = i01; tris[ti++] = i11;
+                    tris[ti++] = i00; tris[ti++] = i11; tris[ti++] = i10;
+                }
+            }
+
+            var mesh = new Mesh
+            {
+                name = $"InfiniteChunk_{Mathf.RoundToInt(startX)}_{Mathf.RoundToInt(startZ)}",
+                indexFormat = vertCount > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16
+            };
+            mesh.vertices = verts;
+            mesh.normals  = norms;
+            mesh.uv       = uvs;
+            mesh.uv2      = uv2s;
+            mesh.colors   = colors;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private static Mesh BuildSingleTerrainChunkMesh(int cx, int cz, float startX, float startZ, float step, int quads)
@@ -1473,36 +1580,17 @@ namespace Eldara
 
         public static void RelocateOuterBoundaryWallsToWorldSize()
         {
-            float targetHalf = WorldHalfSize - 10f;
-            const float wallThick = 6f;
-            float wallCenter = targetHalf + wallThick * 0.5f;
-            float wallLen = (targetHalf + wallThick) * 2f;
-
+            // Dunia tak terbatas (tanpa ujung map): nonaktifkan seluruh dinding pembatas luar!
             var colliders = UnityEngine.Object.FindObjectsByType<BoxCollider>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             for (int i = 0; i < colliders.Length; i++)
             {
                 var col = colliders[i];
                 if (col == null) continue;
                 string nm = col.gameObject.name;
-                if (nm == "Barrier_North")
+                if (nm == "Barrier_North" || nm == "Barrier_South" || nm == "Barrier_East" || nm == "Barrier_West")
                 {
-                    col.transform.position = new Vector3(0f, 55f, wallCenter);
-                    col.size = new Vector3(wallLen, 120f, wallThick);
-                }
-                else if (nm == "Barrier_South")
-                {
-                    col.transform.position = new Vector3(0f, 55f, -wallCenter);
-                    col.size = new Vector3(wallLen, 120f, wallThick);
-                }
-                else if (nm == "Barrier_East")
-                {
-                    col.transform.position = new Vector3(wallCenter, 55f, 0f);
-                    col.size = new Vector3(wallThick, 120f, wallLen);
-                }
-                else if (nm == "Barrier_West")
-                {
-                    col.transform.position = new Vector3(-wallCenter, 55f, 0f);
-                    col.size = new Vector3(wallThick, 120f, wallLen);
+                    col.enabled = false;
+                    col.gameObject.SetActive(false);
                 }
             }
         }

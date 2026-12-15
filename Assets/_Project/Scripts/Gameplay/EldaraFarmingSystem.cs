@@ -300,9 +300,11 @@ public class EldaraFarmingSystem : MonoBehaviour
                     float minNormalY = usesSlopeWide ? MaxSaplingSlopeNormalY : MaxHoeSlopeNormalY;
                     bool slopeOk = previewNormal.y >= minNormalY;
                     bool onSandGround = IsSandGround(snapped, groundCol);
+                    bool canGrowOnSand = holdingSapling && (heldId == "sapling_palm" || heldId == "sapling_date_palm");
+                    bool sandBlocks = onSandGround && !canGrowOnSand;
                     float minClearance = holdingSapling ? 2.4f : (holdingMelonSeeds ? 1.55f : 1.12f);
                     bool blocked = !slopeOk
-                        || onSandGround
+                        || sandBlocks
                         || HasPlotNear(snapped, 1.12f)
                         || HasSaplingNear(snapped, minClearance)
                         || HasMelonNear(snapped, holdingMelonSeeds ? 1.55f : 0.95f)
@@ -314,10 +316,10 @@ public class EldaraFarmingSystem : MonoBehaviour
                     {
                         var sapDef = ItemDatabase.Get(heldId);
                         string sapName = sapDef != null ? sapDef.name : "Bibit Pohon";
-                        if (onSandGround)
+                        if (sandBlocks)
                         {
                             CurrentFarmLabel = "Pasir (Tidak Dapat Ditanami)";
-                            CurrentFarmHint  = "Tidak bisa menanam pohon di pasir! Tanam di tanah subur desa atau tepi hijau Oasis.";
+                            CurrentFarmHint  = "Pohon ini butuh tanah subur! (Hanya Bibit Kelapa & Kurma yang bisa ditanam di pasir.)";
                         }
                         else if (!slopeOk)
                         {
@@ -326,7 +328,7 @@ public class EldaraFarmingSystem : MonoBehaviour
                         }
                         else
                         {
-                            CurrentFarmLabel = canTillAtPreview ? "Tanah Subur" : "Area Terlalu Sempit / Terhalang";
+                            CurrentFarmLabel = canTillAtPreview ? (onSandGround ? "Pasir Pantai / Oasis" : "Tanah Subur") : "Area Terlalu Sempit / Terhalang";
                             CurrentFarmHint  = canTillAtPreview ? $"[Klik Kanan] Tanam {sapName}" : "Beri jarak sedikit dari pohon/bangunan lain";
                         }
 
@@ -409,9 +411,11 @@ public class EldaraFarmingSystem : MonoBehaviour
             new Color(0.42f, 0.28f, 0.15f), new Color(0.24f, 0.16f, 0.08f), 16, 2.8f, 0.09f, 1.3f);
 
         string heldHoe = HotbarHUD.Instance != null ? HotbarHUD.Instance.SelectedItemId : null;
-        if (!EldaraMinecraftCatalog.IsHoe(heldHoe)) heldHoe = "hoe_iron";
-        if (Inventory.Instance != null) Inventory.Instance.DamageDurability(heldHoe, 0.012f);
-        if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.35f);
+        if (!EldaraMinecraftCatalog.IsHoe(heldHoe)) heldHoe = "hoe_wood";
+        int hoeTier = EldaraMinecraftCatalog.GetTierRank(heldHoe);
+        float wear = hoeTier >= 6 ? 0.006f : (hoeTier >= 4 ? 0.009f : 0.014f);
+        if (Inventory.Instance != null) Inventory.Instance.DamageDurability(heldHoe, wear);
+        if (PlayerHunger.Instance != null) PlayerHunger.Instance.Consume(0.32f);
     }
 
     private void PerformPlantSapling(string saplingItemId, Vector3 pos, Vector3 normal)

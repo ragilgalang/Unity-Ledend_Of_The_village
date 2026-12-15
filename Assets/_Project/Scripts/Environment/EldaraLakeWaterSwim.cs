@@ -15,9 +15,9 @@ namespace Eldara
     public class EldaraLakeWaterSwim : MonoBehaviour
     {
         public float swimUpSpeed = 5.0f;
-        public float diveSpeed = 4.4f;
+        public float diveSpeed = 4.8f;
         public float sprintSwimVerticalSpeed = 5.8f;
-        public float idleSinkSpeed = 0.65f;
+        public float idleSinkSpeed = 1.95f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void EnsureAttachedToPlayer()
@@ -100,9 +100,8 @@ namespace Eldara
 
             if (!inWater) return;
 
-            // Daya apung alami ala berenang: mengapung lembut di dekat permukaan (dada terendam) kecuali pemain menyelam!
-            float targetSurfaceY = waterY - 0.88f + Mathf.Sin(Time.time * 2.1f) * 0.08f;
-            float vy = Mathf.Clamp((targetSurfaceY - pos.y) * 2.2f, -idleSinkSpeed, 2.4f);
+            // Sama untuk Survival & Creative (saat tidak terbang): begitu tombol Space dilepas di air, pemain langsung tenggelam perlahan ala Minecraft!
+            float vy = -idleSinkSpeed;
 
             bool sprintSwim = playerCtrl != null && playerCtrl.IsSprinting;
             if (sprintSwim && Camera.main != null)
@@ -115,11 +114,12 @@ namespace Eldara
 
             if (EldaraInputBindings.IsPressed(ControlAction.Jump))
             {
-                // Izinkan naik keluar jika sudah di tepi pantai dangkal; di tengah laut tahan mulus di permukaan
-                vy = (pos.y < waterY - 0.56f) ? swimUpSpeed : 1.6f;
+                // Tahan Space untuk berenang naik ke permukaan (atau naik ke darat di tepi pantai)
+                vy = (pos.y < waterY - 0.56f) ? swimUpSpeed : 1.8f;
             }
             else if (EldaraInputBindings.IsPressed(ControlAction.Sneak))
             {
+                // Tahan Ctrl/Sneak untuk menyelam lebih cepat ke dasar laut
                 vy = -diveSpeed;
             }
 

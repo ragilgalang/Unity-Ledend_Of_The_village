@@ -18,7 +18,7 @@ namespace Eldara.EditorTools
     /// </summary>
     public static class EldaraOceanUpgradeTool
     {
-        private const string PrefKey            = "Eldara_Ocean_OpenSea_HD_V2";
+        private const string PrefKey            = "Eldara_Ocean_OpenSea_HD_V3";
         private const string ChunksMeshP        = "Assets/_Project/Art/Environment/MinecraftSmooth/Mesh_MinecraftSmoothChunks.asset";
         private const string BiomeFloraRootName = "--- MINECRAFT BIOME FLORA ---";
         private static bool isRunning;

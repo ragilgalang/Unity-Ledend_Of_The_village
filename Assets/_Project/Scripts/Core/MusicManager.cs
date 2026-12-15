@@ -35,6 +35,7 @@ public class MusicManager : MonoBehaviour
 
     void OnDestroy()
     {
+        if (Instance == this) Instance = null;
         if (DayNightCycle.Instance) DayNightCycle.Instance.OnPhaseChanged -= OnPhase;
     }
 

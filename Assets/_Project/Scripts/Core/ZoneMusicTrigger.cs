@@ -81,6 +81,11 @@ public class ZoneMusicManager : MonoBehaviour
         sourceB = CreateSource("ZoneMusicB");
     }
 
+    void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+    }
+
     AudioSource CreateSource(string goName)
     {
         var go = new GameObject(goName);
@@ -117,9 +122,14 @@ public class ZoneMusicManager : MonoBehaviour
 
     IEnumerator CrossFade(AudioClip nextClip, float targetVol)
     {
+        if (!sourceA) sourceA = CreateSource("ZoneMusicA");
+        if (!sourceB) sourceB = CreateSource("ZoneMusicB");
+
         var outSrc = useA ? sourceA : sourceB;
         var inSrc  = useA ? sourceB : sourceA;
         useA = !useA;
+
+        if (!outSrc || !inSrc) yield break;
 
         if (nextClip)
         {
@@ -132,15 +142,19 @@ public class ZoneMusicManager : MonoBehaviour
         float startVol = outSrc.volume;
         while (elapsed < crossFadeDuration)
         {
+            if (!outSrc || !inSrc) yield break;
             float t = elapsed / crossFadeDuration;
             outSrc.volume = Mathf.Lerp(startVol, 0f,         t);
             inSrc.volume  = Mathf.Lerp(0f,       targetVol,  t);
             elapsed += Time.deltaTime;
             yield return null;
         }
-        outSrc.volume = 0f;
-        inSrc.volume  = targetVol;
-        outSrc.Stop();
+        if (outSrc)
+        {
+            outSrc.volume = 0f;
+            outSrc.Stop();
+        }
+        if (inSrc) inSrc.volume = targetVol;
     }
 }
 
@@ -150,6 +164,9 @@ public static class WeatherSystemZoneExtension
     public static void OnZoneEnter(this WeatherSystem ws, ZoneMusicTrigger.ZoneType zone)
     {
         if (!ws) return;
+        // Jangan timpa Hujan Biasa atau Hujan Petir yang sedang berlangsung otomatis
+        if (ws.Current == WeatherSystem.WeatherType.Rain || ws.Current == WeatherSystem.WeatherType.Storm)
+            return;
         switch (zone)
         {
             case ZoneMusicTrigger.ZoneType.SnowPeak:

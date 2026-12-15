@@ -37,6 +37,14 @@ public class EldaraCraftingUI : MonoBehaviour
         public RecipeIngredient(string id, int qty) { itemId = id; count = qty; }
     }
 
+    private enum CraftStationTier
+    {
+        Hand = 0,          // Kerajinan Tangan 2x2 (selalu terbuka: papan, tangkai, obor, meja kerajinan)
+        CraftingTable = 1, // Meja Kerajinan 3x3 (alat kayu->berlian, zirah, tungku, meja tempa, blok)
+        Furnace = 2,       // Tungku Peleburan (lebur bijih, panggang daging, kaca, bata + XP)
+        SmithingTable = 3  // Meja Tempa Relik Eldara (Netherite, Gada Berat, Kristal & Relik Gurun)
+    }
+
     private struct CraftRecipe
     {
         public string outputId;
@@ -47,6 +55,57 @@ public class EldaraCraftingUI : MonoBehaviour
         public bool isLatestV26;
         public bool isFurnaceRecipe;
         public float furnaceXp;
+        public CraftStationTier requiredStation;
+    }
+
+    private static CraftStationTier InferStationTier(string outputId, bool isFurnace)
+    {
+        if (isFurnace) return CraftStationTier.Furnace;
+
+        switch (outputId)
+        {
+            // Tahap 1: Kerajinan Tangan (2x2) seperti Minecraft — selalu bisa dibuat tanpa meja
+            case "planks":
+            case "poplar_planks":
+            case "stick":
+            case "crafting_table":
+            case "torch":
+            case "soul_torch":
+            case "copper_torch":
+            case "string_item":
+            case "flint":
+            case "sugar":
+            case "melon_seeds":
+            case "bundle":
+            case "copper_nugget":
+            case "iron_nugget":
+            case "gold_nugget":
+                return CraftStationTier.Hand;
+
+            // Tahap 4: Meja Tempa & Relik Eldara (tier puncak khas Eldara)
+            case "netherite_scrap":
+            case "netherite_ingot":
+            case "sword_netherite":
+            case "pickaxe_netherite":
+            case "axe_netherite":
+            case "shovel_netherite":
+            case "hoe_netherite":
+            case "spear_netherite":
+            case "helmet_netherite":
+            case "chestplate_netherite":
+            case "leggings_netherite":
+            case "boots_netherite":
+            case "mace":
+            case "heavy_core":
+            case "breeze_rod":
+            case "pickaxe_crystal":
+            case "enchanting_table":
+                return CraftStationTier.SmithingTable;
+
+            // Tahap 2: Meja Kerajinan (3x3)
+            default:
+                return CraftStationTier.CraftingTable;
+        }
     }
 
     private static CraftRecipe R(
@@ -60,6 +119,7 @@ public class EldaraCraftingUI : MonoBehaviour
             subtitle = subtitle,
             category = cat,
             isLatestV26 = v26,
+            requiredStation = InferStationTier(outputId, false),
             inputs = inputs
         };
     }
@@ -76,6 +136,7 @@ public class EldaraCraftingUI : MonoBehaviour
             isLatestV26 = v26,
             isFurnaceRecipe = true,
             furnaceXp = xp,
+            requiredStation = CraftStationTier.Furnace,
             inputs = inputs
         };
     }
@@ -104,8 +165,9 @@ public class EldaraCraftingUI : MonoBehaviour
         R("breeze_rod",     2, "Tongkat pusaran angin dari relik kuno",  CraftCategory.MaterialsFood, false, In("relic_shard", 2), In("feather", 2)),
         R("wind_charge",    4, "Bola energi angin pelontar musuh",       CraftCategory.ToolsWeapons,  false, In("breeze_rod", 1)),
         R("heavy_core",     1, "Blok inti besi padat untuk merakit Mace",CraftCategory.MaterialsFood, false, In("iron_block", 1), In("relic_shard", 2)),
-        R("netherite_scrap",1, "Serpihan logam purba tahan panas",       CraftCategory.MaterialsFood, false, In("obsidian", 1), In("relic_shard", 2)),
-        R("netherite_ingot",1, "Paduan terkuat dari serpihan & emas",    CraftCategory.MaterialsFood, false, In("netherite_scrap", 4), In("gold_ingot", 4)),
+        R("netherite_scrap",1, "Serpihan logam purba tahan panas (Meja Tempa)", CraftCategory.MaterialsFood, false, In("obsidian", 1), In("relic_shard", 2)),
+        R("netherite_ingot",1, "Paduan terkuat dari serpihan & emas (Meja Tempa)", CraftCategory.MaterialsFood, false, In("netherite_scrap", 4), In("gold_ingot", 4)),
+        R("netherite_ingot",2, "Tempa Relik Gurun Eldara -> 2 Netherite (Meja Tempa)", CraftCategory.MaterialsFood, true, In("relic_desert", 1), In("gold_ingot", 4)),
         R("obsidian",       2, "Batu vulkanik hitam dari batu & air",    CraftCategory.MaterialsFood, false, In("stone", 4), In("water_bucket", 1)),
 
         // ── MAKANAN & RAMUAN v26 ──
@@ -317,7 +379,8 @@ public class EldaraCraftingUI : MonoBehaviour
         Smelt("iron_ingot",      1, "Lebur Bijih Besi jadi Batangan Besi (+10 XP)",10f, false, In("iron_ore", 1)),
         Smelt("gold_ingot",      1, "Lebur Bijih Emas jadi Batangan Emas (+12 XP)",12f, false, In("gold_ore", 1)),
         Smelt("charcoal",        1, "Bakar Kayu menjadi Arang Bahan Bakar (+5 XP)", 5f, false, In("wood", 1)),
-        Smelt("glass",           2, "Lebur Pasir/Batu Halus menjadi Kaca (+6 XP)", 6f,  false, In("stone", 2)),
+        Smelt("glass",           2, "Lebur Pasir Gurun menjadi Kaca (+6 XP)",    6f,  false, In("sand", 2)),
+        Smelt("glass",           2, "Lebur Batu Halus menjadi Kaca (+6 XP)",     6f,  false, In("stone", 2)),
         Smelt("stone_bricks",    2, "Pahat & bakar Batu Halus Istana (+6 XP)",     6f,  false, In("stone", 2)),
         Smelt("brick",           2, "Bakar Tanah/Batu jadi Bata Merah (+6 XP)",    6f,  false, In("stone", 1)),
         Smelt("resin_brick",     2, "Lebur Resin Pucat jadi Bata Jingga (+8 XP)",  8f,  false, In("wood", 1), In("rare_herb", 1))
@@ -1024,8 +1087,15 @@ public class EldaraCraftingUI : MonoBehaviour
                 }
             }
 
-            bool canCraft = true;
+            bool stationUnlocked = HasStationAccess(rv.recipe.requiredStation);
+            bool canCraft = stationUnlocked;
             string reqLine = "";
+
+            if (!stationUnlocked)
+            {
+                string stCol = rv.recipe.requiredStation == CraftStationTier.SmithingTable ? "#D89EFF" : "#FFB85C";
+                reqLine = $"<color={stCol}>[🔒 Butuh {GetStationName(rv.recipe.requiredStation)}]</color>  ";
+            }
 
             for (int j = 0; j < rv.recipe.inputs.Length; j++)
             {
@@ -1083,25 +1153,95 @@ public class EldaraCraftingUI : MonoBehaviour
             rv.craftBtn.interactable = canCraft;
             rv.craftBtnBg.color = canCraft
                 ? (rv.recipe.isFurnaceRecipe ? new Color(0.68f, 0.30f, 0.12f, 0.98f) : new Color(0.15f, 0.52f, 0.28f, 0.98f))
-                : new Color(0.16f, 0.19f, 0.26f, 0.85f);
+                : (!stationUnlocked ? new Color(0.26f, 0.17f, 0.14f, 0.88f) : new Color(0.16f, 0.19f, 0.26f, 0.85f));
             rv.craftBtnLabel.text = canCraft
                 ? (rv.recipe.isFurnaceRecipe ? $"Masak (+{rv.recipe.furnaceXp:F0} XP)" : "Buat Sekarang")
-                : "Bahan Belum Cukup";
-            rv.craftBtnLabel.color = canCraft ? Color.white : new Color(0.65f, 0.70f, 0.78f, 0.75f);
+                : (!stationUnlocked ? $"Butuh {GetStationShortName(rv.recipe.requiredStation)}" : "Bahan Belum Cukup");
+            rv.craftBtnLabel.color = canCraft ? Color.white : (!stationUnlocked ? new Color(1f, 0.78f, 0.45f, 0.92f) : new Color(0.65f, 0.70f, 0.78f, 0.75f));
         }
 
         if (tipBarText != null)
         {
-            tipBarText.text = showingFurnaceTab
-                ? $"Menampilkan {shownCount} resep Tungku (+XP)  •  XP didapat dari mengalahkan Mob atau memasak di Tungku!  •  [C] Tutup"
-                : $"Menampilkan {shownCount} resep Kerajinan v26.66 (0 XP)  •  Gulir ke bawah untuk melihat semua alat, zirah & blok!  •  [C] Tutup";
+            string sTable = HasStationAccess(CraftStationTier.CraftingTable) ? "<color=#58F287>✓</color>" : "<color=#FF8866>🔒</color>";
+            string sFurn  = HasStationAccess(CraftStationTier.Furnace)       ? "<color=#58F287>✓</color>" : "<color=#FF8866>🔒</color>";
+            string sSmith = HasStationAccess(CraftStationTier.SmithingTable) ? "<color=#58F287>✓</color>" : "<color=#FF8866>🔒</color>";
+            tipBarText.text =
+                $"Jalur: <color=#58F287>✓</color> Tangan  →  {sTable} Meja Kerajinan  →  {sFurn} Tungku (+XP)  →  {sSmith} Meja Tempa Eldara  •  ({shownCount} resep)  •  [C] Tutup";
         }
     }
+
+    private bool HasStationAccess(CraftStationTier tier)
+    {
+        if (tier == CraftStationTier.Hand) return true;
+        if (EldaraWorldStore.IsCreativeMode) return true;
+
+        var inv = Inventory.Instance;
+        switch (tier)
+        {
+            case CraftStationTier.CraftingTable:
+                if (inv != null && (inv.Has("crafting_table", 1) || inv.Has("crafter_block", 1)))
+                    return true;
+                var pcCraft = FindFirstObjectByType<PlayerController>();
+                if (pcCraft != null && PlacedCraftingTable.IsPlayerNearAny(pcCraft.transform.position, 6.8f))
+                    return true;
+                return IsNearVillageStation();
+
+            case CraftStationTier.Furnace:
+                if (inv != null && (inv.Has("furnace_block", 1) || inv.Has("blast_furnace", 1) || inv.Has("smoker_block", 1)))
+                    return true;
+                return IsNearVillageStation();
+
+            case CraftStationTier.SmithingTable:
+                if (inv != null && inv.Has("smithing_table", 1))
+                    return true;
+                return IsNearVillageStation();
+
+            default:
+                return true;
+        }
+    }
+
+    private static bool IsNearVillageStation()
+    {
+        var pc = FindFirstObjectByType<PlayerController>();
+        if (pc == null) return false;
+        var stations = FindObjectsByType<EldaraFurnaceStation>(FindObjectsSortMode.None);
+        for (int i = 0; i < stations.Length; i++)
+        {
+            if (stations[i] == null) continue;
+            if ((stations[i].transform.position - pc.transform.position).sqrMagnitude <= 14f * 14f)
+                return true;
+        }
+        return false;
+    }
+
+    private static string GetStationName(CraftStationTier tier) => tier switch
+    {
+        CraftStationTier.CraftingTable => "Meja Kerajinan",
+        CraftStationTier.Furnace       => "Tungku Peleburan",
+        CraftStationTier.SmithingTable => "Meja Tempa Eldara",
+        _                              => "Kerajinan Tangan"
+    };
+
+    private static string GetStationShortName(CraftStationTier tier) => tier switch
+    {
+        CraftStationTier.CraftingTable => "Meja Kerja",
+        CraftStationTier.Furnace       => "Tungku",
+        CraftStationTier.SmithingTable => "Meja Tempa",
+        _                              => "Tangan"
+    };
 
     private void TryCraft(int index)
     {
         if (Inventory.Instance == null || index < 0 || index >= Recipes.Length) return;
         var recipe = Recipes[index];
+
+        if (!HasStationAccess(recipe.requiredStation))
+        {
+            InventoryUI.ShowToast($"<color=#FFB85C>Resep terkunci!</color> Buat dulu <color=#FFD166>{GetStationName(recipe.requiredStation)}</color> atau kunjungi Pandai Besi Desa.");
+            RefreshRecipes();
+            return;
+        }
 
         foreach (var ing in recipe.inputs)
         {
@@ -1128,7 +1268,13 @@ public class EldaraCraftingUI : MonoBehaviour
             Inventory.Instance.Remove(chosenFuel, 1);
 
         Inventory.Instance.Add(recipe.outputId, recipe.outputQty, showToast: !recipe.isFurnaceRecipe);
-        if (recipe.isFurnaceRecipe && recipe.furnaceXp > 0f)
+        if (recipe.outputId == "crafting_table")
+            InventoryUI.ShowToast("<color=#68FF8A>★ Jalur Kerajinan Terbuka:</color> Meja Kerajinan aktif — kini bisa membuat alat, zirah, & Tungku!");
+        else if (recipe.outputId == "furnace_block" || recipe.outputId == "blast_furnace")
+            InventoryUI.ShowToast("<color=#FFB85C>★ Jalur Tungku Terbuka:</color> Kini bisa melebur bijih besi/tembaga & memanggang daging (+XP)!");
+        else if (recipe.outputId == "smithing_table")
+            InventoryUI.ShowToast("<color=#E0A8FF>★ Jalur Puncak Terbuka:</color> Meja Tempa Eldara aktif — kini bisa menempa Netherite, Gada Berat & Relik Gurun!");
+        else if (recipe.isFurnaceRecipe && recipe.furnaceXp > 0f)
         {
             HotbarHUD.AddExperience(recipe.furnaceXp);
             var outDef = ItemDatabase.Get(recipe.outputId);
@@ -1150,6 +1296,7 @@ public class EldaraCraftingUI : MonoBehaviour
         "paper"           => "Kertas",
         "book"            => "Buku",
         "stone"           => "Batu",
+        "sand"            => "Pasir",
         "coal"            => "Batu Bara",
         "charcoal"        => "Arang",
         "copper_ore"      => "Bj.Tembaga",
@@ -1188,6 +1335,7 @@ public class EldaraCraftingUI : MonoBehaviour
         "feather"         => "Bulu",
         "rare_herb"       => "Herbal",
         "relic_shard"     => "Relik",
+        "relic_desert"    => "Relic Desert",
         "fish"            => "Ikan",
         "raw_beef"        => "Daging Sapi",
         "raw_camel_meat"  => "Daging Unta",

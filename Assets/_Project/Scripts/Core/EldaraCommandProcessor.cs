@@ -28,7 +28,7 @@ public static class EldaraCommandProcessor
     {
         "/help", "/time", "/weather", "/gamemode", "/difficulty",
         "/tp", "/give", "/summon", "/clear", "/kill",
-        "/gamerule", "/heal", "/feed", "/xp", "/seed", "/locate", "/story"
+        "/gamerule", "/heal", "/feed", "/xp", "/seed", "/locate", "/structure", "/story"
     };
 
     private static readonly Dictionary<string, Vector3> LandmarkCoords = new Dictionary<string, Vector3>(StringComparer.OrdinalIgnoreCase)
@@ -115,6 +115,7 @@ public static class EldaraCommandProcessor
             "/experience" => HandleXp(parts),
             "/seed"       => HandleSeed(),
             "/locate"     => HandleLocate(parts),
+            "/structure"  => HandleStructure(parts),
             "/story"      => HandleStory(parts),
             _             => new CommandResult
             {
@@ -219,6 +220,19 @@ public static class EldaraCommandProcessor
         {
             pool = new[] { "add", "100", "500" };
         }
+        else if (cmd == "/structure")
+        {
+            if (argIdx == 1)
+                pool = new[] { "list", "locate", "tp", "load", "spawn" };
+            else if (argIdx == 2)
+            {
+                string sub = tokens.Length > 1 ? tokens[1].ToLowerInvariant() : "";
+                if (sub == "load" || sub == "spawn")
+                    pool = new[] { "house_desert", "house_jungle", "house_cherry", "house_pale", "watchtower", "campfire_camp", "well", "relic_altar" };
+                else
+                    pool = new[] { "relic_temple", "desert_temple", "desa_eldara", "desert_village", "jungle_village", "jungle_dungeon", "cherry_shrine", "ocean_shipwreck", "ocean_ruins", "pale_greattree", "palegarden_village", "oasis", "goblin_camp" };
+            }
+        }
 
         if (pool != null)
         {
@@ -274,6 +288,7 @@ public static class EldaraCommandProcessor
             sb.AppendLine("<color=#D8EEFF>/heal [jumlah]</color> & <color=#D8EEFF>/feed [jumlah]</color> — Pulihkan darah & rasa lapar");
             sb.AppendLine("<color=#D8EEFF>/xp add <jumlah></color> — Tambah pengalaman (XP) pemain");
             sb.AppendLine("<color=#D8EEFF>/locate <desa|palegarden|desert|ocean|jungle|cherry></color> — Cari koordinat biome");
+            sb.AppendLine("<color=#D8EEFF>/structure <list|locate|tp|load> <nama> [x y z]</color> — Cari, teleport, atau munculkan bangunan struktur");
             sb.AppendLine("<color=#D8EEFF>/story <day5|day8|reset></color> — Putar adegan Penjaga Terluka (Hari 5) / Serangan Goblin (Hari 8)");
             sb.Append("<color=#D8EEFF>/seed</color> — Lihat seed dunia saat ini");
         }
@@ -496,7 +511,8 @@ public static class EldaraCommandProcessor
                 return Fail("Koordinat tidak valid! Contoh: /tp 0 2 -6  atau  /tp ~ 10 ~  atau  /tp -160 ~ -38");
             }
 
-            float worldLimit = Eldara.SmoothMinecraftWorldGenerator.WorldHalfSize - 15f;
+            // Dunia tak terbatas: izinkan teleportasi jauh ke segala arah hingga ±100.000m
+            const float worldLimit = 100000f;
             tx = Mathf.Clamp(tx, -worldLimit, worldLimit);
             tz = Mathf.Clamp(tz, -worldLimit, worldLimit);
             if (yWasTilde)
@@ -914,6 +930,352 @@ public static class EldaraCommandProcessor
         float dist = player != null ? Vector2.Distance(new Vector2(player.transform.position.x, player.transform.position.z), new Vector2(target.x, target.z)) : 0f;
         float ty = SampleSafeGroundY(target.x, target.z, 0f);
         return Ok($"Lokasi '{key}' berada di ({target.x:F0}, {ty:F0}, {target.z:F0}) — berjarak ~{dist:F0}m dari posisimu.");
+    }
+
+    private static CommandResult HandleStructure(string[] parts)
+    {
+        if (parts.Length < 2 || parts[1].Equals("list", StringComparison.OrdinalIgnoreCase))
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("<color=#FFE07D>=== Command /structure ===</color>");
+            sb.AppendLine("<color=#D8EEFF>/structure locate <nama></color> & <color=#D8EEFF>/structure tp <nama></color>:");
+            sb.AppendLine("  relic_temple, desert_temple, desa_eldara, desert_village, jungle_village, jungle_dungeon, cherry_shrine, ocean_shipwreck, ocean_ruins, pale_greattree, palegarden_village, oasis, goblin_camp");
+            sb.AppendLine("<color=#D8EEFF>/structure load <nama> [x y z]</color> (memunculkan bangunan di depanmu / koordinat):");
+            sb.Append("  house_desert, house_jungle, house_cherry, house_pale, watchtower, campfire_camp, well, relic_altar");
+            return new CommandResult { success = true, message = sb.ToString() };
+        }
+
+        string sub = parts[1].ToLowerInvariant();
+        if (sub == "locate" || sub == "tp")
+        {
+            if (parts.Length < 3)
+                return Fail($"Penggunaan: /structure {sub} <relic_temple|desert_temple|desa_eldara|desert_village|jungle_village|jungle_dungeon|cherry_shrine|ocean_shipwreck|ocean_ruins|pale_greattree|palegarden_village|oasis|goblin_camp>");
+
+            string rawKey = parts[2];
+            string key = (rawKey.StartsWith("minecraft:", StringComparison.OrdinalIgnoreCase) ? rawKey.Substring(10) : rawKey).ToLowerInvariant();
+            if (!TryResolveWorldStructurePos(key, out Vector3 targetPos, out string displayName))
+                return Fail($"Struktur '{EscapeRichText(key)}' tidak ditemukan. Ketik /structure list untuk melihat daftar.");
+
+            var player = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
+            if (sub == "locate")
+            {
+                float dist = player != null
+                    ? Vector2.Distance(new Vector2(player.transform.position.x, player.transform.position.z), new Vector2(targetPos.x, targetPos.z))
+                    : 0f;
+                return Ok($"Struktur '{displayName}' ditemukan di ({targetPos.x:F0}, {targetPos.y:F0}, {targetPos.z:F0}) — berjarak ~{dist:F0}m.");
+            }
+
+            if (player == null)
+                return Fail("Pemain tidak ditemukan di scene.");
+
+            Vector3 tpPos = targetPos + new Vector3(0f, 0.25f, -12f);
+            tpPos.y = SampleSafeGroundY(tpPos.x, tpPos.z, targetPos.y) + 0.25f;
+            if (player.IsClimbingLadder) player.DismountLadder(false);
+            var cc = player.GetComponent<CharacterController>();
+            if (cc != null) cc.enabled = false;
+            player.transform.position = tpPos;
+            if (cc != null) cc.enabled = true;
+            return Ok($"Teleportasi ke struktur '{displayName}' di ({tpPos.x:F1}, {tpPos.y:F1}, {tpPos.z:F1}).");
+        }
+
+        if (sub == "load" || sub == "spawn")
+        {
+            if (parts.Length < 3)
+                return Fail("Penggunaan: /structure load <house_desert|house_jungle|house_cherry|house_pale|watchtower|campfire_camp|well|relic_altar> [x y z]");
+
+            var player = UnityEngine.Object.FindFirstObjectByType<PlayerController>();
+            if (player == null)
+                return Fail("Pemain tidak ditemukan di scene.");
+
+            string rawStruct = parts[2];
+            string structId = (rawStruct.StartsWith("minecraft:", StringComparison.OrdinalIgnoreCase) ? rawStruct.Substring(10) : rawStruct).ToLowerInvariant();
+            Vector3 spawnPos;
+            float yaw = player.transform.eulerAngles.y + 180f;
+
+            if (parts.Length >= 6)
+            {
+                Vector3 cur = player.transform.position;
+                bool yWasTilde = parts[4] == "~";
+                if (!TryParseCoord(parts[3], cur.x, out float sx) ||
+                    !TryParseCoord(parts[4], cur.y, out float sy) ||
+                    !TryParseCoord(parts[5], cur.z, out float sz))
+                    return Fail("Koordinat tidak valid! Contoh: /structure load watchtower ~ ~ ~");
+                if (yWasTilde) sy = SampleSafeGroundY(sx, sz, cur.y);
+                spawnPos = new Vector3(sx, sy, sz);
+            }
+            else
+            {
+                Vector3 fwd = player.transform.forward;
+                fwd.y = 0f;
+                if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+                fwd.Normalize();
+                Vector3 ahead = player.transform.position + fwd * 11f;
+                ahead.y = SampleSafeGroundY(ahead.x, ahead.z, player.transform.position.y);
+                spawnPos = ahead;
+            }
+
+            if (!TrySpawnCustomStructure(structId, spawnPos, Quaternion.Euler(0f, yaw, 0f), out string label))
+                return Fail($"Tipe struktur '{EscapeRichText(structId)}' tidak dikenal. Pilihan: house_desert, house_jungle, house_cherry, house_pale, watchtower, campfire_camp, well, relic_altar.");
+
+            EldaraGameplayFx.SpawnBurst(spawnPos + Vector3.up * 2.0f,
+                new Color(1.00f, 0.84f, 0.34f), new Color(0.55f, 0.90f, 1.00f), 26, 4.5f, 0.12f, 0.85f);
+            return Ok($"Struktur '{label}' berhasil dimunculkan di ({spawnPos.x:F1}, {spawnPos.y:F1}, {spawnPos.z:F1}).");
+        }
+
+        return Fail("Sub-perintah /structure tidak dikenal. Gunakan: list, locate, tp, atau load.");
+    }
+
+    private static bool TryResolveWorldStructurePos(string key, out Vector3 pos, out string label)
+    {
+        pos = Vector3.zero;
+        label = key;
+
+        GameObject foundGo = null;
+        switch (key)
+        {
+            case "desert_temple":
+            case "temple":
+            case "kuil":
+                foundGo = GameObject.Find("Desert_Temple_HD");
+                label = "Desert Temple";
+                if (foundGo == null) { pos = new Vector3(510f, SampleSafeGroundY(510f, -330f, 16f), -330f); return true; }
+                break;
+            case "desa_eldara":
+            case "desa":
+            case "village":
+                pos = new Vector3(0f, SampleSafeGroundY(0f, -6f, 0f), -6f);
+                label = "Desa Eldara";
+                return true;
+            case "desert_village":
+            case "desa_gurun":
+                foundGo = GameObject.Find("Desert_Village_Plaza") ?? GameObject.Find("Desert_Village");
+                label = "Desa Gurun";
+                if (foundGo == null) { pos = new Vector3(355f, SampleSafeGroundY(355f, -242f, 8f), -242f); return true; }
+                break;
+            case "jungle_village":
+            case "desa_rimba":
+                foundGo = GameObject.Find("Jungle_Village_Plaza") ?? GameObject.Find("Jungle_Village");
+                label = "Desa Rimba";
+                if (foundGo == null) { pos = new Vector3(350f, SampleSafeGroundY(350f, 304f, 8f), 304f); return true; }
+                break;
+            case "palegarden_village":
+            case "desa_pucat":
+                foundGo = GameObject.Find("PaleGarden_Village_Plaza") ?? GameObject.Find("PaleGarden_Village");
+                label = "Desa Taman Pucat";
+                if (foundGo == null) { pos = new Vector3(-240f, SampleSafeGroundY(-240f, -298f, 8f), -298f); return true; }
+                break;
+            case "oasis":
+                pos = new Vector3(560f, SampleSafeGroundY(560f, -490f, 12f), -490f);
+                label = "Oasis Gurun";
+                return true;
+            case "goblin_camp":
+            case "goblin":
+                pos = new Vector3(-360f, SampleSafeGroundY(-360f, -605f, 5f), -605f);
+                label = "Benteng Rawa Goblin";
+                return true;
+            case "jungle_dungeon":
+            case "battle_tower":
+            case "battletower":
+                foundGo = GameObject.Find(JungleBattleTowerDungeon.RootName);
+                label = "Menara Dungeon Rimba (RLCraft Battle Tower)";
+                if (foundGo == null) { pos = new Vector3(JungleBattleTowerDungeon.TowerPosXZ.x, SampleSafeGroundY(JungleBattleTowerDungeon.TowerPosXZ.x, JungleBattleTowerDungeon.TowerPosXZ.y, 10f), JungleBattleTowerDungeon.TowerPosXZ.y); return true; }
+                break;
+            case "cherry_shrine":
+            case "sakura_shrine":
+            case "kuil_sakura":
+                foundGo = GameObject.Find(CherryRelicShrineBuilder.RootName);
+                label = "Kuil Suci Relic Sakura";
+                if (foundGo == null) { pos = new Vector3(CherryRelicShrineBuilder.ShrinePosXZ.x, SampleSafeGroundY(CherryRelicShrineBuilder.ShrinePosXZ.x, CherryRelicShrineBuilder.ShrinePosXZ.y, 10f), CherryRelicShrineBuilder.ShrinePosXZ.y); return true; }
+                break;
+            case "ocean_shipwreck":
+            case "shipwreck":
+            case "bangkai_kapal":
+                foundGo = GameObject.Find("Ocean_Shipwreck_HD");
+                label = "Bangkai Kapal Tenggelam (Ocean)";
+                if (foundGo == null) { pos = new Vector3(OceanBiomeEldaraUpgrader.ShipwreckPosXZ.x, -4f, OceanBiomeEldaraUpgrader.ShipwreckPosXZ.y); return true; }
+                break;
+            case "ocean_ruins":
+            case "reruntuhan_samudra":
+                foundGo = GameObject.Find("Ocean_PrismarineRuins_HD");
+                label = "Reruntuhan Samudra Prismarin (Ocean)";
+                if (foundGo == null) { pos = new Vector3(OceanBiomeEldaraUpgrader.RuinsPosXZ.x, -6f, OceanBiomeEldaraUpgrader.RuinsPosXZ.y); return true; }
+                break;
+            case "pale_greattree":
+            case "pohon_induk":
+                foundGo = GameObject.Find("Pale_GreatTree_HD");
+                label = "Pohon Induk & Jantung Getah (Pale Garden)";
+                if (foundGo == null) { pos = new Vector3(PaleGardenEldaraUpgrader.GreatTreePosXZ.x, SampleSafeGroundY(PaleGardenEldaraUpgrader.GreatTreePosXZ.x, PaleGardenEldaraUpgrader.GreatTreePosXZ.y, 10f), PaleGardenEldaraUpgrader.GreatTreePosXZ.y); return true; }
+                break;
+            case "relic_temple":
+            case "kuil_relic":
+            case "kuil_agung":
+                foundGo = GameObject.Find(GrandBiomeRelicTempleBuilder.RootName);
+                label = "Kuil Agung Altar 7 Relic Bioma";
+                if (foundGo == null) { pos = new Vector3(GrandBiomeRelicTempleBuilder.TemplePosXZ.x, SampleSafeGroundY(GrandBiomeRelicTempleBuilder.TemplePosXZ.x, GrandBiomeRelicTempleBuilder.TemplePosXZ.y, 10f), GrandBiomeRelicTempleBuilder.TemplePosXZ.y); return true; }
+                break;
+            default:
+                return false;
+        }
+
+        if (foundGo != null)
+        {
+            pos = foundGo.transform.position;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool TrySpawnCustomStructure(string id, Vector3 pos, Quaternion rot, out string label)
+    {
+        label = id;
+        Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        if (lit == null) return false;
+
+        Material MkMat(Color col, float smooth = 0.16f, bool glow = false)
+        {
+            var m = new Material(lit);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
+            m.color = col;
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
+            if (glow)
+            {
+                m.EnableKeyword("_EMISSION");
+                if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", col * 2.6f);
+            }
+            return m;
+        }
+
+        void MkPart(Transform p, string n, PrimitiveType t, Vector3 lp, Vector3 ls, Quaternion lr, Material m, bool col = true)
+        {
+            var g = GameObject.CreatePrimitive(t);
+            g.name = n;
+            g.transform.SetParent(p, false);
+            g.transform.localPosition = lp;
+            g.transform.localRotation = lr;
+            g.transform.localScale = ls;
+            var r = g.GetComponent<Renderer>();
+            if (r != null) r.sharedMaterial = m;
+            var c = g.GetComponent<Collider>();
+            if (c != null && !col) UnityEngine.Object.Destroy(c);
+        }
+
+        var root = new GameObject($"Structure_{id}");
+        root.transform.position = pos;
+        root.transform.rotation = rot;
+
+        switch (id)
+        {
+            case "house_desert":
+            case "rumah_gurun":
+            case "house_jungle":
+            case "rumah_rimba":
+            case "house_cherry":
+            case "rumah_sakura":
+            case "house_pale":
+            case "rumah_pucat":
+            {
+                bool isDesert = id.Contains("desert") || id.Contains("gurun");
+                bool isCherry = id.Contains("cherry") || id.Contains("sakura");
+                bool isPale   = id.Contains("pale")   || id.Contains("pucat");
+                label = isDesert ? "Rumah Gurun" : (isCherry ? "Paviliun Sakura" : (isPale ? "Pondok Taman Pucat" : "Rumah Rimba"));
+
+                Material wallM  = MkMat(isDesert ? new Color(0.88f, 0.74f, 0.48f) : (isCherry ? new Color(0.92f, 0.85f, 0.80f) : (isPale ? new Color(0.74f, 0.75f, 0.78f) : new Color(0.48f, 0.33f, 0.20f))));
+                Material trimM  = MkMat(isDesert ? new Color(0.66f, 0.44f, 0.24f) : (isCherry ? new Color(0.45f, 0.26f, 0.24f) : (isPale ? new Color(0.38f, 0.40f, 0.45f) : new Color(0.32f, 0.22f, 0.13f))));
+                Material roofM  = MkMat(isDesert ? new Color(0.80f, 0.56f, 0.34f) : (isCherry ? new Color(0.86f, 0.44f, 0.58f) : (isPale ? new Color(0.28f, 0.30f, 0.36f) : new Color(0.24f, 0.46f, 0.20f))));
+                Material glowM  = MkMat(isPale ? new Color(0.42f, 0.86f, 1f) : new Color(1f, 0.72f, 0.25f), 0.85f, true);
+
+                MkPart(root.transform, "House_Foundation", PrimitiveType.Cube, new Vector3(0f, -1.5f, 0f), new Vector3(7.6f, 4.0f, 6.8f), Quaternion.identity, trimM);
+                MkPart(root.transform, "House_Floor", PrimitiveType.Cube, new Vector3(0f, 0.45f, 0f), new Vector3(7.2f, 0.25f, 6.4f), Quaternion.identity, wallM);
+                MkPart(root.transform, "House_Wall_Back", PrimitiveType.Cube, new Vector3(0f, 2.25f, -3.05f), new Vector3(7.2f, 3.6f, 0.35f), Quaternion.identity, wallM);
+                MkPart(root.transform, "House_Wall_L", PrimitiveType.Cube, new Vector3(-3.45f, 2.25f, 0f), new Vector3(0.35f, 3.6f, 6.4f), Quaternion.identity, wallM);
+                MkPart(root.transform, "House_Wall_R", PrimitiveType.Cube, new Vector3( 3.45f, 2.25f, 0f), new Vector3(0.35f, 3.6f, 6.4f), Quaternion.identity, wallM);
+                MkPart(root.transform, "House_Wall_FL", PrimitiveType.Cube, new Vector3(-2.3f, 2.25f, 3.05f), new Vector3(2.5f, 3.6f, 0.35f), Quaternion.identity, wallM);
+                MkPart(root.transform, "House_Wall_FR", PrimitiveType.Cube, new Vector3( 2.3f, 2.25f, 3.05f), new Vector3(2.5f, 3.6f, 0.35f), Quaternion.identity, wallM);
+                MkPart(root.transform, "House_Lintel", PrimitiveType.Cube, new Vector3(0f, 3.7f, 3.05f), new Vector3(2.4f, 0.7f, 0.42f), Quaternion.identity, trimM);
+                MkPart(root.transform, "House_Roof", PrimitiveType.Cube, new Vector3(0f, 4.35f, 0f), new Vector3(8.2f, 0.55f, 7.4f), Quaternion.identity, roofM);
+                MkPart(root.transform, "House_Lantern", PrimitiveType.Sphere, new Vector3(0f, 3.65f, 0f), new Vector3(0.42f, 0.48f, 0.42f), Quaternion.identity, glowM, false);
+                return true;
+            }
+
+            case "watchtower":
+            case "menara":
+            {
+                label = "Menara Pengawas";
+                Material stoneM = MkMat(new Color(0.56f, 0.54f, 0.50f));
+                Material woodM  = MkMat(new Color(0.45f, 0.30f, 0.16f));
+                Material fireM  = MkMat(new Color(1f, 0.62f, 0.18f), 0.9f, true);
+
+                MkPart(root.transform, "Tower_Base", PrimitiveType.Cube, new Vector3(0f, 2.0f, 0f), new Vector3(4.6f, 5.5f, 4.6f), Quaternion.identity, stoneM);
+                MkPart(root.transform, "Tower_Mid", PrimitiveType.Cube, new Vector3(0f, 6.8f, 0f), new Vector3(3.8f, 4.5f, 3.8f), Quaternion.identity, woodM);
+                MkPart(root.transform, "Tower_Deck", PrimitiveType.Cube, new Vector3(0f, 9.2f, 0f), new Vector3(5.2f, 0.5f, 5.2f), Quaternion.identity, stoneM);
+                for (int sx = -1; sx <= 1; sx += 2)
+                    for (int sz = -1; sz <= 1; sz += 2)
+                        MkPart(root.transform, $"Tower_Post_{sx}_{sz}", PrimitiveType.Cube, new Vector3(sx * 2.2f, 10.6f, sz * 2.2f), new Vector3(0.45f, 2.6f, 0.45f), Quaternion.identity, woodM);
+                MkPart(root.transform, "Tower_Roof", PrimitiveType.Cube, new Vector3(0f, 12.1f, 0f), new Vector3(5.8f, 0.6f, 5.8f), Quaternion.identity, stoneM);
+                MkPart(root.transform, "Tower_Beacon", PrimitiveType.Sphere, new Vector3(0f, 10.2f, 0f), new Vector3(0.7f, 0.85f, 0.7f), Quaternion.identity, fireM, false);
+                return true;
+            }
+
+            case "campfire_camp":
+            case "kemah":
+            {
+                label = "Perkemahan Api Unggun";
+                Material stoneM = MkMat(new Color(0.48f, 0.46f, 0.44f));
+                Material woodM  = MkMat(new Color(0.46f, 0.30f, 0.16f));
+                Material fireM  = MkMat(new Color(1f, 0.58f, 0.16f), 0.9f, true);
+
+                MkPart(root.transform, "Camp_Ring", PrimitiveType.Cylinder, new Vector3(0f, 0.18f, 0f), new Vector3(2.2f, 0.18f, 2.2f), Quaternion.identity, stoneM);
+                MkPart(root.transform, "Camp_Flame", PrimitiveType.Sphere, new Vector3(0f, 0.65f, 0f), new Vector3(0.75f, 1.0f, 0.75f), Quaternion.identity, fireM, false);
+                MkPart(root.transform, "Camp_Bench_L", PrimitiveType.Cube, new Vector3(-2.8f, 0.35f, 0f), new Vector3(0.8f, 0.45f, 2.6f), Quaternion.identity, woodM);
+                MkPart(root.transform, "Camp_Bench_R", PrimitiveType.Cube, new Vector3( 2.8f, 0.35f, 0f), new Vector3(0.8f, 0.45f, 2.6f), Quaternion.identity, woodM);
+                var lGo = new GameObject("Camp_Light");
+                lGo.transform.SetParent(root.transform, false);
+                lGo.transform.localPosition = new Vector3(0f, 2.2f, 0f);
+                var l = lGo.AddComponent<Light>();
+                l.type = LightType.Point; l.color = new Color(1f, 0.62f, 0.22f); l.range = 18f; l.intensity = 2.6f; l.shadows = LightShadows.None;
+                return true;
+            }
+
+            case "well":
+            case "sumur":
+            {
+                label = "Sumur Batu";
+                Material stoneM = MkMat(new Color(0.55f, 0.55f, 0.58f));
+                Material woodM  = MkMat(new Color(0.46f, 0.30f, 0.16f));
+                Material waterM = MkMat(new Color(0.18f, 0.56f, 0.86f), 0.85f);
+
+                MkPart(root.transform, "Well_Base", PrimitiveType.Cylinder, new Vector3(0f, 0.55f, 0f), new Vector3(2.6f, 0.65f, 2.6f), Quaternion.identity, stoneM);
+                MkPart(root.transform, "Well_Water", PrimitiveType.Cylinder, new Vector3(0f, 1.08f, 0f), new Vector3(2.0f, 0.16f, 2.0f), Quaternion.identity, waterM, false);
+                MkPart(root.transform, "Well_Post_L", PrimitiveType.Cylinder, new Vector3(-1.1f, 1.9f, 0f), new Vector3(0.2f, 1.2f, 0.2f), Quaternion.identity, woodM);
+                MkPart(root.transform, "Well_Post_R", PrimitiveType.Cylinder, new Vector3( 1.1f, 1.9f, 0f), new Vector3(0.2f, 1.2f, 0.2f), Quaternion.identity, woodM);
+                MkPart(root.transform, "Well_Roof", PrimitiveType.Cube, new Vector3(0f, 3.2f, 0f), new Vector3(3.1f, 0.35f, 2.6f), Quaternion.identity, woodM);
+                return true;
+            }
+
+            case "relic_altar":
+            case "altar":
+            {
+                label = "Altar Relik Kuno";
+                Material stoneM = MkMat(new Color(0.68f, 0.56f, 0.36f));
+                Material goldM  = MkMat(new Color(0.95f, 0.76f, 0.22f), 0.85f);
+                Material glowM  = MkMat(new Color(1.00f, 0.78f, 0.16f), 0.92f, true);
+
+                MkPart(root.transform, "Altar_Base", PrimitiveType.Cylinder, new Vector3(0f, 0.35f, 0f), new Vector3(4.2f, 0.38f, 4.2f), Quaternion.identity, stoneM);
+                MkPart(root.transform, "Altar_Pedestal", PrimitiveType.Cube, new Vector3(0f, 1.35f, 0f), new Vector3(1.4f, 1.5f, 1.4f), Quaternion.identity, stoneM);
+                MkPart(root.transform, "Altar_Trim", PrimitiveType.Cube, new Vector3(0f, 2.15f, 0f), new Vector3(1.65f, 0.22f, 1.65f), Quaternion.identity, goldM);
+                MkPart(root.transform, "Altar_Crystal", PrimitiveType.Cube, new Vector3(0f, 3.1f, 0f), new Vector3(0.85f, 0.85f, 0.85f), Quaternion.Euler(45f, 45f, 0f), glowM, false);
+                var lGo = new GameObject("Altar_Light");
+                lGo.transform.SetParent(root.transform, false);
+                lGo.transform.localPosition = new Vector3(0f, 3.3f, 0f);
+                var l = lGo.AddComponent<Light>();
+                l.type = LightType.Point; l.color = new Color(1f, 0.78f, 0.18f); l.range = 16f; l.intensity = 2.8f; l.shadows = LightShadows.None;
+                return true;
+            }
+
+            default:
+                UnityEngine.Object.Destroy(root);
+                return false;
+        }
     }
 
     private static CommandResult HandleStory(string[] parts)

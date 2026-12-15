@@ -285,9 +285,74 @@ public class PauseMenuUI : MonoBehaviour
     public void Retry()
     {
         if (Time.unscaledTime - pausedAtUnscaledTime < 0.40f) return;
+
+        // 1. Hapus file save dunia aktif agar game benar-benar mulai ulang dari Hari ke-1, Desa Eldara, HP penuh, & tas kosong!
+        try
+        {
+            string savePath = EldaraWorldStore.GetActiveSaveFilePath();
+            if (!string.IsNullOrEmpty(savePath) && System.IO.File.Exists(savePath))
+                System.IO.File.Delete(savePath);
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning($"[PauseMenuUI] Gagal menghapus file save saat Ulangi Scene: {ex.Message}");
+        }
+
+        // 2. Reset seluruh status Relic semua Bioma & Kuil Agung di PlayerPrefs agar SEMUA Relic muncul kembali!
+        ResetAllRelicProgressForActiveWorld();
+
+        // 3. Reset state manager DontDestroyOnLoad (Inventaris, Cerita Serangan Goblin, Hari/Waktu)
+        if (Inventory.Instance != null)
+            Inventory.Instance.Load(null, null);
+        if (EldaraGoblinRaidDirector.Instance != null)
+            EldaraGoblinRaidDirector.Instance.ResetStoryEvents();
+        if (DayNightCycle.Instance != null)
+            DayNightCycle.Instance.SetTime(8.0f, 1);
+
         SetPaused(false);
         Time.timeScale = 1f;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+
+        // 4. Muat ulang dari awal game (SampleScene) agar benar-benar kembali ke awal petualangan
+        SceneManager.LoadScene("SampleScene");
+    }
+
+    private static void ResetAllRelicProgressForActiveWorld()
+    {
+        string activeWid = (EldaraWorldStore.ActiveWorld != null && !string.IsNullOrEmpty(EldaraWorldStore.ActiveWorld.id))
+            ? EldaraWorldStore.ActiveWorld.id : "default";
+
+        string[] wids = activeWid == "default" ? new[] { "default" } : new[] { activeWid, "default" };
+        string[] templeSlotIds =
+        {
+            "relic_desert", "relic_swamp", "relic_goblin", "relic_jungle",
+            "relic_sakura", "relic_ocean", "relic_pale"
+        };
+
+        for (int w = 0; w < wids.Length; w++)
+        {
+            string wid = wids[w];
+            // Desert Temple (segel + 8 altar + relic ruang bawah tanah)
+            PlayerPrefs.DeleteKey($"Eldara_DesertShaftSealOpened_{wid}");
+            PlayerPrefs.DeleteKey($"Eldara_DesertBasementRelic_{wid}_Collected");
+            PlayerPrefs.DeleteKey($"Eldara_DesertTrueRelic_{wid}_RandomMask");
+            for (int i = 0; i < 12; i++)
+                PlayerPrefs.DeleteKey($"Eldara_DesertTrueRelic_{wid}_{i}");
+
+            // Relic semua bioma lainnya
+            PlayerPrefs.DeleteKey($"Eldara_SwampSanctuaryRelic_{wid}_Collected");
+            PlayerPrefs.DeleteKey($"Eldara_GoblinBiomeRelic_{wid}_Collected");
+            PlayerPrefs.DeleteKey($"Eldara_JungleShrineRelic_{wid}_Collected");
+            PlayerPrefs.DeleteKey($"Eldara_RelicSakura_{wid}_Collected");
+            PlayerPrefs.DeleteKey($"Eldara_RelicOcean_{wid}_Collected");
+            PlayerPrefs.DeleteKey($"Eldara_RelicPale_{wid}_Collected");
+
+            // Kuil Agung 7 Relic + Relic Agung Eldara + Kunci Portal Rawa (Raja Goblin)
+            for (int s = 0; s < templeSlotIds.Length; s++)
+                PlayerPrefs.DeleteKey($"Eldara_GrandTemple_{wid}_{templeSlotIds[s]}");
+            PlayerPrefs.DeleteKey($"Eldara_GrandRelic_{wid}_Collected");
+            PlayerPrefs.DeleteKey($"Eldara_GoblinKingDefeated_{wid}");
+        }
+        PlayerPrefs.Save();
     }
 
     public void SaveNow()

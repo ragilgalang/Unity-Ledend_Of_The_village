@@ -31,6 +31,17 @@ public static class ItemDatabase
 
         Register(new ItemData
         {
+            id = "sand",
+            name = "Pasir Gurun",
+            description = "Pasir halus keemasan yang digali dari Padang Pasir Eldara. Dapat dilebur di Tungku menjadi Kaca.",
+            category = ItemCategory.Bahan,
+            maxStack = 99,
+            iconColor = new Color(0.94f, 0.82f, 0.52f),
+            iconSymbol = "⏳"
+        });
+
+        Register(new ItemData
+        {
             id = "iron_ore",
             name = "Bijih Besi Murni",
             description = "Mineral besi mentah berkualitas tinggi. Dapat ditempa oleh Pandai Besi Arya menjadi senjata tajam dan perlengkapan pelindung.",
@@ -81,6 +92,39 @@ public static class ItemDatabase
             category = ItemCategory.Bahan,
             maxStack = 64,
             iconColor = new Color(0.22f, 0.90f, 0.44f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "lapis_lazuli",
+            name = "Lapis Lazuli",
+            description = "Permata biru tua berkilau mistis yang ditambang dari Urat Lapis Lazuli di Rawa Goblin dan pedalaman Portal Rawa.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.18f, 0.42f, 0.96f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "cobweb",
+            name = "Jaring Laba-Laba",
+            description = "Sutra jaring kuat yang diambil dari Pohon Kutukan di Bioma Goblin. Hati-hati, mengambilnya akan memancing amarah laba-laba penjaganya!",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.92f, 0.94f, 0.96f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "spider_eye",
+            name = "Mata Laba-Laba Rawa",
+            description = "Mata berbisa milik Laba-Laba Raksasa Bioma Goblin. Berguna sebagai bahan ramuan langka.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.86f, 0.16f, 0.24f),
             iconSymbol = ""
         });
 
@@ -320,11 +364,66 @@ public static class ItemDatabase
         Register(new ItemData
         {
             id = "sapling_date_palm",
-            name = "Sapling Kurma",
+            name = "Bibit Pohon Kurma",
             description = "Bibit Pohon Kurma Gurun dari Oasis Eldara. Klik Kanan pada tanah subur atau tepi hijau Oasis (tidak bisa ditanam di pasir kering).",
             category = ItemCategory.Bahan,
             maxStack = 64,
             iconColor = new Color(0.32f, 0.72f, 0.24f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "sapling_sakura",
+            name = "Bibit Pohon Sakura",
+            description = "Tunas pohon Sakura bermahkota kelopak merah muda lembut dari Hutan Sakura (Cherry Grove). Klik Kanan pada tanah subur untuk menanamnya.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.98f, 0.62f, 0.78f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "sapling_pale_oak",
+            name = "Bibit Pohon Oak Pucat",
+            description = "Bibit pohon berkulit abu-abu pucat dengan lumut menggantung dari Taman Pucat (Pale Garden). Klik Kanan pada tanah untuk menanamnya.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.72f, 0.76f, 0.72f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "sapling_palm",
+            name = "Bibit Pohon Kelapa",
+            description = "Tunas pohon kelapa pantai berpelepah hijau segar dari pesisir Samudra Eldara. Klik Kanan pada tanah atau pantai untuk menanamnya.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.28f, 0.78f, 0.28f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "sapling_swamp",
+            name = "Bibit Pohon Rawa",
+            description = "Anakan pohon willow rawa berdaun hijau zaitun lebat dengan sulur gantung dari Biome Rawa (Swamp). Klik Kanan pada tanah untuk menanamnya.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.32f, 0.48f, 0.22f),
+            iconSymbol = ""
+        });
+
+        Register(new ItemData
+        {
+            id = "sapling_goblin",
+            name = "Bibit Pohon Goblin",
+            description = "Bibit pohon terkutuk berbatang gelap dan daun bercahaya mistis dari wilayah Goblin. Klik Kanan pada tanah untuk menanamnya.",
+            category = ItemCategory.Bahan,
+            maxStack = 64,
+            iconColor = new Color(0.46f, 0.26f, 0.66f),
             iconSymbol = ""
         });
 
@@ -467,6 +566,105 @@ public static class ItemDatabase
             maxStack = 99,
             iconColor = new Color(0.85f, 0.45f, 0.95f),
             iconSymbol = "💎"
+        });
+
+        Register(new ItemData
+        {
+            id = "relic_desert",
+            name = "Relic Desert",
+            description = "Relik Suci Padang Pasir yang terjaga di ruang bawah tanah Kuil Gurun Eldara. Memancarkan kekuatan matahari purba.",
+            category = ItemCategory.Khusus,
+            maxStack = 16,
+            iconColor = new Color(1.00f, 0.78f, 0.16f),
+            iconSymbol = "☀"
+        });
+
+        Register(new ItemData
+        {
+            id = "relic_swamp",
+            name = "Relic Rawa",
+            description = "Relik Suci Rawa Berkabut yang tersimpan di dalam Kuil Purba jauh di pedalaman portal rawa. Memancarkan energi zamrud kuno.",
+            category = ItemCategory.Khusus,
+            maxStack = 16,
+            iconColor = new Color(0.18f, 0.94f, 0.76f),
+            iconSymbol = "❖"
+        });
+
+        Register(new ItemData
+        {
+            id = "relic_goblin",
+            name = "Relic Goblin",
+            description = "Relik Suci Kerajaan Goblin yang melayang dan berkeliaran di sekitar Desa & Benteng Goblin. Memancarkan aura sihir merah-ungu purba.",
+            category = ItemCategory.Khusus,
+            maxStack = 16,
+            iconColor = new Color(0.94f, 0.22f, 0.86f),
+            iconSymbol = "✦"
+        });
+
+        Register(new ItemData
+        {
+            id = "relic_jungle",
+            name = "Relic Rimba",
+            description = "Relik Suci Hutan Rimba yang tersimpan di peti legendaris puncak Menara Dungeon Rimba (RLCraft Battle Tower).",
+            category = ItemCategory.Khusus,
+            maxStack = 16,
+            iconColor = new Color(0.28f, 0.96f, 0.42f),
+            iconSymbol = "❋"
+        });
+
+        Register(new ItemData
+        {
+            id = "relic_sakura",
+            name = "Relic Sakura",
+            description = "Relik Suci Kuil Sakura yang dijaga oleh Ksatria Ronin Sakura Terkutuk di perbukitan Bioma Cherry Grove.",
+            category = ItemCategory.Khusus,
+            maxStack = 16,
+            iconColor = new Color(1.00f, 0.56f, 0.80f),
+            iconSymbol = "✿"
+        });
+
+        Register(new ItemData
+        {
+            id = "relic_ocean",
+            name = "Relic Samudra",
+            description = "Relik Suci Reruntuhan Prismarin di dasar Samudra Barat yang dijaga oleh Penjaga Samudra (Abyssal Guardian).",
+            category = ItemCategory.Khusus,
+            maxStack = 16,
+            iconColor = new Color(0.18f, 0.88f, 1.00f),
+            iconSymbol = "❖"
+        });
+
+        Register(new ItemData
+        {
+            id = "relic_pale",
+            name = "Relic Taman Pucat",
+            description = "Relik Suci Pohon Induk Pale Garden yang tersegel oleh Jantung Inti (Creaking Heart) dan dijaga oleh Penjaga Akar.",
+            category = ItemCategory.Khusus,
+            maxStack = 16,
+            iconColor = new Color(1.00f, 0.54f, 0.14f),
+            iconSymbol = "◈"
+        });
+
+        Register(new ItemData
+        {
+            id = "relic_eldara_grand",
+            name = "Relic Agung Eldara",
+            description = "Relik Tertinggi yang lahir dari penyatuan seluruh 7 Relic Bioma di Kuil Agung Eldara. Simbol kemenangan abadi pelindung Eldara!",
+            category = ItemCategory.Khusus,
+            maxStack = 1,
+            iconColor = new Color(1.00f, 0.88f, 0.28f),
+            iconSymbol = "★"
+        });
+
+        Register(new ItemData
+        {
+            id = "turtle_scute",
+            name = "Sisik Kura-kura Laut",
+            description = "Keping cangkang alami yang dijatuhkan Tukik (bayi kura-kura laut) saat tumbuh dewasa di pantai Ocean.",
+            category = ItemCategory.Khusus,
+            maxStack = 64,
+            iconColor = new Color(0.28f, 0.76f, 0.42f),
+            iconSymbol = "🐢"
         });
 
         // ── HASIL TERNAK DESA ELDARA (SAPI, DOMBA, BABI, AYAM) ──

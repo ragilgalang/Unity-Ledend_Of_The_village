@@ -169,6 +169,17 @@ public class PortalGate : MonoBehaviour
         // ── 1. PINDAH SCENE (CROSS-SCENE TELEPORT DENGAN ASYNC LOADING) ──
         if (!string.IsNullOrEmpty(targetSceneName))
         {
+            // Kunci Portal Rawa sebelum pemain mengalahkan Raja Goblin di Biome Goblin!
+            if (string.Equals(targetSceneName, "SwampBiome", System.StringComparison.OrdinalIgnoreCase) &&
+                !GoblinWildAI.IsGoblinKingDefeated())
+            {
+                s_nextAllowedTime = Time.time + 1.8f;
+                EldaraGameplayFx.SpawnBurst(cc.transform.position + Vector3.up * 1.15f,
+                    new Color(1.00f, 0.34f, 0.28f), new Color(0.68f, 0.20f, 0.92f), 18, 3.2f, 0.09f, 0.48f);
+                InventoryUI.ShowToast("<color=#FF6B6B>🔒 Portal Rawa Terkunci!</color> Kalahkan <color=#FFD166>Raja Goblin</color> di <color=#7CFF88>Biome Goblin</color> terlebih dahulu untuk membuka segel portal ini!");
+                return;
+            }
+
             Debug.Log($"[PortalGate] '{portalLabel}': Memulai Teleport Cross-Scene ke '{targetSceneName}'...");
             s_isTeleporting = true;
             s_nextAllowedTime = Time.time + 100f; // Kunci sampai tiba di scene tujuan

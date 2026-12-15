@@ -21,8 +21,8 @@ public class WeatherSystem : MonoBehaviour
     [SerializeField, Range(0f, 1f)] float intensity = 0f;
 
     [Header("Durasi Cuaca (detik)")]
-    [SerializeField] float minWeatherDuration = 110f;
-    [SerializeField] float maxWeatherDuration = 280f;
+    [SerializeField] float minWeatherDuration = 60f;
+    [SerializeField] float maxWeatherDuration = 125f;
 
     [Header("Referensi")]
     [SerializeField] Light sun;
@@ -43,6 +43,7 @@ public class WeatherSystem : MonoBehaviour
     // State internal
     private float weatherTimer;
     private float nextChangeDuration;
+    private int dryCycles;
     private float baseSunIntensity = 1.25f;
     private float baseAmbientIntensity = 1.0f;
     private bool baseLightingCaptured;
@@ -53,6 +54,8 @@ public class WeatherSystem : MonoBehaviour
     private float lightningFlashAlpha;
     private float indoorCheckTimer;
     private bool isPlayerIndoors;
+    private bool isPlayerInDesert;
+    private bool allowRareDesertRain;
 
     // Audio hujan & petir prosedural
     private AudioSource rainAudioSource;
@@ -71,6 +74,28 @@ public class WeatherSystem : MonoBehaviour
     public float Intensity => intensity;
 
     public event System.Action<WeatherType> OnWeatherChanged;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void EnsureWeatherSystemInScene()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoadedEnsureWeather;
+        SceneManager.sceneLoaded += OnSceneLoadedEnsureWeather;
+        SpawnIfMissing();
+    }
+
+    private static void OnSceneLoadedEnsureWeather(Scene scene, LoadSceneMode mode)
+    {
+        SpawnIfMissing();
+    }
+
+    private static void SpawnIfMissing()
+    {
+        var scene = SceneManager.GetActiveScene();
+        if (!scene.IsValid() || scene.name == "MainMenu") return;
+        if (Instance != null || FindFirstObjectByType<WeatherSystem>() != null) return;
+        var go = new GameObject("WeatherSystem_Auto");
+        go.AddComponent<WeatherSystem>();
+    }
 
     private void Awake()
     {
@@ -94,8 +119,11 @@ public class WeatherSystem : MonoBehaviour
         EnsureWeatherParticles();
         EnsureAudioSources();
 
-        nextChangeDuration = Random.Range(minWeatherDuration, maxWeatherDuration);
+        nextChangeDuration = currentWeather == WeatherType.Clear
+            ? Random.Range(40f, 75f)
+            : GetDurationForWeather(currentWeather);
         weatherTimer = 0f;
+        dryCycles = 0;
         nextLightningTimer = 1.2f;
         ApplyWeather(currentWeather, GetTargetIntensity(currentWeather));
     }
@@ -113,7 +141,6 @@ public class WeatherSystem : MonoBehaviour
             if (weatherTimer >= nextChangeDuration)
             {
                 weatherTimer = 0f;
-                nextChangeDuration = Random.Range(minWeatherDuration, maxWeatherDuration);
                 PickNextWeather();
             }
         }
@@ -181,19 +208,43 @@ public class WeatherSystem : MonoBehaviour
 
         if (rainParticles != null)
         {
-            rainParticles.transform.localPosition = new Vector3(0f, 16.5f, 0f);
-            // Miringkan partikel hujan saat Badai Petir
-            float tiltX = currentWeather == WeatherType.Storm ? 14f * intensity : 3f * intensity;
-            rainParticles.transform.localRotation = Quaternion.Euler(tiltX, 0f, 0f);
+            // Posisi kotak hujan tepat rata di atas pemain (gaya Minecraft: merata ke segala arah, tidak tergantung posisi awan)
+            rainParticles.transform.localPosition = new Vector3(0f, 20f, 0f);
+            rainParticles.transform.localRotation = Quaternion.identity;
         }
         if (splashParticles != null)
         {
             float gy = SampleSafeGround(anchor.x, anchor.z, anchor.y);
+            if (Eldara.SmoothMinecraftWorldGenerator.IsInsideOceanWater(anchor.x, anchor.z, 2f))
+                gy = Mathf.Max(gy, Eldara.SmoothMinecraftWorldGenerator.OceanSeaLevel);
             splashParticles.transform.position = new Vector3(anchor.x, gy + 0.12f, anchor.z);
         }
         if (snowParticles != null)
         {
             snowParticles.transform.localPosition = new Vector3(0f, 14f, 0f);
+        }
+    }
+
+    private bool IsRainSuppressedByDesert()
+    {
+        if (!isPlayerInDesert) return false;
+        if (currentWeather == WeatherType.Storm) return true;
+        if (currentWeather == WeatherType.Rain && !allowRareDesertRain) return true;
+        return false;
+    }
+
+    private float GetDurationForWeather(WeatherType w)
+    {
+        float lo = Mathf.Max(20f, minWeatherDuration);
+        float hi = Mathf.Max(lo + 15f, maxWeatherDuration);
+        switch (w)
+        {
+            case WeatherType.Cloudy:   return Random.Range(22f, 40f);
+            case WeatherType.Rain:     return (isPlayerInDesert && allowRareDesertRain) ? Random.Range(28f, 48f) : Random.Range(55f, 105f);
+            case WeatherType.Storm:    return Random.Range(45f, 88f);
+            case WeatherType.HeavyFog: return Random.Range(45f, 80f);
+            case WeatherType.Snow:     return Random.Range(50f, 90f);
+            default:                   return Random.Range(lo, hi);
         }
     }
 
@@ -203,19 +254,96 @@ public class WeatherSystem : MonoBehaviour
                        (DayNightCycle.Instance.Phase == TimePhase.Night ||
                         DayNightCycle.Instance.Phase == TimePhase.Dusk);
 
-        // Bobot cuaca: Clear, Cloudy, Rain (Hujan Biasa), Storm (Hujan Petir), HeavyFog, Snow
-        float[] weights = isNight
-            ? new float[] { 0.24f, 0.22f, 0.22f, 0.12f, 0.20f, 0.00f }
-            : new float[] { 0.42f, 0.24f, 0.18f, 0.09f, 0.05f, 0.02f };
-
+        WeatherType next;
         float roll = Random.value;
-        float cumulative = 0f;
-        WeatherType next = WeatherType.Clear;
-        for (int i = 0; i < weights.Length; i++)
+
+        // Di bioma Padang Pasir (Desert): tidak ada hujan petir, peluang hujan sangat kecil (5%)
+        if (isPlayerInDesert)
         {
-            cumulative += weights[i];
-            if (roll <= cumulative) { next = (WeatherType)i; break; }
+            if (roll < 0.05f)
+            {
+                next = WeatherType.Rain;
+                allowRareDesertRain = true;
+            }
+            else if (roll < 0.18f)
+            {
+                next = WeatherType.Cloudy;
+                allowRareDesertRain = false;
+            }
+            else
+            {
+                next = WeatherType.Clear;
+                allowRareDesertRain = false;
+            }
+
+            nextChangeDuration = GetDurationForWeather(next);
+            if (next != currentWeather)
+            {
+                if (transitionRoutine != null) StopCoroutine(transitionRoutine);
+                transitionRoutine = StartCoroutine(TransitionWeather(next, fadeDur: 4.5f, notifyPlayer: true));
+            }
+            return;
         }
+
+        allowRareDesertRain = false;
+
+        // Pastikan setelah maksimal 2 siklus kering (di luar Desert), cuaca otomatis turun Hujan Biasa atau Hujan Petir
+        if (currentWeather != WeatherType.Rain && currentWeather != WeatherType.Storm && dryCycles >= 2)
+        {
+            next = roll < 0.60f ? WeatherType.Rain : WeatherType.Storm;
+        }
+        else
+        {
+            switch (currentWeather)
+            {
+                case WeatherType.Clear:
+                    if (isNight)
+                        next = roll < 0.38f ? WeatherType.Cloudy
+                             : roll < 0.70f ? WeatherType.Rain
+                             : roll < 0.90f ? WeatherType.Storm
+                             : WeatherType.HeavyFog;
+                    else
+                        next = roll < 0.45f ? WeatherType.Cloudy
+                             : roll < 0.78f ? WeatherType.Rain
+                             : roll < 0.94f ? WeatherType.Storm
+                             : WeatherType.HeavyFog;
+                    break;
+
+                case WeatherType.Cloudy:
+                    // Mendung secara alami meningkat menjadi Hujan Biasa atau Hujan Petir
+                    next = roll < 0.48f ? WeatherType.Rain
+                         : roll < 0.78f ? WeatherType.Storm
+                         : WeatherType.Clear;
+                    break;
+
+                case WeatherType.Rain:
+                    // Hujan biasa dapat membesar menjadi Hujan Petir atau mereda ke Mendung/Cerah
+                    next = roll < 0.38f ? WeatherType.Storm
+                         : roll < 0.72f ? WeatherType.Cloudy
+                         : WeatherType.Clear;
+                    break;
+
+                case WeatherType.Storm:
+                    // Badai petir mereda menjadi Hujan Biasa, Mendung, atau Cerah
+                    next = roll < 0.45f ? WeatherType.Rain
+                         : roll < 0.75f ? WeatherType.Cloudy
+                         : WeatherType.Clear;
+                    break;
+
+                default:
+                    next = roll < 0.45f ? WeatherType.Clear
+                         : roll < 0.78f ? WeatherType.Rain
+                         : WeatherType.Storm;
+                    break;
+            }
+        }
+
+        if (next == WeatherType.Rain || next == WeatherType.Storm)
+            dryCycles = 0;
+        else
+            dryCycles++;
+
+        nextChangeDuration = GetDurationForWeather(next);
 
         if (next != currentWeather)
         {
@@ -328,30 +456,85 @@ public class WeatherSystem : MonoBehaviour
         RenderSettings.ambientIntensity = Mathf.Clamp(targetAmbient + lightningFlashAlpha * 0.55f, 0.3f, 2.2f);
     }
 
+    private bool IsCameraUnderwater()
+    {
+        Vector3 cp = Camera.main != null ? Camera.main.transform.position
+                   : (playerFollowTr != null ? playerFollowTr.position + Vector3.up * 1.4f : Vector3.zero);
+
+        if (Eldara.SmoothMinecraftWorldGenerator.IsInsideOceanWater(cp.x, cp.z, 2f) &&
+            cp.y < Eldara.SmoothMinecraftWorldGenerator.OceanSeaLevel + 0.08f)
+            return true;
+
+        if (Eldara.SmoothMinecraftWorldGenerator.SampleVillageLakeNormDist(cp.x, cp.z) <= 1.03f &&
+            cp.y < 0.05f)
+            return true;
+
+        var lakes = Eldara.SmoothMinecraftWorldGenerator.NaturalLakes;
+        Vector2 p2 = new Vector2(cp.x, cp.z);
+        for (int i = 0; i < lakes.Length; i++)
+        {
+            if (Vector2.Distance(p2, lakes[i].centerXZ) <= lakes[i].radius + 2f && cp.y < lakes[i].waterY + 0.05f)
+                return true;
+        }
+        return false;
+    }
+
     private void UpdateParticles()
     {
         if (rainParticles == null) EnsureWeatherParticles();
 
+        bool desertSuppressed = IsRainSuppressedByDesert();
+        bool underwater = IsCameraUnderwater();
+
         if (rainParticles != null)
         {
-            bool shouldRain = (currentWeather == WeatherType.Rain || currentWeather == WeatherType.Storm) && intensity > 0.02f;
-            if (shouldRain && !rainParticles.isPlaying) rainParticles.Play();
-            if (!shouldRain && rainParticles.isPlaying) rainParticles.Stop();
+            var rRend = rainParticles.GetComponent<ParticleSystemRenderer>();
+            if (rRend != null) rRend.enabled = !underwater;
+
+            bool shouldRain = !underwater && !desertSuppressed && (currentWeather == WeatherType.Rain || currentWeather == WeatherType.Storm) && intensity > 0.02f;
+            if (underwater)
+            {
+                if (rainParticles.isPlaying || rainParticles.particleCount > 0)
+                    rainParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+            else
+            {
+                if (shouldRain && !rainParticles.isPlaying) rainParticles.Play();
+                if (!shouldRain && rainParticles.isPlaying) rainParticles.Stop();
+            }
 
             var em = rainParticles.emission;
             em.rateOverTime = shouldRain
-                ? (currentWeather == WeatherType.Storm ? 920f * intensity : 420f * intensity)
+                ? (currentWeather == WeatherType.Storm ? 1350f * intensity : 720f * intensity)
                 : 0f;
 
             var main = rainParticles.main;
-            main.startSpeed = currentWeather == WeatherType.Storm ? 31f : 23f;
+            main.startSpeed = 0f; // Jangan pakai startSpeed pada Box shape (mengirim partikel ke samping +Z!)
+
+            var vel = rainParticles.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = currentWeather == WeatherType.Storm ? 1.8f : 0.25f;
+            vel.y = currentWeather == WeatherType.Storm ? -34f : -27f;
+            vel.z = currentWeather == WeatherType.Storm ? 0.9f : 0.12f;
         }
 
         if (splashParticles != null)
         {
-            bool shouldSplash = (currentWeather == WeatherType.Rain || currentWeather == WeatherType.Storm) && intensity > 0.08f && !isPlayerIndoors;
-            if (shouldSplash && !splashParticles.isPlaying) splashParticles.Play();
-            if (!shouldSplash && splashParticles.isPlaying) splashParticles.Stop();
+            var spRend = splashParticles.GetComponent<ParticleSystemRenderer>();
+            if (spRend != null) spRend.enabled = !underwater;
+
+            bool shouldSplash = !underwater && !desertSuppressed && (currentWeather == WeatherType.Rain || currentWeather == WeatherType.Storm) && intensity > 0.08f && !isPlayerIndoors;
+            if (underwater)
+            {
+                if (splashParticles.isPlaying || splashParticles.particleCount > 0)
+                    splashParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+            else
+            {
+                if (shouldSplash && !splashParticles.isPlaying) splashParticles.Play();
+                if (!shouldSplash && splashParticles.isPlaying) splashParticles.Stop();
+            }
 
             var em = splashParticles.emission;
             em.rateOverTime = shouldSplash
@@ -361,9 +544,20 @@ public class WeatherSystem : MonoBehaviour
 
         if (snowParticles != null)
         {
-            bool shouldSnow = currentWeather == WeatherType.Snow && intensity > 0.02f;
-            if (shouldSnow && !snowParticles.isPlaying) snowParticles.Play();
-            if (!shouldSnow && snowParticles.isPlaying) snowParticles.Stop();
+            var snRend = snowParticles.GetComponent<ParticleSystemRenderer>();
+            if (snRend != null) snRend.enabled = !underwater;
+
+            bool shouldSnow = !underwater && currentWeather == WeatherType.Snow && intensity > 0.02f;
+            if (underwater)
+            {
+                if (snowParticles.isPlaying || snowParticles.particleCount > 0)
+                    snowParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+            else
+            {
+                if (shouldSnow && !snowParticles.isPlaying) snowParticles.Play();
+                if (!shouldSnow && snowParticles.isPlaying) snowParticles.Stop();
+            }
             var em = snowParticles.emission;
             em.rateOverTime = shouldSnow ? 240f * intensity : 0f;
         }
@@ -379,12 +573,14 @@ public class WeatherSystem : MonoBehaviour
             ? playerFollowTr.position + Vector3.up * 1.4f
             : (Camera.main != null ? Camera.main.transform.position : Vector3.zero);
         isPlayerIndoors = Physics.Raycast(origin, Vector3.up, 14f, ~0, QueryTriggerInteraction.Ignore);
+        isPlayerInDesert = Eldara.SmoothMinecraftWorldGenerator.ClassifyBiome(origin.x, origin.z)
+            == Eldara.SmoothMinecraftWorldGenerator.BiomeKind.Desert;
     }
 
     private void UpdateRainAudio(float dt)
     {
-        if (rainAudioSource == null) return;
-        bool raining = (currentWeather == WeatherType.Rain || currentWeather == WeatherType.Storm) && intensity > 0.02f;
+        if (!rainAudioSource) return;
+        bool raining = !IsRainSuppressedByDesert() && (currentWeather == WeatherType.Rain || currentWeather == WeatherType.Storm) && intensity > 0.02f;
         float baseVol = currentWeather == WeatherType.Storm ? 0.42f : 0.24f;
         if (isPlayerIndoors) baseVol *= 0.36f;
 
@@ -417,7 +613,7 @@ public class WeatherSystem : MonoBehaviour
             }
         }
 
-        if (currentWeather != WeatherType.Storm || intensity < 0.32f) return;
+        if (currentWeather != WeatherType.Storm || intensity < 0.32f || IsRainSuppressedByDesert()) return;
 
         nextLightningTimer -= dt;
         if (nextLightningTimer <= 0f)
@@ -537,18 +733,18 @@ public class WeatherSystem : MonoBehaviour
     {
         var go = new GameObject("RainParticles");
         go.transform.SetParent(parent, false);
-        go.transform.localPosition = new Vector3(0f, 16.5f, 0f);
+        go.transform.localPosition = new Vector3(0f, 20f, 0f);
 
         var ps = go.AddComponent<ParticleSystem>();
         var main = ps.main;
         main.loop = true;
         main.playOnAwake = false;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 1100;
-        main.startLifetime = 0.95f;
-        main.startSpeed = 24f;
-        main.startSize = new ParticleSystem.MinMaxCurve(0.032f, 0.048f);
-        main.startColor = new Color(0.76f, 0.88f, 1.0f, 0.62f);
+        main.maxParticles = 1800;
+        main.startLifetime = 1.15f;
+        main.startSpeed = 0f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.036f, 0.054f);
+        main.startColor = new Color(0.76f, 0.88f, 1.0f, 0.65f);
 
         var em = ps.emission;
         em.rateOverTime = 0f;
@@ -556,14 +752,14 @@ public class WeatherSystem : MonoBehaviour
         var shape = ps.shape;
         shape.enabled = true;
         shape.shapeType = ParticleSystemShapeType.Box;
-        shape.scale = new Vector3(34f, 1.5f, 34f);
+        shape.scale = new Vector3(44f, 6f, 44f);
 
         var vel = ps.velocityOverLifetime;
         vel.enabled = true;
         vel.space = ParticleSystemSimulationSpace.World;
-        vel.x = 0.8f;
-        vel.y = -24f;
-        vel.z = 0.4f;
+        vel.x = 0.25f;
+        vel.y = -27f;
+        vel.z = 0.12f;
 
         var col = ps.collision;
         col.enabled = true;
@@ -607,7 +803,7 @@ public class WeatherSystem : MonoBehaviour
         var shape = ps.shape;
         shape.enabled = true;
         shape.shapeType = ParticleSystemShapeType.Box;
-        shape.scale = new Vector3(26f, 0.2f, 26f);
+        shape.scale = new Vector3(36f, 0.2f, 36f);
 
         var rend = go.GetComponent<ParticleSystemRenderer>();
         rend.renderMode = ParticleSystemRenderMode.Billboard;
@@ -692,7 +888,7 @@ public class WeatherSystem : MonoBehaviour
 
     private void PlayThunderClip(float vol)
     {
-        if (thunderAudioSource == null || thunderClips == null || thunderClips.Length == 0) return;
+        if (!thunderAudioSource || thunderClips == null || thunderClips.Length == 0) return;
         var clip = thunderClips[Random.Range(0, thunderClips.Length)];
         thunderAudioSource.pitch = Random.Range(0.88f, 1.08f);
         thunderAudioSource.PlayOneShot(clip, vol);
@@ -779,6 +975,9 @@ public class WeatherSystem : MonoBehaviour
     public void ForceWeather(WeatherType w)
     {
         weatherTimer = 0f;
+        allowRareDesertRain = (w == WeatherType.Rain && isPlayerInDesert);
+        nextChangeDuration = GetDurationForWeather(w);
+        if (w == WeatherType.Rain || w == WeatherType.Storm) dryCycles = 0;
         if (transitionRoutine != null) StopCoroutine(transitionRoutine);
         transitionRoutine = StartCoroutine(TransitionWeather(w, fadeDur: 2.2f, notifyPlayer: false));
     }

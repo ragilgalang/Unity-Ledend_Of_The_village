@@ -414,8 +414,8 @@ public class EldaraWorldHubUI : MonoBehaviour
         tabRow.childForceExpandWidth = true;
         tabRow.childForceExpandHeight = true;
 
-        string[] tabTitles = { "Dunia (1)", "Realms", "Server" };
-        for (int i = 0; i < 3; i++)
+        string[] tabTitles = { "Dunia (1)" };
+        for (int i = 0; i < tabTitles.Length; i++)
         {
             int idx = i;
             var btnImg = MakeImage($"HubTab_{i}", tabTray.transform, ColTabIdle, tabTraySprite, Image.Type.Sliced);
@@ -441,14 +441,6 @@ public class EldaraWorldHubUI : MonoBehaviour
         tcRt.offsetMax = new Vector2(-28f, -88f);
 
         BuildHubWorldsTab(tabContentRoot.transform);
-        BuildHubInfoTab(tabContentRoot.transform, "RealmsView",
-            "REALMS DESA ELDARA",
-            "Server pribadi awan untuk bermain bersama teman kapan saja tanpa perlu host lokal.\nFitur Realms belum diaktifkan pada build offline ini — jelajahi atau buat dunia lokal di tab Dunia.",
-            "Kembali ke Tab Dunia", () => SelectHubTab(HubTab.Worlds), out hubRealmsView);
-        BuildHubInfoTab(tabContentRoot.transform, "ServersView",
-            "SERVER KOMUNITAS",
-            "Mode petualangan multipemain lintas server sedang dalam tahap pengembangan.\nSaat ini seluruh petualangan Legenda Desa Eldara tersimpan aman di perangkatmu pada tab Dunia.",
-            "+ Buat Dunia Baru", () => OpenCreateOrEdit(null, isNew: true), out hubServersView);
     }
 
     void BuildHubWorldsTab(Transform parent)
@@ -977,14 +969,8 @@ public class EldaraWorldHubUI : MonoBehaviour
         AddFixedHeight(createBtn.gameObject, 50f);
         primaryActionBtnLabel = createBtn.GetComponentInChildren<TextMeshProUGUI>();
 
-        // 3a. Tombol Ungu Sekunder ("Buat di Realms" — saat buat baru)
-        var realmsBtn = MakeRoundedPillButton("RealmsSecondaryBtn", inner.transform, "Buat di Realms",
-            ColAccentPurple, Color.white, 17.5f, () =>
-            {
-                ShowInlineToast("Mode Realms belum aktif di versi lokal — klik BUAT untuk langsung bermain.");
-            });
-        AddFixedHeight(realmsBtn.gameObject, 42f);
-        realmsBtnGo = realmsBtn.gameObject;
+        // 3a. Tombol Realms dihapus (mode lokal saja)
+        realmsBtnGo = null;
 
         // 3b. Tombol Hapus Dunia (saat Edit dunia yang sudah ada, 2-klik aman)
         var delBtn = MakeRoundedPillButton("DeleteWorldBtn", inner.transform, "Hapus Dunia",
