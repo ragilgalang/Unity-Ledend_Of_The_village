@@ -32,8 +32,10 @@ public class EldaraCinematicCutscenePlayer : MonoBehaviour
     private AudioSource audioSrc;
     private static AudioClip clipTempleFanfare;
     private static AudioClip clipKrakenRiseBoom;
+    private static AudioClip clipKrakenAngryScream;
     private float fxPulseTimer;
     private int portalBurstIdx;
+    private bool playedSecondScream;
 
     private static EldaraCinematicCutscenePlayer EnsureInstance()
     {
@@ -66,11 +68,15 @@ public class EldaraCinematicCutscenePlayer : MonoBehaviour
     {
         if (!Application.isPlaying || krakenTr == null) return;
         var p = EnsureInstance();
+        p.playedSecondScream = false;
         p.StartCutscene(CutsceneMode.AngryKraken, 4.8f, krakenTr, krakenTr.position + Vector3.up * 8f, null,
             "☠  ANGRY KRAKEN BANGKIT  ☠",
             "Semua lapisan perisai hancur! Penguasa Samudra murka dengan kekuatan 1000 HP!");
-        if (p.audioSrc != null && clipKrakenRiseBoom != null)
-            p.audioSrc.PlayOneShot(clipKrakenRiseBoom, 0.85f);
+        if (p.audioSrc != null)
+        {
+            if (clipKrakenRiseBoom != null) p.audioSrc.PlayOneShot(clipKrakenRiseBoom, 0.78f);
+            if (clipKrakenAngryScream != null) p.audioSrc.PlayOneShot(clipKrakenAngryScream, 0.96f);
+        }
     }
 
     /// <summary>Memutar animasi cutscene singkat 7.5 detik saat 7 Relic bersatu memunculkan Relic Agung &amp; 5 Portal!</summary>
@@ -191,6 +197,17 @@ public class EldaraCinematicCutscenePlayer : MonoBehaviour
             fxPulseTimer = 0.35f;
             EldaraGameplayFx.SpawnBurst(pivot, new Color(1.00f, 0.14f, 0.22f), new Color(1.00f, 0.78f, 0.20f), 22, 11f, 0.22f, 0.8f);
         }
+
+        // Teriakan kedua Kraken di puncak zoom-in cutscene
+        if (!playedSecondScream && t >= 0.48f)
+        {
+            playedSecondScream = true;
+            if (audioSrc != null && clipKrakenAngryScream != null)
+            {
+                audioSrc.pitch = 0.86f;
+                audioSrc.PlayOneShot(clipKrakenAngryScream, 0.92f);
+            }
+        }
     }
 
     private void UpdateGrandTempleCamera(float t, float dt)
@@ -301,8 +318,51 @@ public class EldaraCinematicCutscenePlayer : MonoBehaviour
     private static void EnsureClips()
     {
         if (clipTempleFanfare != null) return;
-        clipTempleFanfare  = BuildTempleFanfareClip();
-        clipKrakenRiseBoom = BuildKrakenRiseBoomClip();
+        clipTempleFanfare     = BuildTempleFanfareClip();
+        clipKrakenRiseBoom    = BuildKrakenRiseBoomClip();
+        clipKrakenAngryScream = BuildKrakenAngryScreamClip();
+    }
+
+    /// <summary>Suara teriakan / raungan mengerikan khas Boss Kraken raksasa saat masuk Mode Angry.</summary>
+    private static AudioClip BuildKrakenAngryScreamClip()
+    {
+        const int sr = 22050;
+        const float dur = 2.6f;
+        int n = Mathf.RoundToInt(sr * dur);
+        var data = new float[n];
+        uint seed = 61927u;
+        float phaseLow = 0f, phaseMid = 0f, phaseScreech = 0f;
+
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)sr;
+            float p = t / dur;
+            float env = Mathf.Clamp01(p * 9f) * (1f - Mathf.SmoothStep(0.62f, 1.0f, p));
+
+            // Frekuensi naik tajam lalu meraung turun dalam dengan vibrato kasar
+            float vibrato = Mathf.Sin(2f * Mathf.PI * 22f * t) * 18f;
+            float fLow = Mathf.Lerp(145f, 52f, p) + vibrato * 0.35f;
+            float fMid = (p < 0.25f ? Mathf.Lerp(260f, 520f, p / 0.25f) : Mathf.Lerp(520f, 165f, (p - 0.25f) / 0.75f)) + vibrato;
+            float fScreech = (p < 0.30f ? Mathf.Lerp(620f, 1180f, p / 0.30f) : Mathf.Lerp(1180f, 420f, (p - 0.30f) / 0.70f)) + vibrato * 2.2f;
+
+            phaseLow     += 2f * Mathf.PI * fLow / sr;
+            phaseMid     += 2f * Mathf.PI * fMid / sr;
+            phaseScreech += 2f * Mathf.PI * fScreech / sr;
+
+            seed = seed * 1664525u + 1013904223u;
+            float white = ((seed >> 9) / 8388608f) * 2f - 1f;
+
+            // Distorsi halus (tanh) agar terdengar garang seperti teriakan monster laut raksasa
+            float raw = Mathf.Sin(phaseLow) * 0.55f
+                      + Mathf.Sin(phaseMid) * 0.42f
+                      + Mathf.Sin(phaseScreech) * 0.26f
+                      + white * 0.28f;
+            float distorted = (float)System.Math.Tanh(raw * 2.1f);
+            data[i] = Mathf.Clamp(distorted * env * 0.94f, -0.95f, 0.95f);
+        }
+        var c = AudioClip.Create("Cinematic_KrakenAngryScream", n, 1, sr, false);
+        c.SetData(data, 0);
+        return c;
     }
 
     /// <summary>Fanfare orkestra emas megah saat 7 Relic bersatu memunculkan Relic Agung &amp; 5 Portal!</summary>

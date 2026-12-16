@@ -696,6 +696,27 @@ public class OceanKrakenBossAI : HostileMobBase, IDamageable
         InventoryUI.ShowToast($"<color=#FF2A3C>☠ ANGRY KRAKEN BANGKIT (500 Perisai Putih + 1000 HP • -50% DMG)! Memanggil {angrySummonCount} Kraken Kecil tiap 10 detik!</color>");
     }
 
+    /// <summary>
+    /// Dipanggil oleh command /kill: menghapus semua 5 lapis dan langsung menyisakan Mode Angry Kraken
+    /// (500 Perisai Putih + 1000 HP) TANPA memutar cutscene dan TANPA stun pemain.
+    /// </summary>
+    public void ForceSkipToAngryModeSilent()
+    {
+        if (isDead) return;
+        isAngryCharging = false;
+        isAngryMode = true;
+        isPhase2 = true;
+        currentLayer = TotalHealthLayers;
+        layer1RegenTimer = 0f;
+        whiteShieldHealth = angryWhiteShieldMaxHealth;
+        currentLayerHealth = angryMaxHealth;
+        angrySummonTimer = angrySummonInterval;
+        chaseSpeed = 8.4f;
+        swimSpeed = 5.4f;
+        lastDamageTime = Time.time;
+        ReleasePlayerStunIfLocked();
+    }
+
     private void PruneDeadMinions()
     {
         for (int i = activeMinions.Count - 1; i >= 0; i--)

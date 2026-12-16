@@ -79,6 +79,7 @@ namespace Eldara
 
             Pindahkan(spawnAwal);
             checkpointAktif = null;
+            EldaraProtectionSystem.GrantSpawnProtection(EldaraProtectionSystem.SpawnProtectionDuration, showToast: true);
             SaatSpawnAwal?.Invoke(pemain);
         }
 
@@ -132,6 +133,7 @@ namespace Eldara
                 else
                     Time.timeScale = 1f;
 
+                EldaraProtectionSystem.GrantSpawnProtection(EldaraProtectionSystem.SpawnProtectionDuration, showToast: true);
                 SaatRespawn?.Invoke(pemain);
             }
             else

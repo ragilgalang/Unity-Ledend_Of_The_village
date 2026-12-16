@@ -19,8 +19,8 @@ public abstract class HostileMobBase : MonoBehaviour
     /// <summary>Dipanggil otomatis saat dunia beralih dari Damai kembali ke Mudah/Normal/Sulit.</summary>
     public virtual void OnRestoredFromPeaceful() { }
 
-    /// <summary>True jika pemain sedang dalam Mode Kreatif atau Damai sehingga harus diabaikan oleh semua mob agresif.</summary>
-    protected static bool ShouldIgnorePlayer => EldaraWorldStore.ShouldIgnorePlayerHostility;
+    /// <summary>True jika pemain sedang dalam Mode Kreatif, Damai, Proteksi Spawn 25 dtk, atau Zona Aman Desa.</summary>
+    protected static bool ShouldIgnorePlayer => EldaraWorldStore.ShouldIgnorePlayerHostility || EldaraProtectionSystem.IsPlayerProtectedFromMobs;
 
     /// <summary>Mengembalikan true jika kandidat target boleh diserang (bukan Pemain yang dilindungi Mode Kreatif/Damai).</summary>
     protected static bool CanTarget(Component candidate)

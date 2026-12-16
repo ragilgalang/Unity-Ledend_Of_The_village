@@ -17,7 +17,7 @@ public class Health : MonoBehaviour, IDamageable
     {
         if (IsDead || amount <= 0f) return;
         bool isPlayer = GetComponent<PlayerController>() != null;
-        if (EldaraWorldStore.IsCreativeMode && isPlayer) return;
+        if (isPlayer && (EldaraWorldStore.IsCreativeMode || EldaraProtectionSystem.IsPlayerInvulnerable)) return;
 
         if (isPlayer)
             amount *= EldaraMagicBuffSystem.GetIncomingDamageMultiplier();

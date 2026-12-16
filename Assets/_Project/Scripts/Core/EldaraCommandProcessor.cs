@@ -182,7 +182,7 @@ public static class EldaraCommandProcessor
         }
         else if (cmd == "/difficulty" && argIdx == 1)
         {
-            pool = new[] { "peaceful", "easy", "normal", "hard" };
+            pool = new[] { "mudah", "normal", "sulit", "hardcore", "damai", "easy", "hard", "peaceful" };
         }
         else if (cmd == "/summon" && argIdx == 1)
         {
@@ -190,7 +190,15 @@ public static class EldaraCommandProcessor
         }
         else if (cmd == "/kill" && argIdx == 1)
         {
-            pool = new[] { "@s", "@e", "@e[type=cow]", "@e[type=sheep]", "@e[type=pig]", "@e[type=chicken]", "@e[type=camel]", "@e[type=goblin]" };
+            pool = new[]
+            {
+                "@s", "@e",
+                "@e[type=kraken]", "@e[type=mini_kraken]", "@e[type=guardian]", "@e[type=elder_guardian]",
+                "@e[type=goblin]", "@e[type=raja_goblin]", "@e[type=ravager]", "@e[type=spider]",
+                "@e[type=husk]", "@e[type=ronin]", "@e[type=jungle_guardian]", "@e[type=slime]", "@e[type=warden]",
+                "@e[type=cave_golem]", "@e[type=cave_stalker]", "@e[type=cave_mage]",
+                "@e[type=cow]", "@e[type=sheep]", "@e[type=pig]", "@e[type=chicken]", "@e[type=camel]", "@e[type=hostile]"
+            };
         }
         else if (cmd == "/gamerule")
         {
@@ -279,7 +287,7 @@ public static class EldaraCommandProcessor
             sb.AppendLine("<color=#D8EEFF>/time set <day|noon|sunset|night|midnight|0..24000></color> — Ubah waktu hari");
             sb.AppendLine("<color=#D8EEFF>/weather <clear|rain|thunder|snow|fog|cloudy></color> — Ubah cuaca dunia");
             sb.AppendLine("<color=#D8EEFF>/gamemode <survival|creative></color> — Ganti mode Bertahan Hidup / Kreatif");
-            sb.AppendLine("<color=#D8EEFF>/difficulty <peaceful|easy|normal|hard></color> — Ganti tingkat kesulitan");
+            sb.AppendLine("<color=#D8EEFF>/difficulty <damai|mudah|normal|sulit|hardcore></color> — Ganti tingkat kesulitan");
             sb.AppendLine("<color=#D8EEFF>/tp <x y z | ~ ~ ~ | desa/palegarden/desert/ocean/jungle/cherry></color> — Teleportasi");
             sb.AppendLine("<color=#D8EEFF>/give [@s] <item_id|list> [jumlah]</color> — Beri item ke tas pemain");
             sb.AppendLine("<color=#D8EEFF>/summon <cow|sheep|pig|chicken> [x y z] [jumlah]</color> — Munculkan hewan ternak");
@@ -465,19 +473,24 @@ public static class EldaraCommandProcessor
 
         string d = parts[1].ToLowerInvariant();
         int next;
+        bool nextHardcore = false;
         switch (d)
         {
-            case "peaceful": case "p": case "0": case "damai":  next = 0; break;
-            case "easy":     case "e": case "1": case "mudah":  next = 1; break;
-            case "normal":   case "n": case "2":                next = 2; break;
-            case "hard":     case "h": case "3": case "sulit":  next = 3; break;
+            case "peaceful": case "p":  case "0": case "damai":    next = 0; break;
+            case "easy":     case "e":  case "1": case "mudah":    next = 1; break;
+            case "normal":   case "n":  case "2":                  next = 2; break;
+            case "hard":     case "h":  case "3": case "sulit":    next = 3; break;
+            case "hardcore": case "hc": case "4":                  next = 3; nextHardcore = true; break;
             default:
-                return Fail($"Kesulitan tidak valid: '{d}'. Gunakan peaceful, easy, normal, atau hard.");
+                return Fail($"Kesulitan tidak valid: '{d}'. Gunakan damai, mudah, normal, sulit, atau hardcore.");
         }
 
         world.difficulty = next;
+        world.hardcore = nextHardcore;
         EldaraWorldStore.SaveWorld(world);
         EldaraPeacefulSupervisor.RefreshNow();
+        if (nextHardcore)
+            return Ok("Tingkat kesulitan dunia diubah menjadi HARDCORE (Sulit + 1 Nyawa)!");
         if (next == 0)
             return Ok("Tingkat kesulitan dunia diubah menjadi Damai (Peaceful — semua mob jahat dihilangkan, hanya mob jinak yang tersisa).");
         return Ok($"Tingkat kesulitan dunia diubah menjadi {world.GetDifficultyText()}.");
@@ -713,29 +726,38 @@ public static class EldaraCommandProcessor
     {
         string target = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "@s";
 
-        if (target == "@s" || target == "@p" || target == "player")
+        // 1. Eliminasi Karakter Utama (/kill, /kill @s, /kill @p, /kill player)
+        if (target == "@s" || target == "@p" || target == "player" || target == "me")
         {
             var h = FindPlayerHealth();
             if (h == null) return Fail("Komponen Health pemain tidak ditemukan.");
             h.ForceKill();
-            return Ok("Ki Wira telah dieliminasi.");
+            return Ok("Karakter utama telah dieliminasi.");
         }
 
+        // 2. Eliminasi Entitas / Mob (/kill @e, /kill @e[type=mob], atau /kill @e type=mob)
         if (target.StartsWith("@e"))
         {
+            string combined = target;
+            if (parts.Length >= 3)
+                combined = target + " " + string.Join(" ", parts, 2, parts.Length - 2).ToLowerInvariant();
+
             string typeFilter = null;
-            int eq = target.IndexOf("type=", StringComparison.OrdinalIgnoreCase);
+            int eq = combined.IndexOf("type=", StringComparison.OrdinalIgnoreCase);
             if (eq >= 0)
             {
-                int end = target.IndexOf(']', eq);
-                typeFilter = (end > eq ? target.Substring(eq + 5, end - eq - 5) : target.Substring(eq + 5)).Trim();
+                int end = combined.IndexOfAny(new[] { ']', ' ', ',' }, eq + 5);
+                typeFilter = (end > eq ? combined.Substring(eq + 5, end - eq - 5) : combined.Substring(eq + 5)).Trim();
                 if (typeFilter.StartsWith("minecraft:")) typeFilter = typeFilter.Substring("minecraft:".Length);
             }
 
+            bool allEntities = string.IsNullOrEmpty(typeFilter) || typeFilter == "all";
+            bool allHostiles = allEntities || typeFilter == "mob" || typeFilter == "enemy" || typeFilter == "hostile";
             int killed = 0;
+            bool krakenSetToAngry = false;
 
-            // 1. Ternak (Sapi, Domba, Babi, Ayam, Unta)
-            if (string.IsNullOrEmpty(typeFilter) || typeFilter == "cow" || typeFilter == "sapi" ||
+            // A. Ternak (Sapi, Domba, Babi, Ayam, Unta)
+            if (allEntities || typeFilter == "cow" || typeFilter == "sapi" ||
                 typeFilter == "sheep" || typeFilter == "domba" || typeFilter == "pig" || typeFilter == "babi" ||
                 typeFilter == "chicken" || typeFilter == "ayam" || typeFilter == "camel" || typeFilter == "unta" || typeFilter == "livestock")
             {
@@ -744,38 +766,157 @@ public static class EldaraCommandProcessor
                 {
                     var a = animals[i];
                     if (a == null) continue;
-                    if (!MatchesLivestockFilter(a.species, typeFilter)) continue;
+                    if (!allEntities && !MatchesLivestockFilter(a.species, typeFilter)) continue;
                     a.TakeDamage(9999f);
                     killed++;
                 }
             }
 
-            // 2. Goblin / Musuh
-            if (string.IsNullOrEmpty(typeFilter) || typeFilter == "goblin" || typeFilter == "enemy" || typeFilter == "mob")
+            // B. Boss Kraken Samudra — KHUSUS: hanya menyisakan Mode Angry Kraken (500 Putih + 1000 HP) TANPA cutscene!
+            if (allHostiles || typeFilter == "kraken")
+            {
+                var krakens = UnityEngine.Object.FindObjectsByType<OceanKrakenBossAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < krakens.Length; i++)
+                {
+                    if (krakens[i] != null && !krakens[i].IsMobDead)
+                    {
+                        krakens[i].ForceSkipToAngryModeSilent();
+                        krakenSetToAngry = true;
+                    }
+                }
+            }
+
+            // C. Mini Kraken
+            if (allHostiles || typeFilter == "mini_kraken" || typeFilter == "minikraken")
+            {
+                var minis = UnityEngine.Object.FindObjectsByType<MiniKrakenMinionAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < minis.Length; i++)
+                    if (minis[i] != null && !minis[i].IsMobDead) { minis[i].TakeDamage(99999f); killed++; }
+            }
+
+            // D. Ocean Guardian & Elder Guardian
+            if (allHostiles || typeFilter == "guardian" || typeFilter == "elder_guardian" || typeFilter == "ocean_guardian")
+            {
+                var guards = UnityEngine.Object.FindObjectsByType<OceanAbyssalGuardianAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < guards.Length; i++)
+                {
+                    if (guards[i] == null || guards[i].IsMobDead) continue;
+                    bool isElder = guards[i].name.IndexOf("Elder", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (typeFilter == "elder_guardian" && !isElder) continue;
+                    if (typeFilter == "guardian" && isElder) continue;
+                    guards[i].TakeDamage(99999f);
+                    killed++;
+                }
+            }
+
+            // E. Goblin, Raja Goblin, Ravager, & Laba-Laba Goblin
+            if (allHostiles || typeFilter == "goblin" || typeFilter == "raja_goblin")
             {
                 var goblins = UnityEngine.Object.FindObjectsByType<GoblinAI>(FindObjectsSortMode.None);
                 for (int i = 0; i < goblins.Length; i++)
                 {
-                    var g = goblins[i];
-                    if (g == null) continue;
-                    var gh = g.GetComponent<Health>();
-                    if (gh != null) gh.Damage(9999f);
-                    else UnityEngine.Object.Destroy(g.gameObject);
+                    if (goblins[i] == null) continue;
+                    var gh = goblins[i].GetComponent<Health>();
+                    if (gh != null) gh.Damage(99999f);
+                    else UnityEngine.Object.Destroy(goblins[i].gameObject);
                     killed++;
                 }
                 var wildGoblins = UnityEngine.Object.FindObjectsByType<GoblinWildAI>(FindObjectsSortMode.None);
                 for (int i = 0; i < wildGoblins.Length; i++)
                 {
-                    if (wildGoblins[i] != null) { wildGoblins[i].TakeDamage(9999f); killed++; }
+                    if (wildGoblins[i] == null) continue;
+                    if (typeFilter == "raja_goblin" && wildGoblins[i].role != GoblinRole.King) continue;
+                    wildGoblins[i].TakeDamage(99999f);
+                    killed++;
+                }
+            }
+            if (allHostiles || typeFilter == "ravager")
+            {
+                var ravs = UnityEngine.Object.FindObjectsByType<GoblinRavagerAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < ravs.Length; i++)
+                    if (ravs[i] != null && !ravs[i].IsMobDead) { ravs[i].TakeDamage(99999f); killed++; }
+            }
+            if (allHostiles || typeFilter == "spider" || typeFilter == "labalaba")
+            {
+                var spiders = UnityEngine.Object.FindObjectsByType<GoblinSpiderAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < spiders.Length; i++)
+                    if (spiders[i] != null && !spiders[i].IsMobDead) { spiders[i].TakeDamage(99999f); killed++; }
+            }
+
+            // F. Mob Bioma: Desert Husk, Swamp Slime, Swamp Warden, Sakura Ronin, Jungle Guardian, & 3 Mob Goa Baru!
+            if (allHostiles || typeFilter == "husk" || typeFilter == "desert_husk")
+            {
+                var husks = UnityEngine.Object.FindObjectsByType<DesertHuskAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < husks.Length; i++)
+                    if (husks[i] != null && !husks[i].IsMobDead) { husks[i].TakeDamage(99999f); killed++; }
+            }
+            if (allHostiles || typeFilter == "slime" || typeFilter == "swamp_slime")
+            {
+                var slimes = UnityEngine.Object.FindObjectsByType<SwampSlimeAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < slimes.Length; i++)
+                    if (slimes[i] != null && !slimes[i].IsMobDead) { slimes[i].TakeDamage(99999f); killed++; }
+            }
+            if (allHostiles || typeFilter == "warden" || typeFilter == "swamp_warden")
+            {
+                var wardens = UnityEngine.Object.FindObjectsByType<SwampBogWardenAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < wardens.Length; i++)
+                    if (wardens[i] != null && !wardens[i].IsMobDead) { wardens[i].TakeDamage(99999f); killed++; }
+            }
+            if (allHostiles || typeFilter == "cave_golem" || typeFilter == "golem_goa")
+            {
+                var golems = UnityEngine.Object.FindObjectsByType<CaveStoneGolemAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < golems.Length; i++)
+                    if (golems[i] != null && !golems[i].IsMobDead) { golems[i].TakeDamage(99999f); killed++; }
+            }
+            if (allHostiles || typeFilter == "cave_stalker" || typeFilter == "stalker")
+            {
+                var stalkers = UnityEngine.Object.FindObjectsByType<CaveShadowStalkerAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < stalkers.Length; i++)
+                    if (stalkers[i] != null && !stalkers[i].IsMobDead) { stalkers[i].TakeDamage(99999f); killed++; }
+            }
+            if (allHostiles || typeFilter == "cave_mage" || typeFilter == "mage_goa")
+            {
+                var mages = UnityEngine.Object.FindObjectsByType<CaveCrystalMageAI>(FindObjectsSortMode.None);
+                for (int i = 0; i < mages.Length; i++)
+                    if (mages[i] != null && !mages[i].IsMobDead) { mages[i].TakeDamage(99999f); killed++; }
+            }
+
+            // G. Sisa semua HostileMobBase lain (Ronin Sakura, Penjaga Rimba, EnemyAI, dll.)
+            if (allHostiles || typeFilter == "ronin" || typeFilter == "jungle_guardian")
+            {
+                var hostiles = UnityEngine.Object.FindObjectsByType<HostileMobBase>(FindObjectsSortMode.None);
+                for (int i = 0; i < hostiles.Length; i++)
+                {
+                    var hm = hostiles[i];
+                    if (hm == null || hm.IsMobDead) continue;
+                    if (hm is OceanKrakenBossAI) continue; // Kraken sudah ditangani khusus di atas!
+                    if (!allHostiles)
+                    {
+                        string hn = hm.GetType().Name.ToLowerInvariant();
+                        if (typeFilter == "ronin" && !hn.Contains("cherry") && !hn.Contains("ronin")) continue;
+                        if (typeFilter == "jungle_guardian" && !hn.Contains("jungle")) continue;
+                    }
+                    var dmg = hm as IDamageable;
+                    if (dmg != null) { dmg.TakeDamage(99999f); killed++; }
+                    else
+                    {
+                        var hh = hm.GetComponent<Health>();
+                        if (hh != null) { hh.Damage(99999f); killed++; }
+                    }
                 }
             }
 
+            if (krakenSetToAngry && killed == 0)
+                return Ok("Kraken langsung masuk ke Mode Angry (500 Perisai Putih + 1000 HP) tanpa cutscene!");
+            if (krakenSetToAngry && killed > 0)
+                return Ok($"Mengeliminasi {killed} entitas & menyisakan Mode Angry pada Kraken (tanpa cutscene).");
+
             return killed > 0
-                ? Ok($"Mengeliminasi {killed} entitas ({target}).")
-                : Fail($"Tidak ada entitas yang cocok dengan selector '{target}'.");
+                ? Ok($"Mengeliminasi {killed} entitas ({combined}).")
+                : Fail($"Tidak ada entitas yang cocok dengan selector '{combined}'.");
         }
 
-        return Fail("Gunakan selector @s, @e, atau @e[type=cow|sheep|pig|chicken|goblin].");
+        return Fail("Gunakan: /kill @s | /kill @e | /kill @e[type=kraken|goblin|guardian|ravager|husk|slime|warden|cave_golem|cave_stalker|cave_mage|cow]");
     }
 
     private static CommandResult HandleGameRule(string[] parts)
